@@ -31,14 +31,65 @@
     if (user && token) { b1.textContent = '👤 ' + String(user.name || 'Account').split(' ')[0]; b1.onclick = () => { location.hash = '#account'; }; b2.textContent = 'Esci'; b2.onclick = async () => { try { await api('/api/auth/logout', { method: 'POST' }); } catch (e) {} setAuth('', null); }; }
     else { b1.textContent = 'Crea account'; b1.onclick = () => openAuth('register'); b2.textContent = 'Accedi'; b2.onclick = () => openAuth('login'); }
   }
-  let pendingSell = false;
-  try { pendingSell = sessionStorage.getItem('omAfterAuth') === 'sell'; } catch (e) {}
+  // Flusso Vendi persistente: ricarica/chiusura scheda non deve perdere
+  // né l'intento (registrazione prima, scheda dopo) né i dati compilati.
+  // Bozze solo su questo dispositivo (localStorage, 7 giorni); MAI password.
+  const SELL_FLOW_KEY = 'omSellFlow';
+  const SELL_FIELDS = ['sdType','sdCity','sdZone','sdCountry','sdSqm','sdRooms','sdState','sdPrice','sdPhone','sdMessage'];
+  const AUTH_FIELDS = ['mRgName','mRgEmail','mRgRole','mRgAgency','mRgPhone','mLiEmail'];
+  function loadSellFlow() {
+    let f = {};
+    try { f = JSON.parse(localStorage.getItem(SELL_FLOW_KEY) || '{}') || {}; } catch (e) { f = {}; }
+    // Migrazione dal vecchio flag in sessionStorage.
+    try { if (!f.pending && sessionStorage.getItem('omAfterAuth') === 'sell') f.pending = true; } catch (e) {}
+    if (f.updatedAt && Date.now() - f.updatedAt > 7 * 86400000) f = {};
+    return f;
+  }
+  let sellFlow = loadSellFlow();
+  let pendingSell = !!sellFlow.pending;
+  function saveSellFlow() {
+    sellFlow.pending = pendingSell; sellFlow.updatedAt = Date.now();
+    try {
+      localStorage.setItem(SELL_FLOW_KEY, JSON.stringify(sellFlow));
+      if (pendingSell) localStorage.setItem('omAfterAuth', 'sell'); else localStorage.removeItem('omAfterAuth');
+      sessionStorage.removeItem('omAfterAuth');
+    } catch (e) {}
+  }
+  function saveDraft(fields, key) {
+    const d = {};
+    fields.forEach(id => { const el = $(id); if (el && el.value) d[id] = el.value; });
+    if (Object.keys(d).length) sellFlow[key] = d; else delete sellFlow[key];
+    saveSellFlow();
+  }
+  const saveSellDraft = () => saveDraft(SELL_FIELDS, 'sellDraft');
+  const saveAuthDraft = () => saveDraft(AUTH_FIELDS, 'authDraft');
+  function restoreDraft(fields, key) {
+    const d = sellFlow[key] || {};
+    fields.forEach(id => { const el = $(id); if (el && d[id] != null && d[id] !== '') el.value = d[id]; });
+    return Object.keys(d).length > 0;
+  }
+  function watchDraft(fields, save) {
+    fields.forEach(id => { const el = $(id); if (el && el.addEventListener) { el.addEventListener('input', save); el.addEventListener('change', save); } });
+  }
+  if (typeof window !== 'undefined' && window.addEventListener) {
+    const saveOpenDrafts = () => {
+      if ($('authOverlay') && $('authOverlay').classList.contains('open')) saveAuthDraft();
+      if ($('sellOverlay') && $('sellOverlay').classList.contains('open')) saveSellDraft();
+    };
+    window.addEventListener('beforeunload', saveOpenDrafts);
+    window.addEventListener('pagehide', saveOpenDrafts);
+  }
   const AUTH_SUB = 'Crea il tuo account gratis o accedi: pubblichi annunci, salvi la scheda di ricerca e ricevi avvisi sugli immobili adatti a te.';
   function openAuth(mode, opts) {
     const ov = $('authOverlay'); if (!ov) return;
     const reg = mode !== 'login';
-    pendingSell = !!(opts && opts.forSell);
-    try { if (pendingSell) sessionStorage.setItem('omAfterAuth', 'sell'); else sessionStorage.removeItem('omAfterAuth'); } catch (e) {}
+    // Un'apertura generica (tasti in testata) non cancella un Vendi in corso:
+    // dopo la registrazione si va comunque alla scheda. Chiude = abbandona.
+    if (opts && opts.forSell) pendingSell = true;
+    sellFlow.authOpen = true; sellFlow.authMode = reg ? 'register' : 'login'; sellFlow.sellOpen = false;
+    const so = $('sellOverlay'); if (so) so.classList.remove('open'); // registrazione prima: scheda mai sopra/sotto
+    restoreDraft(AUTH_FIELDS, 'authDraft');
+    saveSellFlow();
     if ($('authSub')) $('authSub').innerHTML = pendingSell
       ? '<b>Per vendere con OM devi prima registrarti (gratis)</b> o accedere: appena fatto si apre subito la scheda Vendi da compilare.'
       : AUTH_SUB;
@@ -49,7 +100,13 @@
     ov.classList.add('open'); document.body.style.overflow = 'hidden';
     setTimeout(() => { const f = $(reg ? 'mRgName' : 'mLiEmail'); if (f) f.focus(); }, 50);
   }
-  function closeAuth() { const ov = $('authOverlay'); if (ov) ov.classList.remove('open'); document.body.style.overflow = ''; }
+  function closeAuth(abandon) {
+    const ov = $('authOverlay'); if (ov) ov.classList.remove('open'); document.body.style.overflow = '';
+    if (abandon !== false) saveAuthDraft();
+    sellFlow.authOpen = false;
+    if (abandon !== false) pendingSell = false; // chiusura volontaria: niente riapertura a sorpresa
+    saveSellFlow();
+  }
   function initAuthModal() {
     if (!$('authOverlay')) return;
     $('authClose').onclick = closeAuth;
@@ -58,16 +115,19 @@
     $('tabCrea').onclick = () => openAuth('register', { forSell: pendingSell });
     $('tabAccedi').onclick = () => openAuth('login', { forSell: pendingSell });
     document.querySelectorAll('[data-auth-switch]').forEach(b => b.onclick = () => openAuth(b.dataset.authSwitch, { forSell: pendingSell }));
-    $('mRgRole').onchange = () => { $('mRgAgencyWrap').hidden = $('mRgRole').value !== 'agenzia'; };
+    $('mRgRole').onchange = () => { $('mRgAgencyWrap').hidden = $('mRgRole').value !== 'agenzia'; saveAuthDraft(); };
+    restoreDraft(AUTH_FIELDS, 'authDraft');
+    if ($('mRgAgencyWrap') && $('mRgRole')) $('mRgAgencyWrap').hidden = $('mRgRole').value !== 'agenzia';
+    watchDraft(AUTH_FIELDS, saveAuthDraft);
     $('modalRegisterForm').onsubmit = async e => {
-      e.preventDefault(); $('mRgOut').textContent = 'Creo l’account…';
+      e.preventDefault(); saveAuthDraft(); $('mRgOut').textContent = 'Creo l’account…';
       try {
         const r = await api('/api/auth/register', { method: 'POST', body: { name: $('mRgName').value, email: $('mRgEmail').value, password: $('mRgPw').value, role: $('mRgRole').value, agencyName: $('mRgAgency').value, phone: $('mRgPhone').value, consent: $('mRgConsent').checked } });
         setAuth(r.token, r.user); afterAuth();
       } catch (err) { $('mRgOut').textContent = err.message; }
     };
     $('modalLoginForm').onsubmit = async e => {
-      e.preventDefault(); $('mLiOut').textContent = 'Accesso…';
+      e.preventDefault(); saveAuthDraft(); $('mLiOut').textContent = 'Accesso…';
       try {
         const r = await api('/api/auth/login', { method: 'POST', body: { email: $('mLiEmail').value, password: $('mLiPw').value } });
         setAuth(r.token, r.user); afterAuth();
@@ -76,33 +136,52 @@
     renderHeaderAuth();
   }
   function afterAuth() {
-    let goSell = pendingSell;
-    try { goSell = goSell || sessionStorage.getItem('omAfterAuth') === 'sell'; sessionStorage.removeItem('omAfterAuth'); } catch (e) {}
-    pendingSell = false; closeAuth();
+    const goSell = pendingSell || !!sellFlow.pending;
+    pendingSell = false;
+    delete sellFlow.authDraft; // account fatto: bozza registrazione non serve più
+    if ($('mRgPw')) $('mRgPw').value = ''; if ($('mLiPw')) $('mLiPw').value = '';
+    closeAuth(false); pendingSell = false; saveSellFlow();
     if (goSell) openSell(); else location.hash = '#account';
   }
   // ---------- scheda Vendi: finestra centrale, registrazione obbligatoria ----------
   function openSell() {
-    if (!token || !user) { openAuth('register', { forSell: true }); return false; }
-    closeAuth();
+    // Registrazione PRIMA della scheda, sempre: senza account niente scheda.
+    if (!token) { pendingSell = true; saveSellFlow(); openAuth('register', { forSell: true }); return false; }
+    if (!user) { // token presente ma profilo non ancora caricato (ricarica)
+      pendingSell = true; saveSellFlow();
+      api('/api/me').then(r => { user = r.user; try { localStorage.setItem('omUser', JSON.stringify(user)); } catch (e) {} pendingSell = false; openSell(); })
+        .catch(() => { setAuth('', null); openAuth('register', { forSell: true }); });
+      return false;
+    }
+    pendingSell = false;
     const ov = $('sellOverlay'); if (!ov) return false;
+    restoreDraft(SELL_FIELDS, 'sellDraft');
     if ($('sdPhone') && !$('sdPhone').value) $('sdPhone').value = user.phone || '';
+    if ($('sdCountry') && !$('sdCountry').value) $('sdCountry').value = 'Italia';
+    sellFlow.sellOpen = true; sellFlow.authOpen = false; saveSellFlow(); saveSellDraft();
+    const ao = $('authOverlay'); if (ao) ao.classList.remove('open');
     ov.classList.add('open'); document.body.style.overflow = 'hidden';
     setTimeout(() => { const f = $('sdCity'); if (f) f.focus(); }, 50);
     return false;
   }
-  function closeSell() { const ov = $('sellOverlay'); if (ov) ov.classList.remove('open'); document.body.style.overflow = ''; }
+  function closeSell() {
+    saveSellDraft(); // bozza conservata: riaprendo Vendi i dati ci sono ancora
+    const ov = $('sellOverlay'); if (ov) ov.classList.remove('open'); document.body.style.overflow = '';
+    sellFlow.sellOpen = false; saveSellFlow();
+  }
   function initSell() {
     const ov = $('sellOverlay'); if (!ov) return;
     if ($('sellClose')) $('sellClose').onclick = closeSell;
     ov.addEventListener('click', e => { if (e.target === ov) closeSell(); });
     document.addEventListener('keydown', e => { if (e.key === 'Escape') closeSell(); });
     if ($('sdPublishLink')) $('sdPublishLink').addEventListener('click', closeSell);
+    restoreDraft(SELL_FIELDS, 'sellDraft');
+    watchDraft(SELL_FIELDS, saveSellDraft);
     const f = $('omSellForm');
     if (f) f.onsubmit = async e => {
-      e.preventDefault();
+      e.preventDefault(); saveSellDraft();
       const out = $('sdOut');
-      if (!token || !user) { out.innerHTML = '<b>Prima registrati o accedi</b>: per vendere con OM la registrazione è obbligatoria.'; openAuth('register', { forSell: true }); return; }
+      if (!token || !user) { out.innerHTML = '<b>Prima registrati o accedi</b>: per vendere con OM la registrazione è obbligatoria. I dati compilati restano salvati.'; sellFlow.sellOpen = false; pendingSell = true; saveSellFlow(); openAuth('register', { forSell: true }); return; }
       const bits = ['Tipo: ' + $('sdType').value, 'Zona: ' + ($('sdZone').value || '-'),
         $('sdSqm').value ? $('sdSqm').value + ' mq' : '', $('sdRooms').value ? $('sdRooms').value + ' vani' : '',
         'Stato: ' + $('sdState').value,
@@ -117,16 +196,29 @@
           (r.request.city ? ' · ' + esc(r.request.city) : '') + '. OM ti ricontatta a ' + esc(r.request.email) +
           '. La trovi anche nella tua area OM. Conserva il codice.';
         f.reset(); if ($('sdCountry')) $('sdCountry').value = 'Italia';
+        delete sellFlow.sellDraft; sellFlow.sellOpen = false; pendingSell = false; saveSellFlow();
       } catch (err) {
         out.textContent = err.message;
-        if (/registr|Accedi/i.test(err.message)) { setAuth('', null); openAuth('register', { forSell: true }); }
+        if (/registr|Accedi/i.test(err.message)) { saveSellDraft(); setAuth('', null); pendingSell = true; sellFlow.sellOpen = false; saveSellFlow(); openAuth('register', { forSell: true }); }
       }
     };
   }
   window.omOpenAuth = openAuth;
   window.omOpenSell = openSell;
+  window.omSaveSellDraft = saveSellDraft;
+  window.omSaveAuthDraft = saveAuthDraft;
   initAuthModal();
   initSell();
+  // Ricarica a metà flusso: si riprende da dove si era.
+  // Sloggato -> registrazione prima (dati ripristinati); loggato -> scheda.
+  (function resumeSellFlow() {
+    if (sellFlow.sellOpen || sellFlow.pending) {
+      if (token) openSell();
+      else if (sellFlow.pending || sellFlow.authOpen) openAuth(sellFlow.authMode === 'login' ? 'login' : 'register', { forSell: true });
+    } else if (sellFlow.authOpen && !token) {
+      openAuth(sellFlow.authMode === 'login' ? 'login' : 'register');
+    }
+  })();
   // I link all'area personale non portano a una sezione duplicata:
   // da sloggati aprono la finestra dei tasti in testata, da loggati scorrono all'area.
   document.addEventListener('click', e => {
@@ -498,5 +590,5 @@
     };
   })();
   renderAccount(); loadListings(); loadStays();
-  if (token) api('/api/me').then(r => { user = r.user; localStorage.setItem('omUser', JSON.stringify(user)); renderAccount(); }).catch(() => setAuth('', null));
+  if (token) api('/api/me').then(r => { user = r.user; localStorage.setItem('omUser', JSON.stringify(user)); renderAccount(); }).catch(() => { saveSellDraft(); setAuth('', null); if (sellFlow.sellOpen || sellFlow.pending) { pendingSell = true; sellFlow.sellOpen = false; saveSellFlow(); openAuth('register', { forSell: true }); } });
 })();
