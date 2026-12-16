@@ -1,0 +1,307 @@
+// OM app frontend: account, pubblicazione, scheda ricerca/notifiche, soggiorni B&B.
+(function () {
+  const $ = id => document.getElementById(id);
+  const esc = s => String(s == null ? '' : s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+  const money = (n, cur) => (cur || 'EUR') + ' ' + Math.round(n || 0).toLocaleString('it-IT');
+  let token = localStorage.getItem('omToken') || '';
+  let user = null;
+  try { user = JSON.parse(localStorage.getItem('omUser') || 'null'); } catch (e) { user = null; }
+
+  async function api(path, opts) {
+    opts = opts || {};
+    const r = await fetch(path, {
+      method: opts.method || 'GET',
+      headers: Object.assign({ 'content-type': 'application/json' }, token ? { authorization: 'Bearer ' + token } : {}),
+      body: opts.body ? JSON.stringify(opts.body) : undefined,
+    });
+    const j = await r.json().catch(() => ({}));
+    if (!r.ok) throw new Error(j.error || 'Operazione non riuscita, riprova.');
+    return j;
+  }
+  function setAuth(t, u) {
+    token = t || ''; user = u || null;
+    if (token) { localStorage.setItem('omToken', token); localStorage.setItem('omUser', JSON.stringify(user)); }
+    else { localStorage.removeItem('omToken'); localStorage.removeItem('omUser'); }
+    renderAccount();
+  }
+
+  // ---------- account ----------
+  function renderAccount() {
+    const box = $('omAccountBox'); if (!box) return;
+    if (user && token) {
+      box.innerHTML = '<div class="notif"><b>Ciao ' + esc(user.name) + '</b> · ' + esc(user.email) + ' · ' + esc(user.role) +
+        (user.agencyName ? ' · ' + esc(user.agencyName) : '') +
+        ' <button class="btn" id="omLogout" type="button" style="background:#101826">Esci</button> ' +
+        '<a class="btn" href="#pubblica">📣 Pubblica annuncio</a></div>';
+      $('omLogout').onclick = async () => { try { await api('/api/auth/logout', { method: 'POST' }); } catch (e) {} setAuth('', null); };
+      $('omProfileBox').hidden = false;
+      if ($('pbEmail') && !$('pbEmail').value) $('pbEmail').value = user.email;
+      if ($('pbPhone') && !$('pbPhone').value) $('pbPhone').value = user.phone || '';
+      loadNotifications(); loadMy();
+    } else {
+      box.innerHTML =
+        '<div class="omgrid" style="grid-template-columns:repeat(auto-fit,minmax(285px,1fr))">' +
+        '<form class="omform" id="omRegisterForm" style="grid-template-columns:1fr"><h3 style="margin:0">Registrati gratis</h3>' +
+        '<div class="field"><label>Nome e cognome</label><input id="rgName" required></div>' +
+        '<div class="field"><label>Email</label><input id="rgEmail" type="email" required></div>' +
+        '<div class="field"><label>Password (min 8)</label><input id="rgPw" type="password" required></div>' +
+        '<div class="field"><label>Sono</label><select id="rgRole"><option value="visitatore">Visitatore / cerco casa</option><option value="privato">Privato / vendo o affitto</option><option value="agenzia">Agenzia immobiliare</option><option value="host">Host B&amp;B / casa vacanza</option></select></div>' +
+        '<div class="field"><label>Nome agenzia (se agenzia)</label><input id="rgAgency"></div>' +
+        '<div class="field"><label>Telefono / WhatsApp</label><input id="rgPhone" placeholder="+39 …"></div>' +
+        '<label class="check"><input type="checkbox" id="rgConsent" required> Acconsento al trattamento dei dati per account e avvisi OM.</label>' +
+        '<button class="go" type="submit" style="padding:14px">Crea account OM</button><div id="rgOut" aria-live="polite"></div></form>' +
+        '<form class="omform" id="omLoginForm" style="grid-template-columns:1fr"><h3 style="margin:0">Hai già un account?</h3>' +
+        '<div class="field"><label>Email</label><input id="liEmail" type="email" required></div>' +
+        '<div class="field"><label>Password</label><input id="liPw" type="password" required></div>' +
+        '<button class="go" type="submit" style="padding:14px">Accedi</button><div id="liOut" aria-live="polite"></div></form></div>';
+      $('omProfileBox').hidden = true;
+      $('omRegisterForm').onsubmit = async e => {
+        e.preventDefault(); $('rgOut').textContent = 'Creo l’account…';
+        try {
+          const r = await api('/api/auth/register', { method: 'POST', body: { name: $('rgName').value, email: $('rgEmail').value, password: $('rgPw').value, role: $('rgRole').value, agencyName: $('rgAgency').value, phone: $('rgPhone').value, consent: $('rgConsent').checked } });
+          setAuth(r.token, r.user);
+        } catch (err) { $('rgOut').textContent = err.message; }
+      };
+      $('omLoginForm').onsubmit = async e => {
+        e.preventDefault(); $('liOut').textContent = 'Accesso…';
+        try {
+          const r = await api('/api/auth/login', { method: 'POST', body: { email: $('liEmail').value, password: $('liPw').value } });
+          setAuth(r.token, r.user);
+        } catch (err) { $('liOut').textContent = err.message; }
+      };
+    }
+  }
+
+  // ---------- notifiche / scheda ricerca ----------
+  async function loadNotifications() {
+    if (!token) return;
+    try {
+      const d = await api('/api/notifications');
+      $('omNotifBadge').textContent = d.unread ? d.unread + ' nuove' : '';
+      $('omNotifications').innerHTML = d.notifications.length ? d.notifications.map(n =>
+        '<div class="notif' + (n.read ? ' read' : '') + '"><b>' + esc(n.title) + '</b><br>' + esc(n.message) +
+        '<br><small>' + new Date(n.createdAt).toLocaleString('it-IT') + ' · ' + esc(n.delivery) + '</small> ' +
+        '<a href="#annunci-om"><b>Vedi annuncio</b></a></div>').join('')
+        : '<p class="lead">Nessuna notifica per ora: compila la scheda ricerca e OM ti avvisa a ogni nuovo immobile adatto.</p>';
+    } catch (e) { if (/Accedi/.test(e.message)) setAuth('', null); }
+  }
+  async function loadMy() {
+    if (!token) return;
+    try {
+      const [mine, bk] = await Promise.all([api('/api/my/listings'), api('/api/bookings')]);
+      $('omMyBox').innerHTML =
+        '<h3>I tuoi annunci (' + mine.listings.length + ')</h3>' + (mine.listings.map(L =>
+          '<div class="notif"><b>' + esc(L.title) + '</b> · ' + esc(L.city) + ' · ' + money(L.price, L.currency) +
+          ' <button class="btn" type="button" data-del="' + L.id + '" style="background:#101826">Elimina</button></div>').join('') || '<p class="lead">Nessun annuncio pubblicato.</p>') +
+        '<h3>Richieste soggiorno ricevute (' + bk.received.length + ') · inviate (' + bk.sent.length + ')</h3>' +
+        bk.received.map(b => '<div class="notif"><b>' + esc(b.listingTitle) + '</b> · ' + esc(b.name) + ' · ' + b.checkIn + ' → ' + b.checkOut +
+          ' · ' + b.guests + ' ospiti · ' + money(b.quote.total, b.quote.currency) + ' · ' + esc(b.email) + '</div>').join('') +
+        bk.sent.map(b => '<div class="notif read"><b>' + esc(b.listingTitle) + '</b> · ' + b.checkIn + ' → ' + b.checkOut + ' · ' + esc(b.status) + '</div>').join('');
+      document.querySelectorAll('[data-del]').forEach(btn => btn.onclick = async () => {
+        if (!confirm('Eliminare questo annuncio da OM?')) return;
+        await api('/api/listings/' + btn.dataset.del, { method: 'DELETE' });
+        loadMy(); loadListings(); loadStays();
+      });
+    } catch (e) {}
+  }
+  const pf = $('omProfileForm');
+  if (pf) pf.onsubmit = async e => {
+    e.preventDefault();
+    const out = $('omProfileOut'); out.textContent = 'Salvo la scheda e cerco subito gli immobili adatti…';
+    try {
+      const r = await api('/api/search-profiles', { method: 'POST', body: {
+        operation: $('prOp').value, city: $('prCity').value, zone: $('prZone').value, type: $('prType').value,
+        budgetMax: $('prBudget').value, roomsMin: $('prRooms').value, sqmMin: $('prSqm').value,
+        features: $('prFeatures').value.split(',').map(s => s.trim()).filter(Boolean),
+        channel: $('prChannel').value, consent: $('prConsent').checked } });
+      out.innerHTML = '<b>Scheda attiva.</b> Immobili già su OM adatti a te: <b>' + r.matchesFound + '</b> (vedi notifiche). ' +
+        'Da ora ogni nuovo annuncio corrispondente ti genera una notifica in automatico' +
+        ($('prChannel').value !== 'app' ? '; avviso ' + $('prChannel').value + ' predisposto, invio automatico in attivazione.' : '.');
+      loadNotifications();
+    } catch (err) { out.textContent = err.message; }
+  };
+  const nr = $('omNotifRead');
+  if (nr) nr.onclick = async () => { await api('/api/notifications/read', { method: 'POST' }); loadNotifications(); };
+
+  // ---------- media: compressione foto, file -> dataURL ----------
+  function fileData(file) { return new Promise((res, rej) => { const r = new FileReader(); r.onload = () => res(r.result); r.onerror = rej; r.readAsDataURL(file); }); }
+  function compressPhoto(file) {
+    return new Promise((res, rej) => {
+      const img = new Image();
+      img.onload = () => {
+        const scale = Math.min(1, 1400 / Math.max(img.width, img.height));
+        const c = document.createElement('canvas');
+        c.width = Math.round(img.width * scale); c.height = Math.round(img.height * scale);
+        c.getContext('2d').drawImage(img, 0, 0, c.width, c.height);
+        URL.revokeObjectURL(img.src);
+        res(c.toDataURL('image/jpeg', 0.82));
+      };
+      img.onerror = rej;
+      img.src = URL.createObjectURL(file);
+    });
+  }
+  const photoInput = $('pbPhotos');
+  if (photoInput) photoInput.onchange = async () => {
+    const files = [...photoInput.files].slice(0, 20);
+    $('pbPhotoPreview').innerHTML = 'Preparo le foto…';
+    const urls = await Promise.all(files.map(f => compressPhoto(f).catch(() => '')));
+    $('pbPhotoPreview').innerHTML = urls.filter(Boolean).map(u => '<img src="' + u + '" alt="">').join('') +
+      '<span class="badge">' + urls.filter(Boolean).length + ' foto pronte</span>';
+  };
+  const geo = $('pbGeo');
+  if (geo) geo.onclick = () => {
+    if (!navigator.geolocation) { geo.textContent = 'Posizione non supportata da questo browser'; return; }
+    geo.textContent = '📍 Cerco la posizione…';
+    navigator.geolocation.getCurrentPosition(p => {
+      $('pbLat').value = p.coords.latitude.toFixed(6); $('pbLng').value = p.coords.longitude.toFixed(6);
+      geo.textContent = '📍 Posizione inserita: ' + $('pbLat').value + ', ' + $('pbLng').value;
+    }, () => { geo.textContent = '📍 Posizione non autorizzata: scrivi indirizzo o coordinate'; });
+  };
+  const opSel = $('pbOp');
+  function syncOp() {
+    const stay = opSel.value === 'soggiorno';
+    $('pbStayFields').hidden = !stay;
+    $('pbPriceLabel').textContent = stay ? 'Prezzo a notte €' : (opSel.value === 'affitto' ? 'Canone mensile €' : 'Prezzo €');
+  }
+  if (opSel) { opSel.onchange = syncOp; syncOp(); }
+
+  // ---------- pubblicazione ----------
+  const pub = $('omPublishForm');
+  if (pub) pub.onsubmit = async e => {
+    e.preventDefault();
+    const out = $('omPublishOut');
+    if (!token) { out.innerHTML = '<b>Prima registrati o accedi</b> (gratis, qui sopra): così l’annuncio è tuo e puoi gestirlo. <a href="#account"><b>Vai all’account</b></a>'; $('account').scrollIntoView({ behavior: 'smooth' }); return; }
+    out.textContent = 'Pubblico su OM…';
+    try {
+      const photos = await Promise.all([...$('pbPhotos').files].slice(0, 20).map(f => compressPhoto(f)));
+      const videoData = $('pbVideoFile').files[0] ? await fileData($('pbVideoFile').files[0]) : '';
+      const floorplan = $('pbFloorplanFile').files[0] ? await fileData($('pbFloorplanFile').files[0]) : '';
+      const blocked = ($('pbBlockFrom').value && $('pbBlockTo').value) ? [{ from: $('pbBlockFrom').value, to: $('pbBlockTo').value }] : [];
+      const r = await api('/api/listings', { method: 'POST', body: {
+        operation: opSel.value, type: $('pbType').value, title: $('pbTitle').value, description: $('pbDesc').value,
+        price: $('pbPrice').value, currency: $('pbCurrency').value, city: $('pbCity').value, zone: $('pbZone').value,
+        country: $('pbCountry').value, address: $('pbAddress').value, lat: $('pbLat').value, lng: $('pbLng').value,
+        sqm: $('pbSqm').value, rooms: $('pbRooms').value, bedrooms: $('pbBedrooms').value, bathrooms: $('pbBathrooms').value,
+        floor: $('pbFloor').value, energyClass: $('pbEnergy').value,
+        features: $('pbFeatures').value.split(',').map(s => s.trim()).filter(Boolean),
+        photos, videoUrl: $('pbVideoUrl').value, videoData, floorplan, floorplanUrl: $('pbFloorplanUrl').value,
+        cin: $('pbCin').value, maxGuests: $('pbGuests').value, beds: $('pbBeds').value, cleaningFee: $('pbCleaning').value,
+        touristTaxPerPersonNight: $('pbTax').value, minNights: $('pbMinNights').value,
+        checkIn: $('pbCheckIn').value, checkOut: $('pbCheckOut').value, houseRules: $('pbRules').value,
+        cancellation: $('pbCancellation').value, blockedDates: blocked,
+        contactEmail: $('pbEmail').value, contactPhone: $('pbPhone').value, whatsapp: $('pbWhatsapp').value,
+        agencyName: $('pbAgency').value, truthful: $('pbTruthful').checked, consent: $('pbConsent').checked } });
+      out.innerHTML = '<b>✅ Annuncio pubblicato su OM:</b> ' + esc(r.listing.title) + ' · ' + esc(r.listing.city) +
+        ' · verifica in corso. Utenti con scheda ricerca corrispondente avvisati: <b>' + r.matchesNotified + '</b>. ' +
+        '<a href="#annunci-om"><b>Vedilo negli Annunci OM</b></a>';
+      loadListings(); loadStays(); loadMy();
+    } catch (err) { out.textContent = err.message; }
+  };
+
+  // ---------- schede annuncio / soggiorno ----------
+  function videoEmbed(L) {
+    if (L.videoData) return '<video controls style="width:100%" src="' + L.videoData + '"></video>';
+    if (!L.videoUrl) return '';
+    const yt = L.videoUrl.match(/(?:youtube\.com\/(?:watch\?v=|shorts\/)|youtu\.be\/)([\w-]{6,})/);
+    if (yt) return '<iframe title="Video annuncio" style="width:100%;aspect-ratio:16/9;border:0" src="https://www.youtube-nocookie.com/embed/' + yt[1] + '" allowfullscreen loading="lazy"></iframe>';
+    return '<p><a class="btn" style="background:#101826" href="' + esc(L.videoUrl) + '" target="_blank" rel="noopener">🎬 Guarda il video</a></p>';
+  }
+  function card(L, stayCtx) {
+    const opLabel = { vendita: 'Vendita', affitto: 'Affitto', soggiorno: 'Soggiorno B&B' }[L.operation];
+    const price = money(L.price, L.currency) + (L.operation === 'soggiorno' ? ' / notte' : L.operation === 'affitto' ? ' / mese' : '');
+    let total = '';
+    if (stayCtx && stayCtx.nights > 0) {
+      const t = stayCtx.nights * L.price + (L.cleaningFee || 0) + stayCtx.nights * stayCtx.guests * (L.touristTaxPerPersonNight || 0);
+      total = '<p><b>Totale ' + stayCtx.nights + ' notti, ' + stayCtx.guests + ' ospiti: ' + money(t, L.currency) + '</b>' +
+        '<br><small>notti ' + money(stayCtx.nights * L.price, L.currency) + ' + pulizie ' + money(L.cleaningFee || 0, L.currency) +
+        ' + tassa soggiorno ' + money(stayCtx.nights * stayCtx.guests * (L.touristTaxPerPersonNight || 0), L.currency) + '</small></p>';
+    }
+    const wa = (L.whatsapp || L.contactPhone || '').replace(/[^0-9]/g, '');
+    return '<article class="omcard">' +
+      (L.photos && L.photos[0] ? '<img class="ph" src="' + L.photos[0] + '" alt="' + esc(L.title) + '">' : '') +
+      (L.photos && L.photos.length > 1 ? '<div class="thumbs">' + L.photos.map(p => '<img src="' + p + '" alt="" onclick="this.closest(\'.omcard\').querySelector(\'.ph\').src=this.src">').join('') + '</div>' : '') +
+      '<div class="bd"><span class="badge">' + opLabel + ' · ' + esc(L.ownerRole) + (L.agencyName ? ' ' + esc(L.agencyName) : '') + '</span>' +
+      '<div class="price">' + price + '</div><h3>' + esc(L.title) + '</h3>' +
+      '<p>📍 ' + esc([L.address, L.zone, L.city, L.country].filter(Boolean).join(', ')) + '</p>' +
+      '<p>' + esc(L.description) + '</p>' +
+      '<div>' + (L.sqm ? '<span class="badge">📐 ' + L.sqm + ' mq</span>' : '') + (L.rooms ? '<span class="badge">🚪 ' + L.rooms + ' vani</span>' : '') +
+      (L.bedrooms ? '<span class="badge">🛏️ ' + L.bedrooms + ' camere</span>' : '') + (L.bathrooms ? '<span class="badge">🚿 ' + L.bathrooms + ' bagni</span>' : '') +
+      (L.maxGuests ? '<span class="badge">👥 max ' + L.maxGuests + ' ospiti</span>' : '') + (L.energyClass ? '<span class="badge">⚡ ' + esc(L.energyClass) + '</span>' : '') +
+      (L.features || []).map(f => '<span class="badge">' + esc(f) + '</span>').join('') + '</div>' +
+      (L.cin ? '<p class="src">CIN: ' + esc(L.cin) + '</p>' : '') + total + videoEmbed(L) +
+      '<p class="acts" style="margin-top:10px">' +
+      '<a href="' + esc(L.mapUrl) + '" target="_blank" rel="noopener">🗺️ Posizione</a>' +
+      ((L.floorplan || L.floorplanUrl) ? '<a href="' + esc(L.floorplan || L.floorplanUrl) + '" target="_blank" rel="noopener">📐 Planimetria</a>' : '') +
+      (wa ? '<a href="https://wa.me/' + wa + '?text=' + encodeURIComponent('Ciao, ho visto su OM: ' + L.title) + '" target="_blank" rel="noopener">💬 WhatsApp</a>' : '') +
+      '<a href="mailto:' + esc(L.contactEmail) + '?subject=' + encodeURIComponent('OM: ' + L.title) + '">✉️ Email</a></p>' +
+      (L.operation === 'soggiorno' ? '<button class="btn" type="button" data-book="' + L.id + '">Richiedi prenotazione</button><div id="book-' + L.id + '"></div>' : '') +
+      '<p class="src">Pubblicato su OM da ' + esc(L.ownerName) + ' · ' + esc(L.moderation) +
+      ' · <a href="#" data-report="' + L.id + '">Segnala annuncio</a></p></div></article>';
+  }
+  function bindCards(root) {
+    root.querySelectorAll('[data-report]').forEach(a => a.onclick = async e => {
+      e.preventDefault();
+      try { const r = await api('/api/listings/' + a.dataset.report + '/report', { method: 'POST' }); a.textContent = r.message; } catch (err) { a.textContent = err.message; }
+    });
+    root.querySelectorAll('[data-book]').forEach(btn => btn.onclick = () => {
+      const box = $('book-' + btn.dataset.book);
+      const d = id => ($(id) ? $(id).value : '');
+      box.innerHTML = '<form class="omform" style="grid-template-columns:1fr;box-shadow:none;padding:10px 0">' +
+        '<div class="field"><label>Check-in</label><input type="date" class="bkIn" value="' + esc(d('stIn')) + '" required></div>' +
+        '<div class="field"><label>Check-out</label><input type="date" class="bkOut" value="' + esc(d('stOut')) + '" required></div>' +
+        '<div class="field"><label>Ospiti</label><input class="bkGuests" inputmode="numeric" value="' + esc(d('stGuests') || '2') + '"></div>' +
+        '<div class="field"><label>Nome</label><input class="bkName" value="' + esc(user ? user.name : '') + '" required></div>' +
+        '<div class="field"><label>Email</label><input class="bkEmail" type="email" value="' + esc(user ? user.email : '') + '" required></div>' +
+        '<div class="field"><label>Telefono</label><input class="bkPhone"></div>' +
+        '<div class="field"><label>Messaggio all’host</label><input class="bkMsg" placeholder="Arriviamo nel pomeriggio…"></div>' +
+        '<button class="go" type="submit" style="padding:13px">Invia richiesta all’host</button><div class="bkOut" aria-live="polite"></div></form>';
+      box.querySelector('form').onsubmit = async e => {
+        e.preventDefault();
+        const out = box.querySelector('.bkOut'); out.textContent = 'Invio richiesta…';
+        try {
+          const r = await api('/api/bookings', { method: 'POST', body: {
+            listingId: btn.dataset.book, checkIn: box.querySelector('.bkIn').value, checkOut: box.querySelector('.bkOut').value,
+            guests: box.querySelector('.bkGuests').value, name: box.querySelector('.bkName').value,
+            email: box.querySelector('.bkEmail').value, phone: box.querySelector('.bkPhone').value, message: box.querySelector('.bkMsg').value } });
+          out.innerHTML = '<b>✅ Richiesta inviata all’host.</b> ' + r.booking.quote.nights + ' notti · totale stimato <b>' +
+            money(r.booking.quote.total, r.booking.quote.currency) + '</b>. ' + esc(r.booking.note);
+          loadMy();
+        } catch (err) { out.textContent = err.message; }
+      };
+    });
+  }
+  async function loadListings() {
+    const box = $('omListings'); if (!box) return;
+    try {
+      const q = new URLSearchParams();
+      if ($('omListOp').value) q.set('operation', $('omListOp').value);
+      if ($('omListCity').value.trim()) q.set('city', $('omListCity').value.trim());
+      const d = await api('/api/listings?' + q);
+      box.innerHTML = d.listings.length ? d.listings.map(L => card(L)).join('')
+        : '<p class="lead">Ancora nessun annuncio OM con questi filtri. <a href="#pubblica"><b>Pubblica tu il primo, gratis.</b></a></p>';
+      bindCards(box);
+    } catch (e) { box.innerHTML = '<p class="lead">Annunci OM non caricati: riprova tra poco.</p>'; }
+  }
+  async function loadStays() {
+    const box = $('omStays'); if (!box) return;
+    const city = $('stCity').value.trim(), guests = parseInt($('stGuests').value) || 0;
+    const checkIn = $('stIn').value, checkOut = $('stOut').value, budget = $('stBudget').value;
+    const q = new URLSearchParams({ operation: 'soggiorno' });
+    if (city) q.set('city', city);
+    if (guests) q.set('guests', guests);
+    if (budget) q.set('budgetMax', budget);
+    if (checkIn && checkOut) { q.set('checkIn', checkIn); q.set('checkOut', checkOut); }
+    try {
+      const d = await api('/api/listings?' + q);
+      const nights = (checkIn && checkOut) ? Math.round((Date.parse(checkOut) - Date.parse(checkIn)) / 86400000) : 0;
+      box.innerHTML = d.listings.length ? d.listings.map(L => card(L, nights > 0 ? { nights, guests: guests || 2 } : null)).join('')
+        : '<p class="lead">Nessun soggiorno OM trovato con questi criteri. Sei un host? <a href="#pubblica"><b>Pubblica il tuo B&amp;B gratis.</b></a></p>';
+      bindCards(box);
+    } catch (e) { box.innerHTML = '<p class="lead">Soggiorni non caricati: riprova tra poco.</p>'; }
+  }
+  const lg = $('omListGo'); if (lg) lg.onclick = loadListings;
+  const sf = $('omStayForm'); if (sf) sf.onsubmit = e => { e.preventDefault(); loadStays(); };
+
+  renderAccount(); loadListings(); loadStays();
+  if (token) api('/api/me').then(r => { user = r.user; localStorage.setItem('omUser', JSON.stringify(user)); renderAccount(); }).catch(() => setAuth('', null));
+})();

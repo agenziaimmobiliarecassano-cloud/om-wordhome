@@ -1,5 +1,6 @@
 const http=require('http'),fs=require('fs'),path=require('path');
 const AI=require('./ai.js');
+const APP=require('./app.js');
 const dec=s=>(s||'').replace(/<!\[CDATA\[|\]\]>/g,'').replace(/&amp;/g,'&').replace(/&lt;/g,'<').replace(/&gt;/g,'>').replace(/&quot;/g,'"').replace(/&#39;|&apos;/g,"'").replace(/<[^>]+>/g,' ').replace(/\s+/g,' ').trim();
 const norm=s=>(s||'').toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g,'').replace(/\s+/g,' ').trim();
 const escRe=s=>s.replace(/[.*+?^${}()|[\]\\]/g,'\\$&');
@@ -310,6 +311,7 @@ http.createServer(async(req,res)=>{
  if(u.pathname==='/api/assistant'){json(200,{ai:true,...AI.assistantReply(u.searchParams.get('q')||'')});return}
  if(u.pathname==='/api/mortgage'){const g=k=>u.searchParams.get(k);json(200,AI.mortgage({amount:g('amount'),annualRatePct:g('rate'),years:g('years'),fees:g('fees')}));return}
  if(u.pathname==='/api/costs'){const g=k=>u.searchParams.get(k);json(200,AI.purchaseCostsIT({price:g('price'),primaCasa:g('prima')!=='0',notaryPct:g('notary'),agencyPct:g('agency')}));return}
+ if(await APP.handle(req,res,u))return;
  if(u.pathname==='/api/search'){try{json(200,await search(u.searchParams))}catch(e){json(500,{error:String(e),results:[]})}return}
  const f=u.pathname==='/'?'index.html':u.pathname.slice(1);
  if(!/^[\w.-]+$/.test(f)||!fs.existsSync(path.join(__dirname,f))){res.writeHead(404);res.end('not found');return}
@@ -318,4 +320,4 @@ http.createServer(async(req,res)=>{
  fs.createReadStream(path.join(__dirname,f)).pipe(res);
 }).listen(process.env.PORT||3000);
 }
-module.exports={AI,norm,wordIn,priceNum,currencyOf,sqmNum,roomsNum,isListing,zonesFor,CITY_COUNTRY,ALIAS,PORTALS_BY_COUNTRY};
+module.exports={AI,APP,norm,wordIn,priceNum,currencyOf,sqmNum,roomsNum,isListing,zonesFor,CITY_COUNTRY,ALIAS,PORTALS_BY_COUNTRY};

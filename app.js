@@ -1,0 +1,370 @@
+// OM app: account, pubblicazione annunci, scheda ricerca + notifiche match, soggiorni B&B.
+// Nessun servizio esterno, nessuna spesa. Dati in memoria; se OM_DATA_FILE è impostato,
+// vengono salvati su quel file JSON (su Render gratuito il disco NON è persistente:
+// per il lancio serve un database gratuito persistente scelto da Paolo).
+const crypto = require('crypto');
+const fs = require('fs');
+
+const norm = s => (s || '').toString().toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/\s+/g, ' ').trim();
+const str = (v, max) => (v == null ? '' : String(v)).trim().slice(0, max || 300);
+const num = (v, min, max) => { const n = parseFloat(String(v == null ? '' : v).replace(',', '.')); return Number.isFinite(n) && n >= min && n <= max ? n : null; };
+const int = (v, min, max) => { const n = num(v, min, max); return n == null ? null : Math.round(n); };
+const id = p => p + '_' + crypto.randomBytes(9).toString('hex');
+const now = () => new Date().toISOString();
+const ROLES = ['visitatore', 'privato', 'agenzia', 'host'];
+const OPS = ['vendita', 'affitto', 'soggiorno'];
+const EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/;
+
+function emptyStore() { return { users: [], sessions: {}, listings: [], profiles: [], notifications: [], bookings: [] }; }
+let store = emptyStore();
+const DATA_FILE = process.env.OM_DATA_FILE || '';
+if (DATA_FILE) { try { store = Object.assign(emptyStore(), JSON.parse(fs.readFileSync(DATA_FILE, 'utf8'))); } catch (e) { /* primo avvio */ } }
+let saveTimer = null;
+function save() {
+  if (!DATA_FILE) return;
+  clearTimeout(saveTimer);
+  saveTimer = setTimeout(() => { try { fs.writeFileSync(DATA_FILE, JSON.stringify(store)); } catch (e) { console.error('OM save', e.message); } }, 50);
+}
+
+// ---------- account ----------
+function hashPw(pw, salt) { return crypto.scryptSync(pw, salt, 64).toString('hex'); }
+function publicUser(u) { return { id: u.id, name: u.name, email: u.email, role: u.role, phone: u.phone || '', agencyName: u.agencyName || '', createdAt: u.createdAt }; }
+function register(b) {
+  const name = str(b.name, 80), email = norm(b.email), pw = String(b.password || '');
+  const role = ROLES.includes(b.role) ? b.role : 'visitatore';
+  if (name.length < 2) return { error: 'Inserisci il tuo nome.' };
+  if (!EMAIL_RE.test(email)) return { error: 'Email non valida.' };
+  if (pw.length < 8) return { error: 'Password di almeno 8 caratteri.' };
+  if (b.consent !== true) return { error: 'Serve il consenso privacy per registrarsi.' };
+  if (role === 'agenzia' && str(b.agencyName, 120).length < 2) return { error: 'Inserisci il nome dell’agenzia.' };
+  if (store.users.some(u => u.email === email)) return { error: 'Email già registrata: accedi.' };
+  const salt = crypto.randomBytes(16).toString('hex');
+  const u = { id: id('usr'), name, email, role, phone: str(b.phone, 30), agencyName: str(b.agencyName, 120), salt, pwHash: hashPw(pw, salt), createdAt: now() };
+  store.users.push(u); save();
+  return { user: publicUser(u), token: newSession(u) };
+}
+function newSession(u) {
+  const t = crypto.randomBytes(32).toString('hex');
+  store.sessions[t] = { userId: u.id, exp: Date.now() + 30 * 24 * 3600 * 1000 };
+  save(); return t;
+}
+function login(b) {
+  const u = store.users.find(x => x.email === norm(b.email));
+  if (!u || !crypto.timingSafeEqual(Buffer.from(hashPw(String(b.password || ''), u.salt)), Buffer.from(u.pwHash)))
+    return { error: 'Email o password non corrette.' };
+  return { user: publicUser(u), token: newSession(u) };
+}
+function authUser(req) {
+  const t = (req.headers.authorization || '').replace(/^Bearer\s+/i, '');
+  const s = store.sessions[t];
+  if (!s || s.exp < Date.now()) return null;
+  return store.users.find(u => u.id === s.userId) || null;
+}
+
+// ---------- annunci ----------
+const IMG_RE = /^data:image\/(jpeg|png|webp);base64,[A-Za-z0-9+/=]+$/;
+const DOC_RE = /^data:(image\/(jpeg|png|webp)|application\/pdf);base64,[A-Za-z0-9+/=]+$/;
+const VID_RE = /^data:video\/(mp4|webm);base64,[A-Za-z0-9+/=]+$/;
+const isHttps = s => /^https:\/\/[^\s]{4,500}$/.test(s || '');
+
+function validateListing(b, user) {
+  const L = {
+    id: id('ann'), ownerId: user.id, ownerName: user.name, ownerRole: user.role,
+    agencyName: user.role === 'agenzia' ? (str(b.agencyName, 120) || user.agencyName) : '',
+    operation: OPS.includes(b.operation) ? b.operation : '',
+    title: str(b.title, 140), description: str(b.description, 4000),
+    type: str(b.type, 40) || 'Appartamento',
+    price: num(b.price, 1, 1e10), currency: str(b.currency, 3).toUpperCase() || 'EUR',
+    city: str(b.city, 80), zone: str(b.zone, 80), country: str(b.country, 60) || 'Italia',
+    address: str(b.address, 160),
+    lat: num(b.lat, -90, 90), lng: num(b.lng, -180, 180),
+    sqm: int(b.sqm, 5, 100000), rooms: int(b.rooms, 1, 100), bedrooms: int(b.bedrooms, 0, 100),
+    bathrooms: int(b.bathrooms, 0, 100), floor: str(b.floor, 30), energyClass: str(b.energyClass, 10),
+    features: Array.isArray(b.features) ? b.features.map(f => str(f, 40)).filter(Boolean).slice(0, 30) : [],
+    photos: [], videoUrl: '', videoData: '', floorplan: '', floorplanUrl: '',
+    contactEmail: norm(b.contactEmail) || user.email, contactPhone: str(b.contactPhone, 30) || user.phone || '',
+    whatsapp: str(b.whatsapp, 30),
+    // soggiorni / B&B
+    cin: str(b.cin, 40).toUpperCase(), maxGuests: int(b.maxGuests, 1, 100), beds: int(b.beds, 1, 100),
+    cleaningFee: num(b.cleaningFee, 0, 100000) || 0, touristTaxPerPersonNight: num(b.touristTaxPerPersonNight, 0, 1000) || 0,
+    minNights: int(b.minNights, 1, 365) || 1, checkIn: str(b.checkIn, 20), checkOut: str(b.checkOut, 20),
+    houseRules: str(b.houseRules, 1000), cancellation: str(b.cancellation, 500),
+    blockedDates: Array.isArray(b.blockedDates) ? b.blockedDates.filter(d => d && /^\d{4}-\d{2}-\d{2}$/.test(d.from) && /^\d{4}-\d{2}-\d{2}$/.test(d.to) && d.from <= d.to).slice(0, 100) : [],
+    status: 'pubblicato', moderation: 'verifica in corso', createdAt: now(),
+  };
+  if (!L.operation) return { error: 'Scegli vendita, affitto o soggiorno B&B.' };
+  if (L.title.length < 8) return { error: 'Titolo troppo corto (almeno 8 caratteri).' };
+  if (L.description.length < 30) return { error: 'Descrizione troppo corta (almeno 30 caratteri): racconta l’immobile.' };
+  if (!L.price) return { error: L.operation === 'soggiorno' ? 'Inserisci il prezzo a notte.' : 'Inserisci il prezzo.' };
+  if (!L.city) return { error: 'Inserisci la città.' };
+  if (!EMAIL_RE.test(L.contactEmail)) return { error: 'Email di contatto non valida.' };
+  if (b.truthful !== true) return { error: 'Dichiara che l’annuncio è vero e che puoi pubblicarlo.' };
+  if (b.consent !== true) return { error: 'Serve il consenso privacy.' };
+  const photos = Array.isArray(b.photos) ? b.photos : [];
+  if (photos.length > 20) return { error: 'Massimo 20 foto.' };
+  for (const p of photos) {
+    if (typeof p !== 'string' || !IMG_RE.test(p) || p.length > 1200000) return { error: 'Una foto non è valida o è troppo pesante: riprova, OM le riduce in automatico.' };
+    L.photos.push(p);
+  }
+  if (b.videoUrl) { if (!isHttps(str(b.videoUrl, 500))) return { error: 'Link video non valido (https).' }; L.videoUrl = str(b.videoUrl, 500); }
+  if (b.videoData) {
+    if (typeof b.videoData !== 'string' || !VID_RE.test(b.videoData) || b.videoData.length > 6000000)
+      return { error: 'Video caricato troppo pesante (max circa 4 MB): usa il link YouTube/Vimeo.' };
+    L.videoData = b.videoData;
+  }
+  if (b.floorplan) {
+    if (typeof b.floorplan !== 'string' || !DOC_RE.test(b.floorplan) || b.floorplan.length > 2000000)
+      return { error: 'Planimetria non valida o troppo pesante (immagine o PDF, max circa 1,5 MB).' };
+    L.floorplan = b.floorplan;
+  }
+  if (b.floorplanUrl) { if (!isHttps(str(b.floorplanUrl, 500))) return { error: 'Link planimetria non valido (https).' }; L.floorplanUrl = str(b.floorplanUrl, 500); }
+  if (L.operation === 'soggiorno') {
+    if (norm(L.country) === 'italia' && !L.cin) return { error: 'Per i soggiorni in Italia il codice CIN è obbligatorio.' };
+    if (!L.maxGuests) return { error: 'Indica quanti ospiti può accogliere.' };
+  }
+  L.mapUrl = (L.lat != null && L.lng != null)
+    ? 'https://www.openstreetmap.org/?mlat=' + L.lat + '&mlon=' + L.lng + '#map=16/' + L.lat + '/' + L.lng
+    : 'https://www.openstreetmap.org/search?query=' + encodeURIComponent([L.address, L.zone, L.city, L.country].filter(Boolean).join(', '));
+  return { listing: L };
+}
+
+// ---------- scheda ricerca + match ----------
+function validateProfile(b, user) {
+  const P = {
+    id: id('ric'), userId: user.id,
+    operation: OPS.includes(b.operation) ? b.operation : 'vendita',
+    city: str(b.city, 80), zone: str(b.zone, 80), country: str(b.country, 60),
+    type: str(b.type, 40), budgetMax: num(b.budgetMax, 1, 1e10),
+    roomsMin: int(b.roomsMin, 1, 100), sqmMin: int(b.sqmMin, 5, 100000),
+    features: Array.isArray(b.features) ? b.features.map(f => str(f, 40)).filter(Boolean).slice(0, 20) : [],
+    channel: ['app', 'email', 'whatsapp'].includes(b.channel) ? b.channel : 'app',
+    active: true, createdAt: now(),
+  };
+  if (!P.city) return { error: 'Nella scheda ricerca indica almeno la città.' };
+  if (b.consent !== true) return { error: 'Serve il consenso per ricevere gli avvisi.' };
+  return { profile: P };
+}
+function matchReasons(P, L) {
+  if (P.operation !== L.operation) return null;
+  if (norm(P.city) !== norm(L.city)) return null;
+  const r = ['città ' + L.city];
+  if (P.zone) { if (!norm(L.zone).includes(norm(P.zone)) && !norm(L.address + ' ' + L.description).includes(norm(P.zone))) return null; r.push('zona ' + P.zone); }
+  if (P.type && norm(P.type) !== norm(L.type)) return null;
+  if (P.budgetMax && L.price > P.budgetMax) return null;
+  if (P.budgetMax) r.push('nel budget');
+  if (P.roomsMin && !(L.rooms >= P.roomsMin)) return null;
+  if (P.sqmMin && !(L.sqm >= P.sqmMin)) return null;
+  if (P.features.length) {
+    const hay = norm(L.title + ' ' + L.description + ' ' + L.features.join(' '));
+    const hit = P.features.filter(f => hay.includes(norm(f)));
+    if (!hit.length) return null;
+    r.push(hit.join(', '));
+  }
+  return r;
+}
+function notify(userId, kind, title, message, listingId, channel) {
+  const u = store.users.find(x => x.id === userId);
+  const n = {
+    id: id('not'), userId, kind, title, message, listingId: listingId || '',
+    channel: channel || 'app', read: false, createdAt: now(),
+    // L'avviso in-app è immediato. Email/WhatsApp automatici richiedono un fornitore
+    // (SMTP/WhatsApp Business) da attivare con Paolo: qui prepariamo il messaggio pronto,
+    // senza fingere che sia stato inviato.
+    delivery: channel && channel !== 'app' ? 'pronto da inviare (' + channel + '): fornitore non ancora attivo' : 'in-app',
+    mailLink: u ? 'mailto:' + u.email + '?subject=' + encodeURIComponent(title) + '&body=' + encodeURIComponent(message) : '',
+    waLink: u && u.phone ? 'https://wa.me/' + u.phone.replace(/[^0-9]/g, '') + '?text=' + encodeURIComponent(title + ' — ' + message) : '',
+  };
+  store.notifications.unshift(n);
+  return n;
+}
+function runMatchesForListing(L) {
+  let created = 0;
+  for (const P of store.profiles) {
+    if (!P.active || P.userId === L.ownerId) continue;
+    const reasons = matchReasons(P, L);
+    if (!reasons) continue;
+    notify(P.userId, 'match', 'Nuovo immobile per te su OM: ' + L.title,
+      L.city + (L.zone ? ' · ' + L.zone : '') + ' · ' + L.currency + ' ' + L.price.toLocaleString('it-IT') +
+      (L.operation === 'soggiorno' ? '/notte' : '') + ' · Perché ti avvisiamo: ' + reasons.join(', ') + '. Apri OM, sezione Annunci OM.',
+      L.id, P.channel);
+    created++;
+  }
+  return created;
+}
+function runMatchesForProfile(P) {
+  let created = 0;
+  for (const L of store.listings) {
+    if (L.status !== 'pubblicato' || L.ownerId === P.userId) continue;
+    const reasons = matchReasons(P, L);
+    if (!reasons) continue;
+    if (store.notifications.some(n => n.userId === P.userId && n.listingId === L.id && n.kind === 'match')) continue;
+    notify(P.userId, 'match', 'Immobile già su OM per te: ' + L.title,
+      L.city + (L.zone ? ' · ' + L.zone : '') + ' · ' + L.currency + ' ' + L.price.toLocaleString('it-IT') + ' · ' + reasons.join(', ') + '.',
+      L.id, P.channel);
+    created++;
+  }
+  return created;
+}
+
+// ---------- soggiorni: disponibilità e richieste ----------
+const DAY = 86400000;
+function nightsBetween(a, b) { return Math.round((Date.parse(b) - Date.parse(a)) / DAY); }
+function stayAvailable(L, checkIn, checkOut) {
+  return !L.blockedDates.some(d => checkIn < d.to && checkOut > d.from) &&
+    !store.bookings.some(x => x.listingId === L.id && x.status === 'confermata' && checkIn < x.checkOut && checkOut > x.checkIn);
+}
+function stayQuote(L, checkIn, checkOut, guests) {
+  const nights = nightsBetween(checkIn, checkOut);
+  const base = nights * L.price, tax = nights * guests * (L.touristTaxPerPersonNight || 0);
+  return { nights, base, cleaningFee: L.cleaningFee || 0, touristTax: tax, total: base + (L.cleaningFee || 0) + tax, currency: L.currency };
+}
+function createBooking(b, user) {
+  const L = store.listings.find(x => x.id === b.listingId && x.operation === 'soggiorno' && x.status === 'pubblicato');
+  if (!L) return { error: 'Soggiorno non trovato.' };
+  const checkIn = str(b.checkIn, 10), checkOut = str(b.checkOut, 10);
+  const guests = int(b.guests, 1, 100);
+  const name = str(b.name, 80) || (user ? user.name : ''), email = norm(b.email) || (user ? user.email : '');
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(checkIn) || !/^\d{4}-\d{2}-\d{2}$/.test(checkOut) || checkOut <= checkIn)
+    return { error: 'Date non valide: il check-out deve essere dopo il check-in.' };
+  if (checkIn < new Date().toISOString().slice(0, 10)) return { error: 'Il check-in è nel passato.' };
+  if (!guests || guests > (L.maxGuests || 1)) return { error: 'Ospiti oltre la capienza (' + (L.maxGuests || 1) + ').' };
+  const nights = nightsBetween(checkIn, checkOut);
+  if (nights < (L.minNights || 1)) return { error: 'Soggiorno minimo ' + L.minNights + ' notti.' };
+  if (!stayAvailable(L, checkIn, checkOut)) return { error: 'Date non disponibili per questo soggiorno.' };
+  if (name.length < 2 || !EMAIL_RE.test(email)) return { error: 'Inserisci nome ed email per la richiesta.' };
+  const bk = {
+    id: id('pre'), listingId: L.id, listingTitle: L.title, hostId: L.ownerId,
+    guestId: user ? user.id : '', name, email, phone: str(b.phone, 30), message: str(b.message, 1000),
+    checkIn, checkOut, guests, quote: stayQuote(L, checkIn, checkOut, guests),
+    status: 'richiesta inviata', createdAt: now(),
+    note: 'Nessun pagamento online: l’host conferma o rifiuta, poi vi accordate. Pagamenti solo dopo verifica legale/fiscale.',
+  };
+  store.bookings.unshift(bk);
+  notify(L.ownerId, 'prenotazione', 'Richiesta di soggiorno: ' + L.title,
+    name + ' · ' + checkIn + ' → ' + checkOut + ' · ' + guests + ' ospiti · totale stimato ' + bk.quote.currency + ' ' +
+    bk.quote.total.toLocaleString('it-IT') + '. Contatto: ' + email + (bk.phone ? ' · ' + bk.phone : ''), L.id, 'app');
+  save();
+  return { booking: bk };
+}
+
+// ---------- HTTP ----------
+const hits = new Map();
+function rateLimited(req, key, max) {
+  const k = key + ':' + (req.socket.remoteAddress || '');
+  const arr = (hits.get(k) || []).filter(t => Date.now() - t < 3600000);
+  arr.push(Date.now()); hits.set(k, arr);
+  return arr.length > max;
+}
+function readBody(req) {
+  return new Promise((resolve, reject) => {
+    let size = 0; const chunks = [];
+    req.on('data', c => { size += c.length; if (size > 12 * 1024 * 1024) { reject(new Error('too-large')); req.destroy(); } else chunks.push(c); });
+    req.on('end', () => { try { resolve(chunks.length ? JSON.parse(Buffer.concat(chunks).toString('utf8')) : {}); } catch (e) { reject(new Error('bad-json')); } });
+    req.on('error', reject);
+  });
+}
+const publicListing = L => L; // i contatti sono quelli che il proprietario sceglie di mostrare
+
+async function handle(req, res, u) {
+  const p = u.pathname;
+  if (!p.startsWith('/api/')) return false;
+  const json = (code, obj) => { res.writeHead(code, { 'content-type': 'application/json', 'cache-control': 'no-store', 'x-content-type-options': 'nosniff' }); res.end(JSON.stringify(obj)); };
+  const needAuth = () => { const user = authUser(req); if (!user) json(401, { error: 'Accedi o registrati prima (gratis).' }); return user; };
+  try {
+    if (p === '/api/auth/register' && req.method === 'POST') {
+      if (rateLimited(req, 'reg', 20)) { json(429, { error: 'Troppi tentativi, riprova più tardi.' }); return true; }
+      const r = register(await readBody(req)); json(r.error ? 400 : 201, r); return true;
+    }
+    if (p === '/api/auth/login' && req.method === 'POST') {
+      if (rateLimited(req, 'login', 30)) { json(429, { error: 'Troppi tentativi, riprova più tardi.' }); return true; }
+      const r = login(await readBody(req)); json(r.error ? 401 : 200, r); return true;
+    }
+    if (p === '/api/auth/logout' && req.method === 'POST') {
+      delete store.sessions[(req.headers.authorization || '').replace(/^Bearer\s+/i, '')]; save(); json(200, { ok: true }); return true;
+    }
+    if (p === '/api/me' && req.method === 'GET') { const user = needAuth(); if (user) json(200, { user: publicUser(user) }); return true; }
+
+    if (p === '/api/listings' && req.method === 'GET') {
+      const q = u.searchParams;
+      let out = store.listings.filter(L => L.status === 'pubblicato');
+      if (q.get('city')) out = out.filter(L => norm(L.city) === norm(q.get('city')));
+      if (q.get('operation')) out = out.filter(L => L.operation === q.get('operation'));
+      if (q.get('type')) out = out.filter(L => norm(L.type) === norm(q.get('type')));
+      if (q.get('budgetMax')) out = out.filter(L => L.price <= parseFloat(q.get('budgetMax')));
+      if (q.get('guests')) out = out.filter(L => (L.maxGuests || 0) >= parseInt(q.get('guests')));
+      if (q.get('checkIn') && q.get('checkOut')) out = out.filter(L => L.operation !== 'soggiorno' || stayAvailable(L, q.get('checkIn'), q.get('checkOut')));
+      json(200, { count: out.length, listings: out.map(publicListing) }); return true;
+    }
+    if (p === '/api/listings' && req.method === 'POST') {
+      const user = needAuth(); if (!user) return true;
+      if (rateLimited(req, 'listing', 30)) { json(429, { error: 'Troppi annunci in poco tempo.' }); return true; }
+      const r = validateListing(await readBody(req), user);
+      if (r.error) { json(400, r); return true; }
+      store.listings.unshift(r.listing);
+      const matches = runMatchesForListing(r.listing);
+      save();
+      json(201, { listing: r.listing, matchesNotified: matches }); return true;
+    }
+    const del = p.match(/^\/api\/listings\/([\w-]+)$/);
+    if (del && req.method === 'DELETE') {
+      const user = needAuth(); if (!user) return true;
+      const i = store.listings.findIndex(L => L.id === del[1]);
+      const admin = process.env.OM_ADMIN_TOKEN && req.headers['x-om-admin'] === process.env.OM_ADMIN_TOKEN;
+      if (i < 0 || (store.listings[i].ownerId !== user.id && !admin)) { json(404, { error: 'Annuncio non trovato o non tuo.' }); return true; }
+      store.listings.splice(i, 1); save(); json(200, { ok: true }); return true;
+    }
+    const rep = p.match(/^\/api\/listings\/([\w-]+)\/report$/);
+    if (rep && req.method === 'POST') {
+      const L = store.listings.find(x => x.id === rep[1]);
+      if (!L) { json(404, { error: 'Annuncio non trovato.' }); return true; }
+      L.reports = (L.reports || 0) + 1; L.moderation = 'segnalato: verifica prioritaria'; save();
+      json(200, { ok: true, message: 'Segnalazione ricevuta da OM.' }); return true;
+    }
+
+    if (p === '/api/search-profiles' && req.method === 'POST') {
+      const user = needAuth(); if (!user) return true;
+      const r = validateProfile(await readBody(req), user);
+      if (r.error) { json(400, r); return true; }
+      store.profiles.unshift(r.profile);
+      const matches = runMatchesForProfile(r.profile);
+      save();
+      json(201, { profile: r.profile, matchesFound: matches }); return true;
+    }
+    if (p === '/api/search-profiles' && req.method === 'GET') {
+      const user = needAuth(); if (!user) return true;
+      json(200, { profiles: store.profiles.filter(x => x.userId === user.id) }); return true;
+    }
+    if (p === '/api/notifications' && req.method === 'GET') {
+      const user = needAuth(); if (!user) return true;
+      const list = store.notifications.filter(n => n.userId === user.id);
+      json(200, { unread: list.filter(n => !n.read).length, notifications: list }); return true;
+    }
+    if (p === '/api/notifications/read' && req.method === 'POST') {
+      const user = needAuth(); if (!user) return true;
+      store.notifications.forEach(n => { if (n.userId === user.id) n.read = true; }); save();
+      json(200, { ok: true }); return true;
+    }
+    if (p === '/api/bookings' && req.method === 'POST') {
+      if (rateLimited(req, 'booking', 30)) { json(429, { error: 'Troppe richieste in poco tempo.' }); return true; }
+      const r = createBooking(await readBody(req), authUser(req));
+      json(r.error ? 400 : 201, r); return true;
+    }
+    if (p === '/api/bookings' && req.method === 'GET') {
+      const user = needAuth(); if (!user) return true;
+      json(200, {
+        sent: store.bookings.filter(b => b.guestId === user.id),
+        received: store.bookings.filter(b => b.hostId === user.id),
+      }); return true;
+    }
+    if (p === '/api/my/listings' && req.method === 'GET') {
+      const user = needAuth(); if (!user) return true;
+      json(200, { listings: store.listings.filter(L => L.ownerId === user.id) }); return true;
+    }
+  } catch (e) {
+    json(e.message === 'too-large' ? 413 : 400, { error: e.message === 'too-large' ? 'File troppo pesanti: riduci foto/video.' : 'Dati non validi.' });
+    return true;
+  }
+  return false;
+}
+
+module.exports = { handle, register, login, validateListing, validateProfile, matchReasons, runMatchesForListing, runMatchesForProfile, createBooking, stayQuote, stayAvailable, _store: () => store, _reset: () => { store = emptyStore(); } };

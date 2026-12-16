@@ -14,7 +14,7 @@ form.search{background:#fff;color:#14181f;border-radius:0 18px 18px 18px;padding
 .go{background:#e30613;color:#fff;border:0;border-radius:13px;padding:0 34px;font-size:18px;font-weight:950;cursor:pointer}.go:hover{background:#b90510}
 .chips{display:flex;gap:8px;flex-wrap:wrap;margin-top:16px}.chips button{background:rgba(255,255,255,.16);color:#fff;border:1px solid rgba(255,255,255,.55);padding:8px 14px;border-radius:999px;font-weight:800;cursor:pointer;backdrop-filter:blur(4px)}
 main{max-width:1240px;margin:auto;padding:10px 18px 30px}section{padding:30px 0 6px}h2{font-size:32px;letter-spacing:-.03em;margin:0 0 6px}.lead{color:#526173;font-size:17px;margin:0 0 18px}
-.quick{display:grid;grid-template-columns:repeat(5,1fr);gap:14px;margin-top:-26px;position:relative;z-index:5}.quick a{background:#fff;border-radius:18px;padding:20px;box-shadow:0 14px 34px rgba(15,30,55,.13);font-weight:950;font-size:17px}.quick .ic{font-size:30px;display:block;margin-bottom:10px}.quick span{display:block;font-weight:550;font-size:14px;color:#667085;margin-top:5px;line-height:1.4}
+.quick{display:grid;grid-template-columns:repeat(4,1fr);gap:14px;margin-top:-26px;position:relative;z-index:5}.quick a{background:#fff;border-radius:18px;padding:20px;box-shadow:0 14px 34px rgba(15,30,55,.13);font-weight:950;font-size:17px}.quick .ic{font-size:30px;display:block;margin-bottom:10px}.quick span{display:block;font-weight:550;font-size:14px;color:#667085;margin-top:5px;line-height:1.4}
 .cities{display:grid;grid-template-columns:repeat(4,1fr);gap:16px}.city{position:relative;border-radius:20px;overflow:hidden;min-height:190px;color:#fff;cursor:pointer;border:0;padding:0;text-align:left;font:inherit}.city img{position:absolute;inset:0;width:100%;height:100%;object-fit:cover}.city:after{content:"";position:absolute;inset:0;background:linear-gradient(transparent 35%,rgba(0,0,0,.78))}.city div{position:absolute;z-index:2;left:18px;bottom:16px}.city b{font-size:26px;display:block}.city span{font-size:14px;opacity:.92}
 .cards{display:grid;grid-template-columns:repeat(auto-fill,minmax(285px,1fr));gap:18px}.card{background:#fff;border-radius:20px;overflow:hidden;box-shadow:0 10px 28px rgba(15,30,55,.10)}.card img.ph{width:100%;height:200px;object-fit:cover;display:block}.card .bd{padding:18px}.price{color:#d90412;font-weight:950;font-size:24px}.card h3{margin:8px 0;font-size:18px;line-height:1.3}.card p{color:#526173;line-height:1.5}.src{color:#7a8699;font-size:14px}.btn{display:inline-block;background:#e30613;color:#fff;padding:11px 18px;border-radius:999px;font-weight:900;border:0;cursor:pointer;font-size:15px}
 .serv{display:grid;grid-template-columns:repeat(3,1fr);gap:16px}.tile{background:#fff;border-radius:20px;overflow:hidden;box-shadow:0 10px 28px rgba(15,30,55,.08)}.tile img{width:100%;height:150px;object-fit:cover;display:block}.tile div{padding:18px}.tile h3{margin:0 0 8px;font-size:20px}.tile p{color:#526173;line-height:1.5;margin:0}
@@ -28,7 +28,7 @@ footer{background:#101826;color:#aeb9c9;padding:36px 18px;text-align:center;marg
 .toolbar{display:flex;gap:10px;flex-wrap:wrap;align-items:center;margin:14px 0}.toolbar select,.toolbar button{padding:11px 16px;border-radius:999px;border:1.5px solid #d9e0ea;background:#fff;font-weight:850;cursor:pointer;font-size:15px}.toolbar button.on{background:#101826;color:#fff}.stats{display:flex;gap:10px;flex-wrap:wrap;margin:10px 0}.stats div{background:#fff;border-radius:14px;padding:12px 16px;box-shadow:0 6px 18px rgba(15,30,55,.08)}.stats b{display:block;font-size:20px;color:#d90412}.badge{display:inline-block;background:#fdecec;color:#b90510;border-radius:999px;padding:4px 10px;font-weight:850;font-size:13px;margin:2px 4px 2px 0}.fav{float:right;border:0;background:#fff;font-size:22px;cursor:pointer}</style></head><body>
 <header class="topbar"><div class="bar">
 <a class="logo" href="#">O<b>M</b><small>si pronuncia home</small></a>
-<nav><a href="#ricerca" data-mode="sale">Compra</a><a href="#ricerca" data-mode="rent">Affitta</a><a href="#vendi">Vendi</a><a href="#valutazione">Valuta casa</a><a href="#servizi">Servizi</a><a href="#contatti">Contatta OM</a></nav>
+<nav><a href="#ricerca" data-mode="sale">Compra</a><a href="#ricerca" data-mode="rent">Affitta</a><a href="#vendi">Vendi</a><a href="#soggiorni">Soggiorni B&amp;B</a><a href="#account">Accedi</a><a href="#valutazione">Valuta casa</a><a href="#servizi">Servizi</a><a href="#contatti">Contatta OM</a></nav>
 <div class="sp"></div><a class="soc" href="https://www.instagram.com/om.wordhome/" target="_blank" rel="noopener">Instagram</a><a class="soc" href="https://www.facebook.com/profile.php?id=61597217116715" target="_blank" rel="noopener">Facebook</a><a class="pub" href="#pubblica">Pubblica annuncio</a>
 </div></header>
 
@@ -36,7 +36,7 @@ footer{background:#101826;color:#aeb9c9;padding:36px 18px;text-align:center;marg
 <h1>Case in tutto il mondo.<br>Una semplice ricerca.</h1>
 <p class="sub">OM cerca case in tutto il mondo da più fonti, in un'unica ricerca: foto, prezzo, caratteristiche, descrizione e fonte dentro OM.</p>
 <div class="tabs" role="tablist">
-<button type="button" aria-selected="true">🏠 Compra</button><button type="button" aria-selected="false">🔑 Affitta</button><button type="button" aria-selected="false" data-go="#vendi">💶 Vendi</button><button type="button" aria-selected="false" data-go="#servizi">📈 Investi</button>
+<button type="button" aria-selected="true">🏠 Compra</button><button type="button" aria-selected="false">🔑 Affitta</button><button type="button" aria-selected="false" data-go="#vendi">💶 Vendi</button><button type="button" aria-selected="false" data-go="#soggiorni">🛏️ Soggiorni</button><button type="button" aria-selected="false" data-go="#servizi">📈 Investi</button>
 </div>
 <form class="search" id="searchForm">
 <div class="field"><label>Città</label><input id="sDove" placeholder="Milano, Dubai, Tokyo…" list="cityList" autocomplete="off" required><datalist id="cityList"></datalist></div><div class="field"><label>Zona</label><select id="sZona"><option value="">Tutte le zone</option></select></div>
@@ -62,7 +62,7 @@ footer{background:#101826;color:#aeb9c9;padding:36px 18px;text-align:center;marg
 <main>
 <div class="quick">
 <a href="#aiForm"><span class="ic">🤖</span>Cerca con AI<span>Descrivi la casa ideale, OM la trova</span></a>
-<a href="#pubblica"><span class="ic">📣</span>Pubblica<span>Privati, agenzie e imprese</span></a>
+<a href="#pubblica"><span class="ic">📣</span>Pubblica<span>Privati, agenzie e host: foto, video, planimetria</span></a><a href="#soggiorni"><span class="ic">🛏️</span>Soggiorni<span>B&amp;B e case vacanza, totale vero</span></a><a href="#account"><span class="ic">🔔</span>Avvisi casa<span>Registrati: OM ti avvisa a ogni match</span></a>
 <a href="#vendi"><span class="ic">💶</span>Vendi casa<span>Valutazione e strategia di vendita</span></a>
 <a href="#servizi"><span class="ic">📈</span>Investi<span>Rendimento, zone e incentivi</span></a>
 <a href="#ricerca"><span class="ic">🌍</span>Cerca ovunque<span>Tutte le città, tutte le nazioni</span></a>
@@ -111,8 +111,119 @@ footer{background:#101826;color:#aeb9c9;padding:36px 18px;text-align:center;marg
 <div class="tile"><img src="https://images.unsplash.com/photo-1677442136019-21780ecad995?w=900" alt=""><div><h3>🤖 AI OM</h3><p>Ricerca immobili e acquirenti in base alle tue esigenze, in più lingue.</p></div></div>
 </div></section>
 
-<section id="pubblica"><h2>📣 Pubblica su OM</h2><p class="lead">Chiunque può proporre un annuncio: privati, agenzie e imprese. Gli annunci devono essere veri e vengono verificati prima della pubblicazione.</p>
-<a class="btn" href="#contatti">Invia richiesta a OM</a></section>
+<style>
+section{scroll-margin-top:84px}.omform{background:#fff;border-radius:18px;padding:18px;display:grid;grid-template-columns:1fr 1fr;gap:10px;box-shadow:0 10px 28px rgba(15,30,55,.08)}
+.omform .full{grid-column:1/-1}.omform textarea{width:100%;border:0;outline:0;font:inherit;font-size:16px;padding:5px 0;resize:vertical}
+.omform .check{display:flex;gap:10px;align-items:flex-start;font-size:15px;font-weight:600;text-transform:none;letter-spacing:0;color:#14181f}
+.omform .check input{width:auto;margin-top:3px}.omgrid{display:grid;grid-template-columns:repeat(auto-fill,minmax(285px,1fr));gap:18px}
+.omcard{background:#fff;border-radius:20px;overflow:hidden;box-shadow:0 10px 28px rgba(15,30,55,.10)}.omcard img.ph{width:100%;height:200px;object-fit:cover;display:block}
+.omcard .bd{padding:18px}.omcard h3{margin:8px 0;font-size:18px}.omcard p{color:#526173;line-height:1.5}
+.thumbs{display:flex;gap:6px;padding:8px 12px 0}.thumbs img{width:56px;height:42px;object-fit:cover;border-radius:8px;cursor:pointer}
+.notif{background:#fff;border-left:5px solid #e30613;border-radius:12px;padding:12px 16px;margin:8px 0}.notif.read{border-color:#d9e0ea;opacity:.75}
+@media(max-width:700px){.omform{grid-template-columns:1fr}}
+</style>
+
+<section id="account"><h2>👤 Il tuo account OM</h2>
+<p class="lead">Registrati gratis: pubblichi annunci, salvi la scheda di quello che cerchi e OM ti avvisa appena entra un immobile adatto a te.</p>
+<div id="omAccountBox"></div>
+<div id="omProfileBox" hidden>
+<h3>🔎 Scheda ricerca: cosa stai cercando?</h3>
+<p class="lead">Compilala una volta: ogni nuovo annuncio OM che corrisponde ti genera subito una notifica qui sotto.</p>
+<form class="omform" id="omProfileForm">
+<div class="field"><label>Cerco</label><select id="prOp"><option value="vendita">Comprare</option><option value="affitto">Affittare</option><option value="soggiorno">Soggiorno B&amp;B</option></select></div>
+<div class="field"><label>Città</label><input id="prCity" list="cityList" placeholder="Milano" required></div>
+<div class="field"><label>Zona (facoltativa)</label><input id="prZone" placeholder="Navigli"></div>
+<div class="field"><label>Tipo</label><select id="prType"><option value="">Tutti</option><option>Appartamento</option><option>Villa</option><option>Attico</option><option>Commerciale</option><option>Industriale</option><option>Lusso</option></select></div>
+<div class="field"><label>Budget max €</label><input id="prBudget" inputmode="numeric" placeholder="300000"></div>
+<div class="field"><label>Vani min</label><input id="prRooms" inputmode="numeric" placeholder="3"></div>
+<div class="field"><label>Mq min</label><input id="prSqm" inputmode="numeric" placeholder="80"></div>
+<div class="field"><label>Avvisami</label><select id="prChannel"><option value="app">Notifica su OM</option><option value="email">Email</option><option value="whatsapp">WhatsApp</option></select></div>
+<div class="field full"><label>Caratteristiche (separate da virgola)</label><input id="prFeatures" placeholder="terrazzo, ascensore, vista mare"></div>
+<label class="check full"><input type="checkbox" id="prConsent" required> Acconsento a ricevere avvisi sugli immobili che corrispondono alla mia scheda.</label>
+<button class="go full" type="submit" style="padding:15px">Salva scheda e attiva avvisi</button>
+<div class="full" id="omProfileOut" aria-live="polite"></div>
+</form>
+<h3>🔔 Le tue notifiche <span class="badge" id="omNotifBadge"></span></h3>
+<div id="omNotifications"><p class="lead">Nessuna notifica per ora.</p></div>
+<button class="btn" id="omNotifRead" type="button" style="background:#101826">Segna tutte come lette</button>
+<div id="omMyBox"></div>
+</div></section>
+
+<section id="pubblica"><h2>📣 Pubblica il tuo annuncio su OM</h2>
+<p class="lead">Privati, agenzie e host B&amp;B pubblicano in autonomia, gratis: foto, video, planimetria e posizione. L'annuncio va online subito su OM con verifica in corso; deve essere vero.</p>
+<form class="omform" id="omPublishForm">
+<div class="field"><label>Pubblico</label><select id="pbOp"><option value="vendita">Vendita</option><option value="affitto">Affitto lungo</option><option value="soggiorno">Soggiorno B&amp;B / casa vacanza</option></select></div>
+<div class="field"><label>Tipo immobile</label><select id="pbType"><option>Appartamento</option><option>Villa</option><option>Attico</option><option>Commerciale</option><option>Industriale</option><option>Lusso</option><option>Terreno</option></select></div>
+<div class="field full"><label>Titolo annuncio</label><input id="pbTitle" maxlength="140" placeholder="Trilocale luminoso con terrazzo vicino al centro" required></div>
+<div class="field full"><label>Descrizione</label><textarea id="pbDesc" rows="4" maxlength="4000" placeholder="Descrivi l'immobile: stato, piano, riscaldamento, spese, perché è speciale…" required></textarea></div>
+<div class="field"><label id="pbPriceLabel">Prezzo €</label><input id="pbPrice" inputmode="numeric" placeholder="250000" required></div>
+<div class="field"><label>Valuta</label><select id="pbCurrency"><option>EUR</option><option>USD</option><option>GBP</option><option>AED</option><option>CHF</option></select></div>
+<div class="field"><label>Città</label><input id="pbCity" list="cityList" placeholder="Milano" required></div>
+<div class="field"><label>Zona</label><input id="pbZone" placeholder="Navigli"></div>
+<div class="field"><label>Nazione</label><input id="pbCountry" value="Italia"></div>
+<div class="field"><label>Indirizzo / posizione</label><input id="pbAddress" placeholder="Via Roma 10"></div>
+<div class="field"><label>Latitudine</label><input id="pbLat" inputmode="decimal" placeholder="45.4642"></div>
+<div class="field"><label>Longitudine</label><input id="pbLng" inputmode="decimal" placeholder="9.19"></div>
+<button class="btn full" type="button" id="pbGeo" style="background:#101826">📍 Usa la mia posizione attuale</button>
+<div class="field"><label>Superficie mq</label><input id="pbSqm" inputmode="numeric" placeholder="90"></div>
+<div class="field"><label>Vani totali</label><input id="pbRooms" inputmode="numeric" placeholder="4"></div>
+<div class="field"><label>Camere da letto</label><input id="pbBedrooms" inputmode="numeric" placeholder="2"></div>
+<div class="field"><label>Bagni</label><input id="pbBathrooms" inputmode="numeric" placeholder="1"></div>
+<div class="field"><label>Piano</label><input id="pbFloor" placeholder="3 con ascensore"></div>
+<div class="field"><label>Classe energetica</label><input id="pbEnergy" placeholder="C"></div>
+<div class="field full"><label>Caratteristiche (separate da virgola)</label><input id="pbFeatures" placeholder="terrazzo, ascensore, box auto, arredato"></div>
+<div class="field full"><label>📷 Foto (fino a 20, OM le riduce in automatico)</label><input id="pbPhotos" type="file" accept="image/*" multiple></div>
+<div class="full thumbs" id="pbPhotoPreview"></div>
+<div class="field"><label>🎬 Video: link YouTube/Vimeo</label><input id="pbVideoUrl" placeholder="https://youtube.com/…"></div>
+<div class="field"><label>oppure carica video (max ~4 MB)</label><input id="pbVideoFile" type="file" accept="video/mp4,video/webm"></div>
+<div class="field"><label>📐 Planimetria: carica immagine/PDF</label><input id="pbFloorplanFile" type="file" accept="image/*,application/pdf"></div>
+<div class="field"><label>oppure link planimetria</label><input id="pbFloorplanUrl" placeholder="https://…"></div>
+<div class="full" id="pbStayFields" hidden>
+<div class="omform" style="box-shadow:none;padding:0">
+<div class="field"><label>Codice CIN (obbligatorio in Italia)</label><input id="pbCin" placeholder="IT01234567890"></div>
+<div class="field"><label>Ospiti max</label><input id="pbGuests" inputmode="numeric" placeholder="4"></div>
+<div class="field"><label>Letti</label><input id="pbBeds" inputmode="numeric" placeholder="2"></div>
+<div class="field"><label>Costo pulizie €</label><input id="pbCleaning" inputmode="numeric" placeholder="40"></div>
+<div class="field"><label>Tassa soggiorno €/persona/notte</label><input id="pbTax" inputmode="decimal" placeholder="2"></div>
+<div class="field"><label>Notti minime</label><input id="pbMinNights" inputmode="numeric" placeholder="2"></div>
+<div class="field"><label>Check-in</label><input id="pbCheckIn" placeholder="dalle 15:00"></div>
+<div class="field"><label>Check-out</label><input id="pbCheckOut" placeholder="entro le 10:00"></div>
+<div class="field full"><label>Regole della casa</label><textarea id="pbRules" rows="2" placeholder="No fumo, animali su richiesta…"></textarea></div>
+<div class="field full"><label>Cancellazione</label><input id="pbCancellation" placeholder="Gratuita fino a 5 giorni prima"></div>
+<div class="field"><label>Date non disponibili: da</label><input id="pbBlockFrom" type="date"></div>
+<div class="field"><label>a</label><input id="pbBlockTo" type="date"></div>
+</div></div>
+<div class="field"><label>Email di contatto</label><input id="pbEmail" type="email" placeholder="tu@email.it"></div>
+<div class="field"><label>Telefono</label><input id="pbPhone" placeholder="+39 …"></div>
+<div class="field"><label>WhatsApp</label><input id="pbWhatsapp" placeholder="+39 …"></div>
+<div class="field"><label>Nome agenzia (se agenzia)</label><input id="pbAgency" placeholder=""></div>
+<label class="check full"><input type="checkbox" id="pbTruthful" required> Dichiaro che l'annuncio è vero, le foto sono dell'immobile e ho diritto di pubblicarlo.</label>
+<label class="check full"><input type="checkbox" id="pbConsent" required> Acconsento alla pubblicazione su OM e al trattamento dei dati di contatto.</label>
+<button class="go full" type="submit" style="padding:16px">📣 Pubblica annuncio su OM</button>
+<div class="full" id="omPublishOut" aria-live="polite"></div>
+</form></section>
+
+<section id="annunci-om"><h2>🏠 Annunci pubblicati su OM</h2>
+<p class="lead">Privati, agenzie e host che hanno pubblicato direttamente su OM, con foto, video, planimetria e posizione.</p>
+<div class="toolbar"><select id="omListOp"><option value="">Vendita, affitto e soggiorni</option><option value="vendita">Vendita</option><option value="affitto">Affitto</option><option value="soggiorno">Soggiorni B&amp;B</option></select>
+<input id="omListCity" list="cityList" placeholder="Città" style="padding:11px 16px;border-radius:999px;border:1.5px solid #d9e0ea">
+<button id="omListGo" type="button">Filtra</button></div>
+<div class="omgrid" id="omListings"><p class="lead">Caricamento annunci OM…</p></div></section>
+
+<section id="soggiorni"><h2>🛏️ Soggiorni OM · B&amp;B e case vacanza</h2>
+<p class="lead">Come Airbnb, dentro OM: cerca la destinazione, scegli le date, vedi il totale vero (notti + pulizie + tassa di soggiorno) e invia la richiesta all'host. Nessun pagamento online per ora: conferma l'host.</p>
+<form class="omform" id="omStayForm">
+<div class="field"><label>Destinazione</label><input id="stCity" list="cityList" placeholder="Molfetta, Roma, Dubai…"></div>
+<div class="field"><label>Ospiti</label><input id="stGuests" inputmode="numeric" placeholder="2"></div>
+<div class="field"><label>Check-in</label><input id="stIn" type="date"></div>
+<div class="field"><label>Check-out</label><input id="stOut" type="date"></div>
+<div class="field"><label>Budget max a notte €</label><input id="stBudget" inputmode="numeric" placeholder="120"></div>
+<button class="go" type="submit" style="padding:15px">Cerca soggiorni</button>
+</form>
+<div class="omgrid" id="omStays" style="margin-top:16px"><p class="lead">Caricamento soggiorni…</p></div>
+<p class="lead" style="margin-top:14px">Sei un host? <a href="#pubblica" onclick="document.getElementById('pbOp').value='soggiorno';document.getElementById('pbOp').dispatchEvent(new Event('change'))"><b>Pubblica il tuo B&amp;B su OM</b></a> con foto, video, planimetria, posizione e codice CIN.</p>
+</section>
+
 
 <section id="contatti"><div class="contact">
 <img src="/paolo.jpg" alt="Paolo Cassano, titolare di OM">
@@ -165,7 +276,9 @@ async function run(city,country,mode,type,budget,vani,mq,zone){
   try{
     const u='/api/search?city='+encodeURIComponent(city)+'&zone='+encodeURIComponent(zone||'')+'&country='+encodeURIComponent(country||'')+'&mode='+encodeURIComponent(mode||'sale')+'&type='+encodeURIComponent(type||'');
     const d=await(await fetch(u)).json();
-    let res=(d.results||[]);const allRes=[...res];if(type){const t=res.filter(x=>new RegExp(type,'i').test(x.title+' '+(x.description||'')));if(t.length)res=t;}
+    let omOwn=[];try{const od=await(await fetch('/api/listings?city='+encodeURIComponent(city)+'&operation='+((mode==='rent')?'affitto':'vendita'))).json();
+    omOwn=(od.listings||[]).map(L=>({title:L.title,description:L.description,url:'#annunci-om',image:(L.photos||[])[0]||'',price:(L.currency||'EUR')+' '+Math.round(L.price).toLocaleString('it-IT'),priceNum:L.price,currency:L.currency,sqm:L.sqm?L.sqm+' mq':'',sqmNum:L.sqm||0,rooms:L.rooms?L.rooms+' locali':'',roomsNum:L.rooms||0,source:'OM · '+(L.agencyName||L.ownerName||'privato')}));}catch(e){}
+    let res=[...omOwn,...(d.results||[])];const allRes=[...res];if(type){const t=res.filter(x=>new RegExp(type,'i').test(x.title+' '+(x.description||'')));if(t.length)res=t;}
     if(budget){const n=parseFloat(String(budget).replace(/[^0-9]/g,''));if(n)res=res.filter(x=>{const p=parseFloat(String(x.price||'').replace(/[^0-9]/g,''));return p&&p<=n})}
     if(vani)res=res.filter(x=>{const t=(x.rooms+' '+x.title).toLowerCase();const n=/monolocale/.test(t)?1:/bilocale/.test(t)?2:/trilocale/.test(t)?3:/quadrilocale/.test(t)?4:parseFloat((t.match(/(\d+)\s*(bedroom|locali|camere)/)||[])[1]||0);return n>=parseFloat(vani)});
     if(mq)res=res.filter(x=>parseFloat(String(x.sqm||'').replace(/[^0-9]/g,''))>=parseFloat(mq));
@@ -244,4 +357,4 @@ document.getElementById('asstForm').addEventListener('submit',async e=>{e.preven
  log.innerHTML+='<p><b>AI OM:</b> '+esc(d.reply)+(d.disclaimer?'<br><small>'+esc(d.disclaimer)+'</small>':'')+(d.action?' <a href="'+d.action+'">Vai</a>':'')+'</p>';
  }catch(err){log.innerHTML+='<p>AI non disponibile: <a href="#contatti">parla con una persona</a>.</p>'}
  log.scrollTop=log.scrollHeight;});
-</script></body></html>
+</script><script src="/om-app.js"></script></body></html>
