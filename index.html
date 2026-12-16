@@ -32,14 +32,14 @@ footer{background:#111111;color:#aeb9c9;padding:36px 18px;text-align:center;marg
 .langBox{display:flex;align-items:center;gap:4px;font-size:13px}.langBox select{width:auto;font-weight:800;cursor:pointer}.amenities{display:flex;gap:8px;flex-wrap:wrap}.amenities label{display:flex;gap:6px;align-items:center;background:#fff;border:1.5px solid #d9e0ea;border-radius:999px;padding:9px 13px;text-transform:none;letter-spacing:0;font-size:14px;cursor:pointer}.amenities input{width:auto}.compareBar{background:#111111;color:#fff;border-radius:16px;padding:16px;margin:14px 0;overflow:auto}.compareBar table{border-collapse:collapse;min-width:640px}.compareBar td,.compareBar th{border-bottom:1px solid #444;padding:8px;text-align:left}.mapPanel{background:#fff;border:2px solid #D90429;border-radius:18px;padding:18px;margin:14px 0}.mapPins{display:grid;grid-template-columns:repeat(auto-fill,minmax(190px,1fr));gap:10px}.mapPin{border:1.5px solid #d9e0ea;border-radius:14px;padding:12px}.mapPin b{color:#D90429}</style></head><body>
 <header class="topbar"><div class="bar">
 <a class="logo" href="#ricerca">O<b>M</b><small>si pronuncia home</small></a><button class="menuBtn" id="menuBtn" type="button" aria-expanded="false">☰ Menu</button>
-<nav id="mainNav"><a href="#ricerca" data-mode="sale">Compra</a><a href="#ricerca" data-mode="rent">Affitta</a><a href="#vendi">Vendi</a><a href="#soggiorni">Soggiorni B&amp;B</a><a href="#valutazione">Valuta casa</a><a href="#servizi">Servizi</a><a href="#contatti">Contatta OM</a></nav>
+<nav id="mainNav"><a href="#ricerca" data-mode="sale">Compra</a><a href="#ricerca" data-mode="rent">Affitta</a><a href="#" data-open-sell onclick="return window.omOpenSell?window.omOpenSell():false">Vendi</a><a href="#soggiorni">Soggiorni B&amp;B</a><a href="#valutazione">Valuta casa</a><a href="#servizi">Servizi</a><a href="#contatti">Contatta OM</a></nav>
 <div class="sp"></div><a class="soc" href="https://www.instagram.com/om.wordhome/" target="_blank" rel="noopener">Instagram</a><a class="soc" href="https://www.facebook.com/profile.php?id=61597217116715" target="_blank" rel="noopener">Facebook</a><label class="langBox">🌐 <select id="langSel" aria-label="Lingua / Language"><option value="it">IT Italiano</option><option value="en">EN English</option><option value="es">ES Español</option><option value="fr">FR Français</option><option value="de">DE Deutsch</option><option value="ar">AR العربية</option><option value="ja">JA 日本語</option><option value="zh">ZH 中文</option></select></label><span class="authBtns"><button class="authBtn" id="btnCreaAccount" type="button" onclick="return window.omOpenAuth?window.omOpenAuth('register'):false">Crea account</button><button class="authBtn primary" id="btnAccedi" type="button" onclick="return window.omOpenAuth?window.omOpenAuth('login'):false">Accedi</button></span><a class="pub" href="#pubblica">Pubblica annuncio</a>
 </div></header>
 <div class="authOverlay" id="authOverlay" role="dialog" aria-modal="true" aria-labelledby="authTitle">
 <div class="authCard">
 <button class="authClose" id="authClose" type="button" aria-label="Chiudi">×</button>
 <h2 id="authTitle">Benvenuto su OM</h2>
-<p class="sub2">Crea il tuo account gratis o accedi: pubblichi annunci, salvi la scheda di ricerca e ricevi avvisi sugli immobili adatti a te.</p>
+<p class="sub2" id="authSub">Crea il tuo account gratis o accedi: pubblichi annunci, salvi la scheda di ricerca e ricevi avvisi sugli immobili adatti a te.</p>
 <div class="authTabs" role="tablist"><button type="button" id="tabCrea" aria-selected="true">Crea account</button><button type="button" id="tabAccedi" aria-selected="false">Accedi</button></div>
 <form class="authForm" id="modalRegisterForm">
 <div class="field"><label>Nome e cognome</label><input id="mRgName" autocomplete="name" required></div>
@@ -59,14 +59,38 @@ footer{background:#111111;color:#aeb9c9;padding:36px 18px;text-align:center;marg
 <p class="authSwitch">Non hai un account? <button type="button" data-auth-switch="register">Crea account gratis</button></p>
 </form>
 </div></div>
-<script>window.omOpenAuth=function(mode){var reg=mode!=='login',ov=document.getElementById('authOverlay');if(!ov)return false;document.getElementById('modalRegisterForm').hidden=!reg;document.getElementById('modalLoginForm').hidden=reg;document.getElementById('tabCrea').setAttribute('aria-selected',String(reg));document.getElementById('tabAccedi').setAttribute('aria-selected',String(!reg));document.getElementById('authTitle').textContent=reg?'Crea il tuo account OM':'Accedi a OM';ov.classList.add('open');document.body.style.overflow='hidden';setTimeout(function(){var f=document.getElementById(reg?'mRgName':'mLiEmail');if(f)f.focus()},50);return false};document.getElementById('authClose').addEventListener('click',function(){document.getElementById('authOverlay').classList.remove('open');document.body.style.overflow=''});document.getElementById('tabCrea').addEventListener('click',function(){window.omOpenAuth('register')});document.getElementById('tabAccedi').addEventListener('click',function(){window.omOpenAuth('login')});</script>
+<div class="authOverlay" id="sellOverlay" role="dialog" aria-modal="true" aria-labelledby="sellTitle">
+<div class="authCard" style="width:min(640px,100%)">
+<button class="authClose" id="sellClose" type="button" aria-label="Chiudi">×</button>
+<h2 id="sellTitle">💶 Vendi casa con OM</h2>
+<p class="sub2">Compila la scheda: OM ti ricontatta per valutazione, prezzo giusto, foto e annuncio. <b>Per vendere devi essere registrato</b>: la scheda resta legata al tuo account OM, così la ritrovi nella tua area.</p>
+<form class="authForm" id="omSellForm">
+<div class="field"><label>Tipo immobile</label><select id="sdType"><option>Appartamento</option><option>Villa</option><option>Attico</option><option>Commerciale</option><option>Industriale</option><option>Lusso</option><option>Terreno</option></select></div>
+<div class="field"><label>Città</label><input id="sdCity" list="cityList" placeholder="Es. Milano" autocomplete="off" required></div>
+<div class="field"><label>Zona</label><input id="sdZone" placeholder="Es. Navigli"></div>
+<div class="field"><label>Nazione</label><input id="sdCountry" value="Italia"></div>
+<div class="field"><label>Superficie mq</label><input id="sdSqm" inputmode="numeric" placeholder="Es. 90"></div>
+<div class="field"><label>Vani</label><input id="sdRooms" inputmode="numeric" placeholder="Es. 3"></div>
+<div class="field"><label>Stato immobile</label><select id="sdState"><option>Buono / abitabile</option><option>Ristrutturato / ottimo</option><option>Da ristrutturare</option><option>Nuovo / lusso</option></select></div>
+<div class="field"><label>Prezzo desiderato € (facoltativo)</label><input id="sdPrice" inputmode="numeric" placeholder="Se non lo sai, lascia vuoto: lo stimiamo insieme"></div>
+<div class="field"><label>Telefono / WhatsApp per essere ricontattato</label><input id="sdPhone" autocomplete="tel" placeholder="+39 …"></div>
+<div class="field"><label>Racconta la casa</label><textarea id="sdMessage" rows="4" maxlength="3000" required placeholder="Es. Trilocale luminoso con terrazzo, 2° piano con ascensore, cantina. Voglio vendere entro 3 mesi, ricontattatemi la mattina." style="width:100%;border:0;outline:0;font:inherit;font-size:16px;padding:5px 0;resize:vertical"></textarea></div>
+<label class="check"><input type="checkbox" id="sdConsent" required> Acconsento al trattamento dei dati per essere ricontattato da OM sulla vendita.</label>
+<button class="go" type="submit">Invia scheda Vendi a OM</button><div id="sdOut" aria-live="polite"></div>
+<p class="authSwitch">Preferisci fare da solo? <a href="#pubblica" id="sdPublishLink"><b>Pubblica gratis il tuo annuncio</b></a></p>
+</form>
+</div></div>
+<script>window.omOpenAuth=function(mode){var reg=mode!=='login',ov=document.getElementById('authOverlay');if(!ov)return false;document.getElementById('modalRegisterForm').hidden=!reg;document.getElementById('modalLoginForm').hidden=reg;document.getElementById('tabCrea').setAttribute('aria-selected',String(reg));document.getElementById('tabAccedi').setAttribute('aria-selected',String(!reg));document.getElementById('authTitle').textContent=reg?'Crea il tuo account OM':'Accedi a OM';ov.classList.add('open');document.body.style.overflow='hidden';setTimeout(function(){var f=document.getElementById(reg?'mRgName':'mLiEmail');if(f)f.focus()},50);return false};document.getElementById('authClose').addEventListener('click',function(){document.getElementById('authOverlay').classList.remove('open');document.body.style.overflow=''});function omSellPending(){try{return sessionStorage.getItem('omAfterAuth')==='sell'}catch(e){return false}}document.getElementById('tabCrea').addEventListener('click',function(){window.omOpenAuth('register',{forSell:omSellPending()})});document.getElementById('tabAccedi').addEventListener('click',function(){window.omOpenAuth('login',{forSell:omSellPending()})});
+window.omOpenSell=function(){try{if(localStorage.getItem('omToken')){var ov=document.getElementById('sellOverlay');if(ov){ov.classList.add('open');document.body.style.overflow='hidden';setTimeout(function(){var f=document.getElementById('sdCity');if(f)f.focus()},50)}return false}}catch(e){}try{sessionStorage.setItem('omAfterAuth','sell')}catch(e){}window.omOpenAuth('register');var r=document.getElementById('mRgRole');if(r)r.value='privato';var sub=document.getElementById('authSub');if(sub)sub.innerHTML='<b>Per vendere con OM devi prima registrarti (gratis)</b> o accedere: appena fatto si apre subito la scheda Vendi da compilare.';return false};
+document.getElementById('sellClose').addEventListener('click',function(){document.getElementById('sellOverlay').classList.remove('open');document.body.style.overflow=''});
+document.getElementById('sdPublishLink').addEventListener('click',function(){document.getElementById('sellOverlay').classList.remove('open');document.body.style.overflow=''});</script>
 
 
 <div class="hero" id="ricerca"><div class="in">
 <h1>Case in tutto il mondo.<br>Una semplice ricerca.</h1>
 <p class="sub">OM cerca case in tutto il mondo da più fonti, in un'unica ricerca: foto, prezzo, caratteristiche, descrizione e fonte dentro OM.</p>
 <div class="tabs" role="tablist">
-<button type="button" aria-selected="true">🏠 Compra</button><button type="button" aria-selected="false">🔑 Affitta</button><button type="button" aria-selected="false" data-go="#vendi">💶 Vendi</button><button type="button" aria-selected="false" data-go="#soggiorni">🛏️ Soggiorni</button><button type="button" aria-selected="false" data-go="#investimenti">📈 Investi</button>
+<button type="button" aria-selected="true">🏠 Compra</button><button type="button" aria-selected="false">🔑 Affitta</button><button type="button" aria-selected="false" data-open-sell onclick="return window.omOpenSell?window.omOpenSell():false">💶 Vendi</button><button type="button" aria-selected="false" data-go="#soggiorni">🛏️ Soggiorni</button><button type="button" aria-selected="false" data-go="#investimenti">📈 Investi</button>
 </div>
 <form class="search" id="searchForm">
 <div class="field"><label>Città</label><input id="sDove" placeholder="Milano, Dubai, Tokyo…" list="cityList" autocomplete="off" required><datalist id="cityList"></datalist></div><div class="field"><label>Zona</label><select id="sZona"><option value="">Tutte le zone</option></select></div>
@@ -93,7 +117,7 @@ footer{background:#111111;color:#aeb9c9;padding:36px 18px;text-align:center;marg
 <div class="quick">
 <a href="#aiForm"><span class="ic">🤖</span>Ricerca AI<span>Descrivi la casa ideale, OM la trova</span></a>
 <a href="#pubblica"><span class="ic">📣</span>Pubblica<span>Privati e agenzie: foto, video, planimetria</span></a>
-<a href="#vendi"><span class="ic">💶</span>Vendi<span>Percorso guidato e valutazione OM</span></a>
+<a href="#" data-open-sell onclick="return window.omOpenSell?window.omOpenSell():false"><span class="ic">💶</span>Vendi<span>Compila la scheda: registrazione gratuita obbligatoria</span></a>
 <a href="#valutazione"><span class="ic">📊</span>Valuta<span>Minimo, valore reale e massimo</span></a>
 <a href="#mia-casa"><span class="ic">🏠</span>Mia casa<span>Valore, annunci e avvisi personali</span></a>
 <a href="#prezzi"><span class="ic">🗺️</span>Prezzi €/mq<span>Andamento per città e zona</span></a>
@@ -115,14 +139,11 @@ footer{background:#111111;color:#aeb9c9;padding:36px 18px;text-align:center;marg
 <article class="card"><div class="bd"><h3>3 · Scegli il migliore</h3><p>Prezzo, foto, mq, locali, descrizione, fonte e link all'annuncio originale.</p></div></article>
 </div></section>
 
-<section id="vendi"><div class="band"><div>
-<h2>💶 Vendi casa con OM</h2><p>Valutazione comparativa, prezzo giusto, foto e annuncio su OM e sui portali partner. Acquirenti in Italia e in tutto il mondo, assistenza 100% online.</p>
-<a class="btn" href="#richiesta-servizio" data-service="vendi">Invia richiesta a OM</a> <a class="btn" style="background:#fff;color:#111111" href="#pubblica">Pubblica gratis</a></div>
-<form class="val" id="valForm"><h3 id="valutazione" style="margin:0 0 12px">📊 Valutazione OM</h3><div class="field"><label>Città</label><input id="vCitta" placeholder="Es. Milano" list="cityList" autocomplete="off" required></div><div class="field"><label>Nazione</label><input id="vPaese" placeholder="Italia"></div>
+<section id="valutazione"><h2>📊 Valutazione OM</h2><p class="lead">Minimo, valore reale e massimo dai comparabili della zona che scegli: città, zona a tendina, stato e superficie.</p>
+<form class="val" id="valForm" style="background:#F8F9FA;border-radius:18px;padding:18px"><div class="field"><label>Città</label><input id="vCitta" placeholder="Es. Milano" list="cityList" autocomplete="off" required></div><div class="field"><label>Nazione</label><input id="vPaese" placeholder="Italia"></div>
 <div class="field"><label>Zona</label><select id="vZona"><option value="">Tutte le zone</option></select></div>
 <div class="field"><label>Stato immobile</label><select id="vStato"><option value="1">Buono / abitabile</option><option value="1.08">Ristrutturato / ottimo</option><option value="0.92">Da ristrutturare</option><option value="1.15">Nuovo / lusso</option></select></div><div class="field"><label>Superficie mq</label><input id="vMq" inputmode="numeric" placeholder="100" required></div>
-<button>📊 Valuta la mia casa</button><div id="valOut"></div></form>
-</div></section>
+<button>📊 Valuta la mia casa</button><div id="valOut"></div></form></section>
 
 <section id="mutui"><h2>🏦 Mutuo e costi di acquisto</h2><p class="lead">Simulazione indicativa gratuita: rata, interessi, TAEG stimato e costi in Italia. Nessuna intermediazione del credito.</p>
 <form id="mortForm" class="val" style="background:#F8F9FA;border-radius:18px;padding:18px">
@@ -138,7 +159,7 @@ footer{background:#111111;color:#aeb9c9;padding:36px 18px;text-align:center;marg
 <section id="agenzie"><h2>🤝 Agenzie &amp; Partner OM</h2><p class="lead">Agenzie, partner e collaboratori possono pubblicare annunci, proporre collaborazioni per l’espansione mondiale o candidarsi per lavoro remoto. Le richieste arrivano a OM tramite modulo protetto.</p><div class="acts"><a class="btn" href="#pubblica">Pubblica come agenzia</a> <a class="btn" style="background:#111111" href="#richiesta-servizio" data-service="agenzia-partner">Diventa agenzia partner</a> <a class="btn" href="#richiesta-servizio" data-service="lavoro-remoto">Lavora da remoto</a></div></section>
 <section id="servizi"><h2>⭐ Servizi OM</h2><p class="lead">Ogni servizio ha un pulsante vero: cerca, calcola, pubblica o invia la richiesta a OM. OM ti ricontatta.</p>
 <div class="serv">
-<div class="tile"><img src="https://images.unsplash.com/photo-1560518883-ce09059eeffa?w=900" alt=""><div><h3>🏠 Compra e vendi</h3><p>Assistenza completa online, in Italia e all'estero, dal primo annuncio al rogito.</p><div class="acts2"><a href="#ricerca">Cerca casa</a><a class="alt" href="#richiesta-servizio" data-service="vendi">Vendi con OM</a><a class="alt" href="#valutazione">Valuta</a></div></div></div>
+<div class="tile"><img src="https://images.unsplash.com/photo-1560518883-ce09059eeffa?w=900" alt=""><div><h3>🏠 Compra e vendi</h3><p>Assistenza completa online, in Italia e all'estero, dal primo annuncio al rogito.</p><div class="acts2"><a href="#ricerca">Cerca casa</a><a class="alt" href="#" data-open-sell onclick="return window.omOpenSell?window.omOpenSell():false">Vendi con OM</a><a class="alt" href="#valutazione">Valuta</a></div></div></div>
 <div class="tile"><img src="https://images.unsplash.com/photo-1522708323590-d24dbb6b0267?w=900" alt=""><div><h3>🔑 Affitti e B&amp;B</h3><p>Gestione affitti e case vacanza, prezzi, ospiti e manutenzione.</p><div class="acts2"><a href="#soggiorni">Cerca soggiorno</a><a class="alt" href="#pubblica" data-publish-op="soggiorno">Pubblica B&amp;B</a><a class="alt" href="#richiesta-servizio" data-service="bnb-gestione">Gestione OM</a></div></div></div>
 <div class="tile"><img src="https://images.unsplash.com/photo-1613490493576-7fde63acd811?w=900" alt=""><div><h3>💎 Lusso, commerciale, industriale</h3><p>Ville uniche, negozi, uffici, capannoni e imprese.</p><div class="acts2"><button type="button" data-search-type="Lusso">Cerca lusso</button><button class="alt" type="button" data-search-type="Commerciale">Commerciale</button><button class="alt" type="button" data-search-type="Industriale">Industriale</button></div></div></div>
 <div class="tile"><img src="https://images.unsplash.com/photo-1460317442991-0ec209397118?w=900" alt=""><div><h3>📈 Investimenti e incentivi</h3><p>Simulazione rendimento, zone in crescita, bandi e incentivi.</p><div class="acts2"><a href="#investimenti">Calcola rendimento</a><a class="alt" href="#richiesta-servizio" data-service="incentivi-bandi">Incentivi e bandi</a></div></div></div>
@@ -434,7 +455,7 @@ document.getElementById('asstBtn').onclick=()=>{asstPanel.hidden=!asstPanel.hidd
 document.getElementById('asstForm').addEventListener('submit',async e=>{e.preventDefault();const q=document.getElementById('asstQ').value.trim();if(!q)return;
  const log=document.getElementById('asstLog');log.innerHTML+='<p><b>Tu:</b> '+esc(q)+'</p>';document.getElementById('asstQ').value='';
  try{const d=await(await fetch('/api/assistant?q='+encodeURIComponent(q))).json();
- log.innerHTML+='<p><b>AI OM:</b> '+esc(d.reply)+(d.disclaimer?'<br><small>'+esc(d.disclaimer)+'</small>':'')+(d.action?' <a href="'+d.action+'">Vai</a>':'')+'</p>';
+ log.innerHTML+='<p><b>AI OM:</b> '+esc(d.reply)+(d.disclaimer?'<br><small>'+esc(d.disclaimer)+'</small>':'')+(d.action==='sell'?' <a href="#" onclick="return window.omOpenSell?window.omOpenSell():false">Apri la scheda Vendi</a>':d.action?' <a href="'+d.action+'">Vai</a>':'')+'</p>';
  }catch(err){log.innerHTML+='<p>AI non disponibile: <a href="#contatti">parla con una persona</a>.</p>'}
  log.scrollTop=log.scrollHeight;});
 

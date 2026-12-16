@@ -73,7 +73,7 @@ const GLOSSARY={
 function assistantReply(text){
   const t=norm(text);
   for(const k of Object.keys(GLOSSARY)) if(t.includes(k))return {reply:GLOSSARY[k],disclaimer:'Informazione generale, non un parere legale/fiscale/finanziario vincolante.'};
-  if(/vend|sell|vender/.test(t))return {reply:'Per vendere con OM: valutazione comparativa gratuita nella sezione Valuta, poi invia la richiesta a OM. Ti ricontatta una persona.',action:'#vendi'};
+  if(/vend|sell|vender/.test(t))return {reply:'Per vendere con OM apri la scheda Vendi e compilala: serve la registrazione gratuita, poi OM ti ricontatta per valutazione, prezzo e annuncio.',action:'sell'};
   if(/valut|vale|worth|cuanto vale/.test(t))return {reply:'Usa la Valutazione OM: città, zona a tendina e mq. Ottieni minimo, valore stimato e massimo dai comparabili reali. Non è una perizia.',action:'#valutazione'};
   if(/affitt|rent|alquiler/.test(t))return {reply:'Tocca Affitta, scrivi città e zona: OM confronta i portali. Oppure descrivi la casa nella Ricerca AI.',action:'#ricerca'};
   if(/compr|buy|comprar|cerca|cerco|looking/.test(t))return {reply:'Descrivi la casa nella Ricerca AI (es. "Trilocale a Molfetta vicino al mare, massimo 180.000, con terrazzo") oppure usa i filtri classici.',action:'#ricerca'};

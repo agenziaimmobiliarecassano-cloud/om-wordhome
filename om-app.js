@@ -31,9 +31,18 @@
     if (user && token) { b1.textContent = '👤 ' + String(user.name || 'Account').split(' ')[0]; b1.onclick = () => { location.hash = '#account'; }; b2.textContent = 'Esci'; b2.onclick = async () => { try { await api('/api/auth/logout', { method: 'POST' }); } catch (e) {} setAuth('', null); }; }
     else { b1.textContent = 'Crea account'; b1.onclick = () => openAuth('register'); b2.textContent = 'Accedi'; b2.onclick = () => openAuth('login'); }
   }
-  function openAuth(mode) {
+  let pendingSell = false;
+  try { pendingSell = sessionStorage.getItem('omAfterAuth') === 'sell'; } catch (e) {}
+  const AUTH_SUB = 'Crea il tuo account gratis o accedi: pubblichi annunci, salvi la scheda di ricerca e ricevi avvisi sugli immobili adatti a te.';
+  function openAuth(mode, opts) {
     const ov = $('authOverlay'); if (!ov) return;
     const reg = mode !== 'login';
+    pendingSell = !!(opts && opts.forSell);
+    try { if (pendingSell) sessionStorage.setItem('omAfterAuth', 'sell'); else sessionStorage.removeItem('omAfterAuth'); } catch (e) {}
+    if ($('authSub')) $('authSub').innerHTML = pendingSell
+      ? '<b>Per vendere con OM devi prima registrarti (gratis)</b> o accedere: appena fatto si apre subito la scheda Vendi da compilare.'
+      : AUTH_SUB;
+    if (pendingSell && reg && $('mRgRole')) { $('mRgRole').value = 'privato'; if ($('mRgAgencyWrap')) $('mRgAgencyWrap').hidden = true; }
     $('modalRegisterForm').hidden = !reg; $('modalLoginForm').hidden = reg;
     $('tabCrea').setAttribute('aria-selected', String(reg)); $('tabAccedi').setAttribute('aria-selected', String(!reg));
     $('authTitle').textContent = reg ? 'Crea il tuo account OM' : 'Accedi a OM';
@@ -46,28 +55,78 @@
     $('authClose').onclick = closeAuth;
     $('authOverlay').addEventListener('click', e => { if (e.target === $('authOverlay')) closeAuth(); });
     document.addEventListener('keydown', e => { if (e.key === 'Escape') closeAuth(); });
-    $('tabCrea').onclick = () => openAuth('register');
-    $('tabAccedi').onclick = () => openAuth('login');
-    document.querySelectorAll('[data-auth-switch]').forEach(b => b.onclick = () => openAuth(b.dataset.authSwitch));
+    $('tabCrea').onclick = () => openAuth('register', { forSell: pendingSell });
+    $('tabAccedi').onclick = () => openAuth('login', { forSell: pendingSell });
+    document.querySelectorAll('[data-auth-switch]').forEach(b => b.onclick = () => openAuth(b.dataset.authSwitch, { forSell: pendingSell }));
     $('mRgRole').onchange = () => { $('mRgAgencyWrap').hidden = $('mRgRole').value !== 'agenzia'; };
     $('modalRegisterForm').onsubmit = async e => {
       e.preventDefault(); $('mRgOut').textContent = 'Creo l’account…';
       try {
         const r = await api('/api/auth/register', { method: 'POST', body: { name: $('mRgName').value, email: $('mRgEmail').value, password: $('mRgPw').value, role: $('mRgRole').value, agencyName: $('mRgAgency').value, phone: $('mRgPhone').value, consent: $('mRgConsent').checked } });
-        setAuth(r.token, r.user); closeAuth(); location.hash = '#account';
+        setAuth(r.token, r.user); afterAuth();
       } catch (err) { $('mRgOut').textContent = err.message; }
     };
     $('modalLoginForm').onsubmit = async e => {
       e.preventDefault(); $('mLiOut').textContent = 'Accesso…';
       try {
         const r = await api('/api/auth/login', { method: 'POST', body: { email: $('mLiEmail').value, password: $('mLiPw').value } });
-        setAuth(r.token, r.user); closeAuth(); location.hash = '#account';
+        setAuth(r.token, r.user); afterAuth();
       } catch (err) { $('mLiOut').textContent = err.message; }
     };
     renderHeaderAuth();
   }
+  function afterAuth() {
+    let goSell = pendingSell;
+    try { goSell = goSell || sessionStorage.getItem('omAfterAuth') === 'sell'; sessionStorage.removeItem('omAfterAuth'); } catch (e) {}
+    pendingSell = false; closeAuth();
+    if (goSell) openSell(); else location.hash = '#account';
+  }
+  // ---------- scheda Vendi: finestra centrale, registrazione obbligatoria ----------
+  function openSell() {
+    if (!token || !user) { openAuth('register', { forSell: true }); return false; }
+    closeAuth();
+    const ov = $('sellOverlay'); if (!ov) return false;
+    if ($('sdPhone') && !$('sdPhone').value) $('sdPhone').value = user.phone || '';
+    ov.classList.add('open'); document.body.style.overflow = 'hidden';
+    setTimeout(() => { const f = $('sdCity'); if (f) f.focus(); }, 50);
+    return false;
+  }
+  function closeSell() { const ov = $('sellOverlay'); if (ov) ov.classList.remove('open'); document.body.style.overflow = ''; }
+  function initSell() {
+    const ov = $('sellOverlay'); if (!ov) return;
+    if ($('sellClose')) $('sellClose').onclick = closeSell;
+    ov.addEventListener('click', e => { if (e.target === ov) closeSell(); });
+    document.addEventListener('keydown', e => { if (e.key === 'Escape') closeSell(); });
+    if ($('sdPublishLink')) $('sdPublishLink').addEventListener('click', closeSell);
+    const f = $('omSellForm');
+    if (f) f.onsubmit = async e => {
+      e.preventDefault();
+      const out = $('sdOut');
+      if (!token || !user) { out.innerHTML = '<b>Prima registrati o accedi</b>: per vendere con OM la registrazione è obbligatoria.'; openAuth('register', { forSell: true }); return; }
+      const bits = ['Tipo: ' + $('sdType').value, 'Zona: ' + ($('sdZone').value || '-'),
+        $('sdSqm').value ? $('sdSqm').value + ' mq' : '', $('sdRooms').value ? $('sdRooms').value + ' vani' : '',
+        'Stato: ' + $('sdState').value,
+        $('sdPrice').value ? 'Prezzo desiderato: € ' + $('sdPrice').value : 'Prezzo da stimare con OM',
+        $('sdMessage').value].filter(Boolean).join(' · ');
+      out.textContent = 'Invio scheda Vendi a OM…';
+      try {
+        const r = await api('/api/service-requests', { method: 'POST', body: {
+          service: 'vendi', name: user.name, email: user.email, phone: $('sdPhone').value,
+          city: $('sdCity').value, country: $('sdCountry').value, message: bits, consent: $('sdConsent').checked } });
+        out.innerHTML = '<b>✅ Scheda Vendi ricevuta da OM.</b> Codice <b>' + esc(r.request.code) + '</b>' +
+          (r.request.city ? ' · ' + esc(r.request.city) : '') + '. OM ti ricontatta a ' + esc(r.request.email) +
+          '. La trovi anche nella tua area OM. Conserva il codice.';
+        f.reset(); if ($('sdCountry')) $('sdCountry').value = 'Italia';
+      } catch (err) {
+        out.textContent = err.message;
+        if (/registr|Accedi/i.test(err.message)) { setAuth('', null); openAuth('register', { forSell: true }); }
+      }
+    };
+  }
   window.omOpenAuth = openAuth;
+  window.omOpenSell = openSell;
   initAuthModal();
+  initSell();
   // I link all'area personale non portano a una sezione duplicata:
   // da sloggati aprono la finestra dei tasti in testata, da loggati scorrono all'area.
   document.addEventListener('click', e => {
@@ -403,7 +462,12 @@
   const svf = $('omServiceForm');
   if (svf) svf.onsubmit = async e => {
     e.preventDefault();
-    const out = $('omServiceOut'); out.textContent = 'Invio richiesta a OM…';
+    const out = $('omServiceOut');
+    if ($('svService').value === 'vendi' && !token) {
+      out.innerHTML = '<b>Per vendere con OM devi prima registrarti (gratis)</b> o accedere: poi si apre la scheda Vendi.';
+      openAuth('register', { forSell: true }); return;
+    }
+    out.textContent = 'Invio richiesta a OM…';
     try {
       const r = await api('/api/service-requests', { method: 'POST', body: {
         service: $('svService').value, name: $('svName').value, email: $('svEmail').value,

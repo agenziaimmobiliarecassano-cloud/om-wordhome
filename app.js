@@ -295,6 +295,8 @@ function createServiceRequest(b, user) {
   const name = str(b.name, 80) || (user ? user.name : ''), email = norm(b.email) || (user ? user.email : '');
   const message = str(b.message, 3000);
   if (!service) return { error: 'Scegli il servizio OM.' };
+  // Vendi: registrazione obbligatoria, la scheda è legata all'account OM.
+  if (service === 'vendi' && !user) return { error: 'Per vendere con OM devi prima registrarti o accedere (gratis): la scheda Vendi è legata al tuo account OM.', unauthorized: true };
   if (name.length < 2) return { error: 'Inserisci il tuo nome.' };
   if (!EMAIL_RE.test(email)) return { error: 'Email non valida.' };
   if (message.length < 10) return { error: 'Racconta in breve cosa ti serve (almeno 10 caratteri).' };
@@ -426,7 +428,7 @@ async function handle(req, res, u) {
     if (p === '/api/service-requests' && req.method === 'POST') {
       if (rateLimited(req, 'service', 20)) { json(429, { error: 'Troppe richieste in poco tempo.' }); return true; }
       const r = createServiceRequest(await readBody(req), authUser(req));
-      json(r.error ? 400 : 201, r); return true;
+      json(r.error ? (r.unauthorized ? 401 : 400) : 201, r); return true;
     }
     if (p === '/api/service-requests' && req.method === 'GET') {
       const user = needAuth(); if (!user) return true;
