@@ -518,7 +518,7 @@
       box.innerHTML = d.results.length ? d.results.map(r => r.kind === 'om'
         ? card(r.listing, nights > 0 ? { nights, guests } : null)
         : externalStayCard(r, { nights, guests })).join('')
-        : (city ? '<p class="lead">Nessun soggiorno trovato con questi criteri per <b>' + esc(city) + '</b>: prova senza budget, con altre date, o cerca direttamente sui portali qui sopra. Sei un host? <a href="#" onclick="return window.omOpenPublish?window.omOpenPublish(\'soggiorno\',{role:\'host\'}):false"><b>Pubblica il tuo B&amp;B gratis su OM.</b></a></p>' : '');
+        : (city ? '<p class="lead">' + esc(d.note && /non disponibile|non configurata/.test(d.note) ? d.note : 'Nessun soggiorno trovato con questi criteri per ' + city + ': prova senza budget, con altre date, o cerca direttamente sui portali qui sopra.') + ' Sei un host? <a href="#" onclick="return window.omOpenPublish?window.omOpenPublish(\'soggiorno\',{role:\'host\'}):false"><b>Pubblica il tuo B&amp;B gratis su OM.</b></a></p>' : '');
       bindCards(box);
     } catch (e) {
       if (head) head.innerHTML = '';
