@@ -394,6 +394,8 @@ async function fetchStayItems(queries){
  return items;
 }
 const stayCache=new Map();
+const AMENITY_SYN={'wifi':/wi-?fi|internet/i,'aria condizionata':/aria condizionata|air conditioning|climatizz/i,'piscina':/piscina|pool/i,'vista mare':/vista mare|sea view|ocean view/i,'parcheggio':/parcheggio|parking/i,'self check-in':/self check|check-in autonomo/i,'animali':/animali|pets? (allowed|welcome)|pet friendly/i,'cancellazione gratuita':/cancellazione gratuita|free cancellation/i};
+function hasAmenities(text,amenities){return (amenities||[]).every(a=>{const re=AMENITY_SYN[norm(a)];return re?re.test(text||''):norm(text).includes(norm(a))})}
 async function searchStays(q,deps){
  deps=deps||{};
  const gv=k=>((q.get?q.get(k):q[k])||'').toString();
@@ -404,6 +406,7 @@ async function searchStays(q,deps){
  const guests=Math.min(16,Math.max(0,parseInt(q.get?q.get('guests'):q.guests)||0));
  const budgetMax=parseFloat(q.get?q.get('budgetMax'):q.budgetMax)||0;
  const sort=gv('sort');
+ const amenities=gv('amenities').split(',').map(x=>x.trim()).filter(Boolean).slice(0,8);
  let country=gv('country').slice(0,60).trim();
  if(!country&&city)country=CITY_COUNTRY[norm(city)]||'';
  const dateRe=/^\d{4}-\d{2}-\d{2}$/;
@@ -417,6 +420,7 @@ async function searchStays(q,deps){
   .filter(L=>!guests||(L.maxGuests||0)>=guests)
   .filter(L=>!budgetMax||L.price<=budgetMax)
   .filter(L=>!nights||(nights>=(L.minNights||1)&&APP.stayAvailable(L,checkIn,checkOut)))
+  .filter(L=>hasAmenities(L.title+' '+L.description+' '+(L.features||[]).join(' '),amenities))
   .map(L=>({kind:'om',listing:L,pricePerNight:L.price,currency:L.currency,quote:nights?APP.stayQuote(L,checkIn,checkOut,guests||2):null,source:'OM'}));
  // 2) Soggiorni reali esterni (solo con destinazione: niente risultati a caso).
  let external=[];
@@ -447,7 +451,8 @@ async function searchStays(q,deps){
   await Promise.all(Array.from({length:10},worker));
   external=enriched
    .filter(r=>!guests||!r.maxGuests||r.maxGuests>=guests)
-   .filter(r=>!budgetMax||!r.pricePerNight||r.pricePerNight<=budgetMax);
+   .filter(r=>!budgetMax||!r.pricePerNight||r.pricePerNight<=budgetMax)
+   .filter(r=>hasAmenities(r.title+' '+r.description,amenities));
  }
  let results=[...om,...external];
  const score=r=>(r.kind==='om'?4:0)+((r.image||(r.listing&&r.listing.photos&&r.listing.photos[0]))?2:0)+(r.pricePerNight?2:0)+(r.rating?1:0);
@@ -464,10 +469,10 @@ async function searchStays(q,deps){
 }
 
 if(require.main===module){
-http.createServer(async(req,res)=>{
+const server=http.createServer(async(req,res)=>{
  const u=new URL(req.url,'http://x');
- const json=(code,obj)=>{res.writeHead(code,{'content-type':'application/json','cache-control':'public,max-age=300','x-content-type-options':'nosniff'});res.end(JSON.stringify(obj))};
- if(u.pathname==='/api/health'){json(200,{ok:true,om:'home'});return}
+ const json=(code,obj)=>{res.writeHead(code,{'content-type':'application/json','cache-control':u.pathname==='/api/health'?'no-store':'public,max-age=300','x-content-type-options':'nosniff','x-frame-options':'SAMEORIGIN','referrer-policy':'strict-origin-when-cross-origin'});res.end(JSON.stringify(obj))};
+ if(u.pathname==='/api/health'){json(200,{ok:true,om:'home',persistent:APP.persistent()});return}
  if(u.pathname==='/api/zones'){const city=(u.searchParams.get('city')||'').slice(0,80);json(200,{city,country:CITY_COUNTRY[norm(city)]||'',zones:zonesFor(city),generic:!ZONES[norm(city)]});return}
  if(u.pathname==='/api/ai-parse'){json(200,{ai:true,cost:0,...AI.parseAI(u.searchParams.get('q')||'',CITY_COUNTRY)});return}
  if(u.pathname==='/api/assistant'){json(200,{ai:true,...AI.assistantReply(u.searchParams.get('q')||'')});return}
@@ -475,13 +480,15 @@ http.createServer(async(req,res)=>{
  if(u.pathname==='/api/investment'){const g=k=>u.searchParams.get(k);json(200,AI.investment({price:g('price'),rentMonthly:g('rent'),costsPct:g('costs')??20,vacancyPct:g('vacancy')??5,years:g('years')??10,appreciationPct:g('appreciation')??2,initialCosts:g('initial')??0}));return}
  if(u.pathname==='/api/costs'){const g=k=>u.searchParams.get(k);json(200,AI.purchaseCostsIT({price:g('price'),primaCasa:g('prima')!=='0',notaryPct:g('notary'),agencyPct:g('agency')}));return}
  if(await APP.handle(req,res,u))return;
- if(u.pathname==='/api/stays'){try{const out=await searchStays(u.searchParams);json(out.error?400:200,out)}catch(e){json(500,{error:String(e),results:[]})}return}
- if(u.pathname==='/api/search'){try{json(200,await search(u.searchParams))}catch(e){json(500,{error:String(e),results:[]})}return}
+ if(u.pathname==='/api/stays'){try{const out=await searchStays(u.searchParams);json(out.error?400:200,out)}catch(e){json(500,{error:'Servizio temporaneamente non disponibile',results:[]})}return}
+ if(u.pathname==='/api/search'){try{json(200,await search(u.searchParams))}catch(e){json(500,{error:'Servizio temporaneamente non disponibile',results:[]})}return}
  const f=u.pathname==='/'?'index.html':u.pathname.slice(1);
- if(!/^[\w.-]+$/.test(f)||!fs.existsSync(path.join(__dirname,f))){res.writeHead(404);res.end('not found');return}
+ const STATIC_OK=new Set(['index.html','om-app.js','ai.js','live-search.js','paolo.jpg','robots.txt','sitemap.xml']);
+ if(!STATIC_OK.has(f)||!fs.existsSync(path.join(__dirname,f))){res.writeHead(404);res.end('not found');return}
  const ct=f.endsWith('.js')?'text/javascript':f.endsWith('.xml')?'application/xml':f.endsWith('.jpg')||f.endsWith('.jpeg')?'image/jpeg':f.endsWith('.png')?'image/png':f.endsWith('.txt')?'text/plain':'text/html; charset=utf-8';
  res.writeHead(200,{'content-type':ct,'cache-control':f==='index.html'?'no-cache':'public,max-age=86400','x-content-type-options':'nosniff'});
- fs.createReadStream(path.join(__dirname,f)).pipe(res);
-}).listen(process.env.PORT||3000);
+ const stream=fs.createReadStream(path.join(__dirname,f));stream.on('error',()=>{if(!res.headersSent)res.writeHead(500);res.end('error')});stream.pipe(res);
+});
+APP.init().then(r=>{console.log('OM store',JSON.stringify(r));if(r.failClosed){console.error('OM fail-closed: database configurato ma non caricato, server non avviato');process.exit(1)}server.listen(process.env.PORT||3000);});
 }
-module.exports={AI,APP,norm,wordIn,priceNum,currencyOf,sqmNum,roomsNum,isListing,zonesFor,CITY_COUNTRY,ALIAS,PORTALS_BY_COUNTRY,searchStays,isStayListing,nightlyPrice,stayGuestsOf,stayRatingOf,stayQueries,portalSearchLinks,withStayParams};
+module.exports={AI,APP,norm,wordIn,priceNum,currencyOf,sqmNum,roomsNum,isListing,zonesFor,CITY_COUNTRY,ALIAS,PORTALS_BY_COUNTRY,searchStays,hasAmenities,isStayListing,nightlyPrice,stayGuestsOf,stayRatingOf,stayQueries,portalSearchLinks,withStayParams};

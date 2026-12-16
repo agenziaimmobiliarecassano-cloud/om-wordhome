@@ -258,7 +258,7 @@
         '<br><small>notti ' + money(stayCtx.nights * L.price, L.currency) + ' + pulizie ' + money(L.cleaningFee || 0, L.currency) +
         ' + tassa soggiorno ' + money(stayCtx.nights * stayCtx.guests * (L.touristTaxPerPersonNight || 0), L.currency) + '</small></p>';
     }
-    const wa = (L.whatsapp || L.contactPhone || '').replace(/[^0-9]/g, '');
+    const wa = (L.whatsapp || '').replace(/[^0-9]/g, '');
     return '<article class="omcard">' +
       (L.photos && L.photos[0] ? '<img class="ph" src="' + L.photos[0] + '" alt="' + esc(L.title) + '">' : '') +
       (L.photos && L.photos.length > 1 ? '<div class="thumbs">' + L.photos.map(p => '<img src="' + p + '" alt="" onclick="this.closest(\'.omcard\').querySelector(\'.ph\').src=this.src">').join('') + '</div>' : '') +
@@ -275,7 +275,7 @@
       '<a href="' + esc(L.mapUrl) + '" target="_blank" rel="noopener">🗺️ Posizione</a>' +
       ((L.floorplan || L.floorplanUrl) ? '<a href="' + esc(L.floorplan || L.floorplanUrl) + '" target="_blank" rel="noopener">📐 Planimetria</a>' : '') +
       (wa ? '<a href="https://wa.me/' + wa + '?text=' + encodeURIComponent('Ciao, ho visto su OM: ' + L.title) + '" target="_blank" rel="noopener">💬 WhatsApp</a>' : '') +
-      '<a href="mailto:' + esc(L.contactEmail) + '?subject=' + encodeURIComponent('OM: ' + L.title) + '">✉️ Email</a></p>' +
+      (L.contactEmail ? '<a href="mailto:' + esc(L.contactEmail) + '?subject=' + encodeURIComponent('OM: ' + L.title) + '">✉️ Email</a>' : '<a href="#richiesta-servizio">✉️ Richiesta a OM</a>') + '</p>' +
       (L.operation === 'soggiorno' ? '<button class="btn" type="button" data-book="' + L.id + '">Richiedi prenotazione</button><div id="book-' + L.id + '"></div>' : '') +
       '<p class="src">Pubblicato su OM da ' + esc(L.ownerName) + ' · ' + esc(L.moderation) +
       ' · <a href="#" data-report="' + L.id + '">Segnala annuncio</a></p></div></article>';
@@ -343,13 +343,14 @@
   }
   async function loadStays() {
     const box = $('omStays'), head = $('omStaysHead'); if (!box) return;
-    const city = $('stCity').value.trim(), guests = parseInt($('stGuests').value) || 2;
+    const city = $('stCity').value.trim(), guests = (parseInt(($('stAdults')||{}).value)||2) + (parseInt(($('stChildren')||{}).value)||0); if($('stGuests'))$('stGuests').value=guests;
     const checkIn = $('stIn').value, checkOut = $('stOut').value, budget = $('stBudget').value.trim();
     const q = new URLSearchParams({ guests: String(guests) });
     if (city) q.set('city', city);
     if (budget) q.set('budgetMax', budget);
     if ($('stType') && $('stType').value) q.set('type', $('stType').value);
     if ($('stSort') && $('stSort').value) q.set('sort', $('stSort').value);
+    const am=[...document.querySelectorAll('#stAmenities input:checked')].map(x=>x.value); if(am.length)q.set('amenities',am.join(','));
     if (checkIn && checkOut) { q.set('checkIn', checkIn); q.set('checkOut', checkOut); }
     if (head) head.innerHTML = '<div class="load"><i></i></div><p class="lead">OM confronta soggiorni OM, Airbnb, Booking, Vrbo e altri portali' +
       (city ? ' a <b>' + esc(city) + '</b>' : '') + '…</p>';

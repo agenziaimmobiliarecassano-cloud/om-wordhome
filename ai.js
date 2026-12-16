@@ -16,7 +16,7 @@ const TYPES=[['Villa',/\bvilla\b|chalet|detached house/],['Attico',/attico|penth
 const ROOMWORDS={monolocale:1,bilocale:2,trilocale:3,quadrilocale:4,studio:1};
 function parseAmount(t){
   // "massimo 180.000", "max 180k", "hasta 200 mil", "up to 250,000", "budget 150000"
-  const m=t.match(/(?:massimo|max|hasta|up to|under|below|budget|entro|meno di|no mas de|jusqu'?a|moins de)\s*(?:€|eur|euro|\$|£)?\s*([\d][\d.,\s]*)\s*(k|mila|mil|mille|thousand)?/)
+  const m=t.match(/(?:massimo|max|sotto|fino a|non oltre|hasta|up to|under|below|budget|entro|meno di|no mas de|jusqu'?a|moins de)\s*(?:€|eur|euro|\$|£)?\s*([\d][\d.,\s]*)\s*(k|mila|mil|mille|thousand)?/)
         || t.match(/(?:€|eur)\s*([\d][\d.,\s]*)\s*(k|mila|mil)?/);
   if(!m)return 0;
   let v=m[1].replace(/\s/g,'').replace(/[.,](?=\d{3}\b)/g,'').replace(',','.');

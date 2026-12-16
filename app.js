@@ -1,7 +1,9 @@
 // OM app: account, pubblicazione annunci, scheda ricerca + notifiche match, soggiorni B&B.
-// Nessun servizio esterno, nessuna spesa. Dati in memoria; se OM_DATA_FILE è impostato,
-// vengono salvati su quel file JSON (su Render gratuito il disco NON è persistente:
-// per il lancio serve un database gratuito persistente scelto da Paolo).
+// Persistenza: se SUPABASE_URL e SUPABASE_SERVICE_KEY sono impostati su Render, lo store
+// (account, annunci OM, schede, notifiche, prenotazioni) viene caricato/salvato nella
+// tabella gratuita om_store di Supabase e sopravvive a riavvii/redeploy Render.
+// Senza quelle variabili resta il comportamento precedente (memoria / OM_DATA_FILE),
+// utile per test locali ma NON per utenti reali: Render gratuito azzera memoria e disco.
 const crypto = require('crypto');
 const fs = require('fs');
 
@@ -19,11 +21,44 @@ function emptyStore() { return { users: [], sessions: {}, listings: [], profiles
 let store = emptyStore();
 const DATA_FILE = process.env.OM_DATA_FILE || '';
 if (DATA_FILE) { try { store = Object.assign(emptyStore(), JSON.parse(fs.readFileSync(DATA_FILE, 'utf8'))); } catch (e) { /* primo avvio */ } }
-let saveTimer = null;
+const SB_URL = (process.env.SUPABASE_URL || '').replace(/\/+$/, '');
+const SB_KEY = process.env.SUPABASE_SERVICE_KEY || '';
+const SB_ON = !!(SB_URL && SB_KEY);
+let saveTimer = null, saving = false, saveAgain = false, sbLoaded = false, sbError = '';
+const sbHeaders = () => SB_KEY.startsWith('sb_') ? { apikey: SB_KEY } : { apikey: SB_KEY, authorization: 'Bearer ' + SB_KEY };
+async function sbSave() {
+  if (saving) { saveAgain = true; return; }
+  saving = true;
+  try {
+    const r = await fetch(SB_URL + '/rest/v1/om_store', {
+      method: 'POST',
+      headers: { ...sbHeaders(), 'content-type': 'application/json', prefer: 'resolution=merge-duplicates' }, signal: AbortSignal.timeout(10000),
+      body: JSON.stringify({ id: 'main', data: store, updated_at: now() })
+    });
+    if (!r.ok) console.error('OM supabase save', r.status, (await r.text()).slice(0, 200));
+  } catch (e) { console.error('OM supabase save', e.message); }
+  saving = false;
+  if (saveAgain) { saveAgain = false; sbSave(); }
+}
 function save() {
-  if (!DATA_FILE) return;
   clearTimeout(saveTimer);
-  saveTimer = setTimeout(() => { try { fs.writeFileSync(DATA_FILE, JSON.stringify(store)); } catch (e) { console.error('OM save', e.message); } }, 50);
+  saveTimer = setTimeout(() => {
+    if (DATA_FILE) { try { fs.writeFileSync(DATA_FILE, JSON.stringify(store)); } catch (e) { console.error('OM save', e.message); } }
+    if (SB_ON && sbLoaded) sbSave();
+  }, 50);
+}
+// Da chiamare prima di listen(): carica lo store persistente, se configurato.
+async function init() {
+  if (!SB_ON) return { persistent: false };
+  try {
+    if (!/^https:\/\/[a-z0-9-]+\.supabase\.co$/.test(SB_URL) && !/^http:\/\/127\.0\.0\.1:\d+$/.test(SB_URL)) throw new Error('SUPABASE_URL non valido');
+    const r = await fetch(SB_URL + '/rest/v1/om_store?id=eq.main&select=data', { headers: sbHeaders(), signal: AbortSignal.timeout(10000) });
+    if (!r.ok) throw new Error('load ' + r.status);
+    const rows = await r.json();
+    if (rows && rows[0] && rows[0].data) store = Object.assign(emptyStore(), rows[0].data);
+    sbLoaded = true;
+    return { persistent: true, users: store.users.length, listings: store.listings.length };
+  } catch (e) { sbError = e.message; console.error('OM supabase load', e.message); return { persistent: false, error: e.message, failClosed: true }; }
 }
 
 // ---------- account ----------
@@ -82,7 +117,7 @@ function validateListing(b, user) {
     bathrooms: int(b.bathrooms, 0, 100), floor: str(b.floor, 30), energyClass: str(b.energyClass, 10),
     features: Array.isArray(b.features) ? b.features.map(f => str(f, 40)).filter(Boolean).slice(0, 30) : [],
     photos: [], videoUrl: '', videoData: '', floorplan: '', floorplanUrl: '',
-    contactEmail: norm(b.contactEmail) || user.email, contactPhone: str(b.contactPhone, 30) || user.phone || '',
+    contactEmail: norm(b.contactEmail), contactPhone: str(b.contactPhone, 30),
     whatsapp: str(b.whatsapp, 30),
     // soggiorni / B&B
     cin: str(b.cin, 40).toUpperCase(), maxGuests: int(b.maxGuests, 1, 100), beds: int(b.beds, 1, 100),
@@ -97,7 +132,7 @@ function validateListing(b, user) {
   if (L.description.length < 30) return { error: 'Descrizione troppo corta (almeno 30 caratteri): racconta l’immobile.' };
   if (!L.price) return { error: L.operation === 'soggiorno' ? 'Inserisci il prezzo a notte.' : 'Inserisci il prezzo.' };
   if (!L.city) return { error: 'Inserisci la città.' };
-  if (!EMAIL_RE.test(L.contactEmail)) return { error: 'Email di contatto non valida.' };
+  if (L.contactEmail && !EMAIL_RE.test(L.contactEmail)) return { error: 'Email di contatto non valida.' };
   if (b.truthful !== true) return { error: 'Dichiara che l’annuncio è vero e che puoi pubblicarlo.' };
   if (b.consent !== true) return { error: 'Serve il consenso privacy.' };
   const photos = Array.isArray(b.photos) ? b.photos : [];
@@ -294,7 +329,7 @@ function readBody(req) {
     req.on('error', reject);
   });
 }
-const publicListing = L => L; // i contatti sono quelli che il proprietario sceglie di mostrare
+const publicListing = L => { const { ownerId, reports, address, lat, lng, ...pub } = L; return { ...pub, lat: lat ? Math.round(lat * 100) / 100 : null, lng: lng ? Math.round(lng * 100) / 100 : null }; }; // whitelist: niente ownerId/segnalazioni/indirizzo esatto; posizione approssimata
 
 async function handle(req, res, u) {
   const p = u.pathname;
@@ -408,4 +443,4 @@ async function handle(req, res, u) {
   return false;
 }
 
-module.exports = { handle, register, login, validateListing, validateProfile, matchReasons, runMatchesForListing, runMatchesForProfile, createBooking, createServiceRequest, SERVICES, stayQuote, stayAvailable, _store: () => store, _reset: () => { store = emptyStore(); } };
+module.exports = { init, persistent: () => SB_ON && sbLoaded, persistenceError: () => sbError, handle, register, login, validateListing, validateProfile, matchReasons, runMatchesForListing, runMatchesForProfile, createBooking, createServiceRequest, SERVICES, stayQuote, stayAvailable, _store: () => store, _reset: () => { store = emptyStore(); } };
