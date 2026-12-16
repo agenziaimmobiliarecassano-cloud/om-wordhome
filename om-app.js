@@ -269,15 +269,33 @@
   async function loadMy() {
     if (!token) return;
     try {
-      const [mine, bk] = await Promise.all([api('/api/my/listings'), api('/api/bookings')]);
+      const [mine, bk, fav] = await Promise.all([api('/api/my/listings'), api('/api/bookings'), api('/api/favorites').catch(() => ({ favorites: [] }))]);
       $('omMyBox').innerHTML =
         '<h3>I tuoi annunci (' + mine.listings.length + ')</h3>' + (mine.listings.map(L =>
-          '<div class="notif"><b>' + esc(L.title) + '</b> · ' + esc(L.city) + ' · ' + money(L.price, L.currency) +
+          '<div class="notif"><b>' + esc(L.title) + '</b> · ' + esc(L.city) + ' · ' + money(L.price, L.currency) + ' · ' + esc(L.status) + ' · ' + (L.views || 0) + ' visite' +
+          ' <a href="/annuncio/' + L.id + '" target="_blank" rel="noopener"><b>Pagina pubblica</b></a>' +
+          ' <button class="btn" type="button" data-pause="' + L.id + '" data-status="' + L.status + '">' + (L.status === 'pausa' ? 'Riattiva' : 'Pausa') + '</button>' +
           ' <button class="btn" type="button" data-del="' + L.id + '" style="background:#101826">Elimina</button></div>').join('') || '<p class="lead">Nessun annuncio pubblicato.</p>') +
+        '<h3>Preferiti (' + fav.favorites.length + ')</h3>' + (fav.favorites.map(f =>
+          '<div class="notif"><a href="' + esc(f.url) + '" target="_blank" rel="noopener"><b>' + esc(f.title) + '</b></a>' + (f.city ? ' · ' + esc(f.city) : '') +
+          ' <button class="btn" type="button" data-favdel="' + f.id + '" style="background:#101826">Rimuovi</button></div>').join('') || '<p class="lead">Nessun preferito salvato.</p>') +
         '<h3>Richieste soggiorno ricevute (' + bk.received.length + ') · inviate (' + bk.sent.length + ')</h3>' +
         bk.received.map(b => '<div class="notif"><b>' + esc(b.listingTitle) + '</b> · ' + esc(b.name) + ' · ' + b.checkIn + ' → ' + b.checkOut +
-          ' · ' + b.guests + ' ospiti · ' + money(b.quote.total, b.quote.currency) + ' · ' + esc(b.email) + '</div>').join('') +
+          ' · ' + b.guests + ' ospiti · ' + money(b.quote.total, b.quote.currency) + ' · ' + esc(b.email) + ' · ' + esc(b.status) +
+          (b.status === 'richiesta inviata' ? ' <button class="btn" type="button" data-bk="' + b.id + '" data-bkstatus="confermata">Conferma</button> <button class="btn" type="button" data-bk="' + b.id + '" data-bkstatus="rifiutata" style="background:#101826">Rifiuta</button>' : '') + '</div>').join('') +
         bk.sent.map(b => '<div class="notif read"><b>' + esc(b.listingTitle) + '</b> · ' + b.checkIn + ' → ' + b.checkOut + ' · ' + esc(b.status) + '</div>').join('');
+      document.querySelectorAll('[data-pause]').forEach(btn => btn.onclick = async () => {
+        await api('/api/listings/' + btn.dataset.pause, { method: 'PATCH', body: { status: btn.dataset.status === 'pausa' ? 'pubblicato' : 'pausa' } });
+        loadMy(); loadListings(); loadStays();
+      });
+      document.querySelectorAll('[data-favdel]').forEach(btn => btn.onclick = async () => {
+        await api('/api/favorites/' + btn.dataset.favdel, { method: 'DELETE' }); loadMy();
+      });
+      document.querySelectorAll('[data-bk]').forEach(btn => btn.onclick = async () => {
+        try { await api('/api/bookings/' + btn.dataset.bk, { method: 'PATCH', body: { status: btn.dataset.bkstatus } }); }
+        catch (e) { alert(e.message); }
+        loadMy();
+      });
       document.querySelectorAll('[data-del]').forEach(btn => btn.onclick = async () => {
         if (!confirm('Eliminare questo annuncio da OM?')) return;
         await api('/api/listings/' + btn.dataset.del, { method: 'DELETE' });

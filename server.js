@@ -86,13 +86,36 @@ function isListing(x,city,country){
  return specific||priceNum(x.price||x.title+' '+(x.description||''))>=10000;
 }
 
-// Fonte esterna annunci/soggiorni: Bing RSS + Tavily (prime 4 query, crediti
-// gratuiti limitati). Lo stato Tavily viene esposto nelle risposte API: se i
-// crediti finiscono o la chiave non va, OM deve dirlo invece di mostrare 0
-// annunci come se la città fosse vuota (successo live il 2026-12-16 sera).
+// Fonte esterna annunci/soggiorni: Brave Search API (account OM già esistente,
+// crediti gratuiti mensili) come fonte principale; se Brave manca o è esaurita,
+// fallback Bing RSS + Tavily (prime 4 query). Tavily si è esaurita il
+// 2026-12-16 sera (1000/1000) e Bing RSS da solo restituisce risultati
+// generici che i filtri scartano: senza Brave la ricerca torna a zero.
+// Lo stato delle fonti viene esposto nelle risposte API: se i crediti
+// finiscono, OM deve dirlo invece di mostrare 0 come se la città fosse vuota.
 let tavilyStatus={state:process.env.TAVILY_API_KEY?'unknown':'missing',http:0,at:null};
+let braveStatus={state:process.env.BRAVE_API_KEY?'unknown':'missing',http:0,at:null};
+function parseBraveResults(j){
+ return ((j&&j.web&&j.web.results)||[]).map(it=>({
+  title:dec(it.title||''),url:it.url||'',
+  description:dec([it.description||'',...((it.extra_snippets)||[])].filter(Boolean).join(' ')),
+  image:(it.thumbnail&&it.thumbnail.src)||''
+ })).filter(it=>it.title&&it.url);
+}
 async function fetchExternalItems(queries){
  let items=[];
+ if(process.env.BRAVE_API_KEY){
+  let braveAnswered=false;
+  await Promise.all(queries.slice(0,4).map(async x=>{
+   try{const r=await fetch('https://api.search.brave.com/res/v1/web/search?q='+encodeURIComponent(x)+'&count=20&extra_snippets=true',
+     {headers:{accept:'application/json','x-subscription-token':process.env.BRAVE_API_KEY},signal:AbortSignal.timeout(10000)});
+    const j=await r.json().catch(()=>({}));
+    if(r.ok){braveAnswered=true;items.push(...parseBraveResults(j))}
+    else braveStatus={state:(r.status===401||r.status===403)?'auth':(r.status===402||r.status===429)?'quota':'error',http:r.status,at:new Date().toISOString()};
+   }catch(e){braveStatus={state:'error',http:0,at:new Date().toISOString()}}
+  }));
+  if(braveAnswered){braveStatus={state:items.length?'ok':'empty',http:200,at:new Date().toISOString()};return items}
+ }
  await Promise.all(queries.map(async(x,qi)=>{
   try{const r=await fetch('https://www.bing.com/search?format=rss&count=20&q='+encodeURIComponent(x),{headers:{'user-agent':'Mozilla/5.0'},signal:AbortSignal.timeout(8000)});const xml=await r.text();
    for(const m of xml.matchAll(/<item>([\s\S]*?)<\/item>/g)){const b=m[1],g=t=>dec((b.match(new RegExp('<'+t+'[^>]*>([\\s\\S]*?)</'+t+'>'))||[])[1]||'');items.push({title:g('title'),url:g('link'),description:g('description')})}
@@ -105,12 +128,14 @@ async function fetchExternalItems(queries){
  }));
  return items;
 }
-const externalNote=()=>tavilyStatus.state==='quota'?'Fonte esterna temporaneamente non disponibile: crediti di ricerca esauriti. Riprova più tardi o apri i portali collegati.'
- :tavilyStatus.state==='auth'?'Fonte esterna temporaneamente non disponibile: chiave di ricerca non valida.'
- :tavilyStatus.state==='missing'?'Fonte esterna non configurata.'
+const externalSourceState=()=>braveStatus.state==='ok'||braveStatus.state==='empty'?'brave-'+braveStatus.state:tavilyStatus.state;
+const externalNote=()=>(braveStatus.state==='quota'||braveStatus.state==='missing')&&(tavilyStatus.state==='quota'||tavilyStatus.state==='missing')
+ ?'Fonte esterna temporaneamente non disponibile: crediti di ricerca esauriti. Riprova più tardi o apri i portali collegati.'
+ :(braveStatus.state==='auth'&&tavilyStatus.state!=='ok')||tavilyStatus.state==='auth'&&braveStatus.state!=='ok'
+ ?'Fonte esterna temporaneamente non disponibile: chiave di ricerca non valida.'
  :'';
 const cache=new Map();
-const SEARCH_CACHE_MS=6*60*60*1000; // 6h: ogni ricerca nuova costa crediti Tavily
+const SEARCH_CACHE_MS=6*60*60*1000; // 6h: ogni ricerca nuova costa crediti (Brave/Tavily)
 async function search(q){
  const city=(q.get('city')||'').slice(0,80).trim(),zone=(q.get('zone')||'').slice(0,80).trim(),rent=q.get('mode')==='rent',type=(q.get('type')||'').slice(0,30);
  let country=(q.get('country')||'').slice(0,60).trim();
@@ -181,7 +206,7 @@ async function search(q){
  const domCur=Object.keys(byCur).sort((a,b)=>byCur[b].length-byCur[a].length)[0]||'';
  const prices=(byCur[domCur]||[]).sort((a,b)=>a-b);
  const emq=final.map(r=>r.eurMq).filter(x=>x>300&&x<30000).sort((a,b)=>a-b);
- const out={city,zone,country,count:final.length,sources:[...new Set(final.map(r=>r.source))],currency:domCur,medianPrice:med(prices),medianEurMq:med(emq),results:final,externalSource:tavilyStatus.state,note:final.length?'':externalNote(),updated:new Date().toISOString()};
+ const out={city,zone,country,count:final.length,sources:[...new Set(final.map(r=>r.source))],currency:domCur,medianPrice:med(prices),medianEurMq:med(emq),results:final,externalSource:externalSourceState(),note:final.length?'':externalNote(),updated:new Date().toISOString()};
  if(final.length)cache.set(key,{t:Date.now(),v:out});return out;
 }
 // Zone suggerite per città (tendina in ricerca e valutazione).
@@ -501,7 +526,7 @@ async function searchStays(q,deps){
   count:results.length,omCount:om.length,externalCount:external.length,
   sources:[...new Set(results.map(r=>r.source))],results,
   portalLinks:portalSearchLinks(city,checkIn,checkOut,guests),
-  externalSource:tavilyStatus.state,note:city?((external.length?'':' '+externalNote()).trim()||'Soggiorni OM: totale vero e richiesta all’host dentro OM. Risultati esterni: prezzo e disponibilità da verificare sul sito originale (date e ospiti già passati al portale).'):'Scegli una destinazione: OM cerca B&B e case vacanza reali su Airbnb, Booking, Vrbo e altri portali, più i soggiorni pubblicati su OM.',
+  externalSource:externalSourceState(),note:city?((external.length?'':' '+externalNote()).trim()||'Soggiorni OM: totale vero e richiesta all’host dentro OM. Risultati esterni: prezzo e disponibilità da verificare sul sito originale (date e ospiti già passati al portale).'):'Scegli una destinazione: OM cerca B&B e case vacanza reali su Airbnb, Booking, Vrbo e altri portali, più i soggiorni pubblicati su OM.',
   updated:new Date().toISOString()};
 }
 
@@ -519,6 +544,22 @@ const server=http.createServer(async(req,res)=>{
  if(await APP.handle(req,res,u))return;
  if(u.pathname==='/api/stays'){try{const out=await searchStays(u.searchParams);json(out.error?400:200,out)}catch(e){json(500,{error:'Servizio temporaneamente non disponibile',results:[]})}return}
  if(u.pathname==='/api/search'){try{json(200,await search(u.searchParams))}catch(e){json(500,{error:'Servizio temporaneamente non disponibile',results:[]})}return}
+
+ if(u.pathname.startsWith('/annuncio/')){
+  const lid=decodeURIComponent(u.pathname.slice(10)).slice(0,60);
+  const L=(APP._store().listings||[]).find(x=>x.id===lid&&x.status==='pubblicato');
+  const hesc=v=>String(v==null?'':v).replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;');
+  if(!L){res.writeHead(404,{'content-type':'text/html; charset=utf-8'});res.end('<!doctype html><html lang="it"><title>Annuncio non trovato — OM</title><body style="font-family:sans-serif;padding:24px"><h1>Annuncio non trovato</h1><p>Potrebbe essere stato rimosso o messo in pausa.</p><p><a href="/">Torna a OM — si pronuncia home</a></p></body></html>');return}
+  L.views=(L.views||0)+1;
+  const pub=APP.publicListing(L);
+  const desc=hesc((L.description||'').slice(0,160));
+  const img=L.photos&&L.photos[0]&&!String(L.photos[0]).startsWith('data:')?hesc(L.photos[0]):'';
+  const ld=JSON.stringify({'@context':'https://schema.org','@type':'RealEstateListing',name:L.title,description:(L.description||'').slice(0,500),url:'https://om-wordhome.onrender.com/annuncio/'+L.id,offers:{'@type':'Offer',price:L.price,priceCurrency:L.currency},address:{'@type':'PostalAddress',addressLocality:L.city,addressCountry:L.country}});
+  const photos=(L.photos||[]).map(ph=>'<img src="'+hesc(ph)+'" alt="'+hesc(L.title)+'" style="width:100%;max-width:720px;border-radius:14px;margin:8px 0">').join('');
+  res.writeHead(200,{'content-type':'text/html; charset=utf-8','cache-control':'public,max-age=300','x-content-type-options':'nosniff'});
+  res.end('<!doctype html><html lang="it"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>'+hesc(L.title)+' — '+hesc(L.city)+' | OM</title><meta name="description" content="'+desc+'"><meta property="og:title" content="'+hesc(L.title)+'"><meta property="og:description" content="'+desc+'">'+(img?'<meta property="og:image" content="'+img+'">':'')+'<link rel="canonical" href="https://om-wordhome.onrender.com/annuncio/'+hesc(L.id)+'"><script type="application/ld+json">'+ld.replace(/</g,'\\u003c')+'</script></head><body style="font-family:Lexend,Arial,sans-serif;margin:0;padding:20px;background:#F8F9FA;color:#111"><a href="/" style="color:#D90429;font-weight:800;text-decoration:none">OM — si pronuncia home</a><h1>'+hesc(L.title)+'</h1><p><b>'+hesc(L.currency)+' '+Number(L.price).toLocaleString('it-IT')+(L.operation==='soggiorno'?'/notte':'')+'</b> · '+hesc(L.operation)+' · '+hesc([L.zone,L.city,L.country].filter(Boolean).join(', '))+(L.sqm?' · '+L.sqm+' mq':'')+(L.rooms?' · '+L.rooms+' vani':'')+'</p>'+photos+'<p style="white-space:pre-wrap;max-width:720px">'+hesc(L.description)+'</p><p><a href="'+hesc(L.mapUrl||'#')+'" target="_blank" rel="noopener">Vedi zona sulla mappa</a> · <a href="/#annunci-om">Altri annunci su OM</a></p><p><small>Annuncio pubblicato direttamente su OM da '+(L.agencyName?hesc(L.agencyName):'privato/host')+'. Verifica sempre dati e disponibilità con l’inserzionista.</small></p></body></html>');
+  return;
+ }
  const f=u.pathname==='/'?'index.html':u.pathname.slice(1);
  const STATIC_OK=new Set(['index.html','om-app.js','ai.js','live-search.js','paolo.jpg','robots.txt','sitemap.xml']);
  if(!STATIC_OK.has(f)||!fs.existsSync(path.join(__dirname,f))){res.writeHead(404);res.end('not found');return}
@@ -528,4 +569,4 @@ const server=http.createServer(async(req,res)=>{
 });
 APP.init().then(r=>{console.log('OM store',JSON.stringify(r));if(r.failClosed){console.error('OM fail-closed: database configurato ma non caricato, server non avviato');process.exit(1)}server.listen(process.env.PORT||3000);});
 }
-module.exports={AI,APP,fetchExternalItems,getTavilyStatus:()=>tavilyStatus,norm,wordIn,priceNum,currencyOf,sqmNum,roomsNum,isListing,zonesFor,CITY_COUNTRY,ALIAS,PORTALS_BY_COUNTRY,searchStays,hasAmenities,isStayListing,nightlyPrice,stayGuestsOf,stayRatingOf,stayQueries,portalSearchLinks,withStayParams};
+module.exports={AI,APP,fetchExternalItems,getTavilyStatus:()=>tavilyStatus,getBraveStatus:()=>braveStatus,parseBraveResults,norm,wordIn,priceNum,currencyOf,sqmNum,roomsNum,isListing,zonesFor,CITY_COUNTRY,ALIAS,PORTALS_BY_COUNTRY,searchStays,hasAmenities,isStayListing,nightlyPrice,stayGuestsOf,stayRatingOf,stayQueries,portalSearchLinks,withStayParams};

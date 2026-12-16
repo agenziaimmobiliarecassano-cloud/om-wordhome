@@ -17,7 +17,7 @@ const ROLES = ['visitatore', 'privato', 'agenzia', 'host'];
 const OPS = ['vendita', 'affitto', 'soggiorno'];
 const EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/;
 
-function emptyStore() { return { users: [], sessions: {}, listings: [], profiles: [], notifications: [], bookings: [], serviceRequests: [] }; }
+function emptyStore() { return { users: [], sessions: {}, listings: [], profiles: [], notifications: [], bookings: [], serviceRequests: [], favorites: [] }; }
 let store = emptyStore();
 const DATA_FILE = process.env.OM_DATA_FILE || '';
 if (DATA_FILE) { try { store = Object.assign(emptyStore(), JSON.parse(fs.readFileSync(DATA_FILE, 'utf8'))); } catch (e) { /* primo avvio */ } }
@@ -125,7 +125,7 @@ function validateListing(b, user) {
     minNights: int(b.minNights, 1, 365) || 1, checkIn: str(b.checkIn, 20), checkOut: str(b.checkOut, 20),
     houseRules: str(b.houseRules, 1000), cancellation: str(b.cancellation, 500),
     blockedDates: Array.isArray(b.blockedDates) ? b.blockedDates.filter(d => d && /^\d{4}-\d{2}-\d{2}$/.test(d.from) && /^\d{4}-\d{2}-\d{2}$/.test(d.to) && d.from <= d.to).slice(0, 100) : [],
-    status: 'pubblicato', moderation: 'verifica in corso', createdAt: now(),
+    views: 0, status: 'pubblicato', moderation: 'verifica in corso', createdAt: now(),
   };
   if (!L.operation) return { error: 'Scegli vendita, affitto o soggiorno B&B.' };
   if (L.title.length < 8) return { error: 'Titolo troppo corto (almeno 8 caratteri).' };
@@ -438,6 +438,100 @@ async function handle(req, res, u) {
       const user = needAuth(); if (!user) return true;
       json(200, { listings: store.listings.filter(L => L.ownerId === user.id) }); return true;
     }
+
+    // P0/P1 audit 2026-12-16: modifica/pausa annuncio, pagina pubblica, preferiti,
+    // conferma prenotazioni host, gestione scheda ricerca, account GDPR.
+    const one = p.match(/^\/api\/listings\/([\w-]+)$/);
+    if (one && req.method === 'GET') {
+      const L = store.listings.find(x => x.id === one[1] && x.status === 'pubblicato');
+      if (!L) { json(404, { error: 'Annuncio non trovato.' }); return true; }
+      L.views = (L.views || 0) + 1; save();
+      json(200, { listing: publicListing(L) }); return true;
+    }
+    if (one && req.method === 'PATCH') {
+      const user = needAuth(); if (!user) return true;
+      const L = store.listings.find(x => x.id === one[1]);
+      if (!L || L.ownerId !== user.id) { json(404, { error: 'Annuncio non trovato o non tuo.' }); return true; }
+      const b = await readBody(req);
+      if (b.status !== undefined) {
+        if (!['pubblicato', 'pausa'].includes(b.status)) { json(400, { error: 'Stato non valido.' }); return true; }
+        L.status = b.status;
+      }
+      const merged = { ...L, ...b, truthful: true, consent: true, photos: b.photos !== undefined ? b.photos : L.photos,
+        videoData: b.videoData !== undefined ? b.videoData : L.videoData, floorplan: b.floorplan !== undefined ? b.floorplan : L.floorplan };
+      const r = validateListing(merged, user);
+      if (r.error) { json(400, r); return true; }
+      Object.assign(L, r.listing, { id: L.id, ownerId: L.ownerId, createdAt: L.createdAt, views: L.views || 0, status: L.status, updatedAt: now() });
+      save(); json(200, { listing: L }); return true;
+    }
+    if (p === '/api/favorites' && req.method === 'GET') {
+      const user = needAuth(); if (!user) return true;
+      json(200, { favorites: (store.favorites || []).filter(f => f.userId === user.id) }); return true;
+    }
+    if (p === '/api/favorites' && req.method === 'POST') {
+      const user = needAuth(); if (!user) return true;
+      const b = await readBody(req);
+      const url = str(b.url, 500), title = str(b.title, 200);
+      if (!isHttps(url) || title.length < 3) { json(400, { error: 'Preferito non valido: servono titolo e link https.' }); return true; }
+      store.favorites = store.favorites || [];
+      let f = store.favorites.find(x => x.userId === user.id && x.url === url);
+      if (!f) { f = { id: id('fav'), userId: user.id, url, title, price: num(b.price, 0, 1e10), city: str(b.city, 80), source: str(b.source, 80), createdAt: now() }; store.favorites.unshift(f); save(); }
+      json(201, { favorite: f }); return true;
+    }
+    const favDel = p.match(/^\/api\/favorites\/([\w-]+)$/);
+    if (favDel && req.method === 'DELETE') {
+      const user = needAuth(); if (!user) return true;
+      const i = (store.favorites || []).findIndex(f => f.id === favDel[1] && f.userId === user.id);
+      if (i < 0) { json(404, { error: 'Preferito non trovato.' }); return true; }
+      store.favorites.splice(i, 1); save(); json(200, { ok: true }); return true;
+    }
+    const bkOne = p.match(/^\/api\/bookings\/([\w-]+)$/);
+    if (bkOne && req.method === 'PATCH') {
+      const user = needAuth(); if (!user) return true;
+      const bk = store.bookings.find(x => x.id === bkOne[1]);
+      if (!bk || bk.hostId !== user.id) { json(404, { error: 'Prenotazione non trovata o non tua.' }); return true; }
+      const b = await readBody(req);
+      if (!['confermata', 'rifiutata', 'cancellata'].includes(b.status)) { json(400, { error: 'Stato non valido.' }); return true; }
+      if (b.status === 'confermata') {
+        const clash = store.bookings.some(x => x.id !== bk.id && x.listingId === bk.listingId && x.status === 'confermata' && bk.checkIn < x.checkOut && bk.checkOut > x.checkIn);
+        const L = store.listings.find(x => x.id === bk.listingId);
+        const blocked = L && L.blockedDates.some(d => bk.checkIn < d.to && bk.checkOut > d.from);
+        if (clash || blocked) { json(409, { error: 'Date già occupate: impossibile confermare (doppia prenotazione evitata).' }); return true; }
+      }
+      bk.status = b.status; bk.updatedAt = now();
+      if (bk.guestId) notify(bk.guestId, 'prenotazione', 'Soggiorno ' + b.status + ': ' + bk.listingTitle, bk.checkIn + ' → ' + bk.checkOut + ' · ' + bk.guests + ' ospiti.', bk.listingId, 'app');
+      save(); json(200, { booking: bk }); return true;
+    }
+    const profOne = p.match(/^\/api\/search-profiles\/([\w-]+)$/);
+    if (profOne && (req.method === 'DELETE' || req.method === 'PATCH')) {
+      const user = needAuth(); if (!user) return true;
+      const i = store.profiles.findIndex(x => x.id === profOne[1] && x.userId === user.id);
+      if (i < 0) { json(404, { error: 'Scheda non trovata.' }); return true; }
+      if (req.method === 'DELETE') store.profiles.splice(i, 1);
+      else { const b = await readBody(req); if (typeof b.active === 'boolean') store.profiles[i].active = b.active; }
+      save(); json(200, { ok: true }); return true;
+    }
+    if (p === '/api/me/password' && req.method === 'POST') {
+      const user = needAuth(); if (!user) return true;
+      const b = await readBody(req);
+      if (!crypto.timingSafeEqual(Buffer.from(hashPw(String(b.currentPassword || ''), user.salt)), Buffer.from(user.pwHash))) { json(401, { error: 'Password attuale non corretta.' }); return true; }
+      if (String(b.newPassword || '').length < 8) { json(400, { error: 'Nuova password di almeno 8 caratteri.' }); return true; }
+      user.salt = crypto.randomBytes(16).toString('hex'); user.pwHash = hashPw(String(b.newPassword), user.salt);
+      Object.keys(store.sessions).forEach(t => { if (store.sessions[t].userId === user.id) delete store.sessions[t]; });
+      save(); json(200, { ok: true, note: 'Password cambiata: accedi di nuovo.' }); return true;
+    }
+    if (p === '/api/me' && req.method === 'DELETE') {
+      const user = needAuth(); if (!user) return true;
+      const b = await readBody(req);
+      if (!crypto.timingSafeEqual(Buffer.from(hashPw(String(b.password || ''), user.salt)), Buffer.from(user.pwHash))) { json(401, { error: 'Password non corretta: account non cancellato.' }); return true; }
+      store.users = store.users.filter(x => x.id !== user.id);
+      store.listings = store.listings.filter(x => x.ownerId !== user.id);
+      store.profiles = store.profiles.filter(x => x.userId !== user.id);
+      store.notifications = store.notifications.filter(x => x.userId !== user.id);
+      store.favorites = (store.favorites || []).filter(x => x.userId !== user.id);
+      Object.keys(store.sessions).forEach(t => { if (store.sessions[t].userId === user.id) delete store.sessions[t]; });
+      save(); json(200, { ok: true, note: 'Account e dati collegati cancellati da OM.' }); return true;
+    }
   } catch (e) {
     json(e.message === 'too-large' ? 413 : 400, { error: e.message === 'too-large' ? 'File troppo pesanti: riduci foto/video.' : 'Dati non validi.' });
     return true;
@@ -445,4 +539,4 @@ async function handle(req, res, u) {
   return false;
 }
 
-module.exports = { init, persistent: () => SB_ON && sbLoaded, persistenceError: () => sbError, handle, register, login, validateListing, validateProfile, matchReasons, runMatchesForListing, runMatchesForProfile, createBooking, createServiceRequest, SERVICES, stayQuote, stayAvailable, _store: () => store, _reset: () => { store = emptyStore(); } };
+module.exports = { publicListing, init, persistent: () => SB_ON && sbLoaded, persistenceError: () => sbError, handle, register, login, validateListing, validateProfile, matchReasons, runMatchesForListing, runMatchesForProfile, createBooking, createServiceRequest, SERVICES, stayQuote, stayAvailable, _store: () => store, _reset: () => { store = emptyStore(); } };
