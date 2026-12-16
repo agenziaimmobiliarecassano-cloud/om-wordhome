@@ -15,7 +15,7 @@ const ROLES = ['visitatore', 'privato', 'agenzia', 'host'];
 const OPS = ['vendita', 'affitto', 'soggiorno'];
 const EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/;
 
-function emptyStore() { return { users: [], sessions: {}, listings: [], profiles: [], notifications: [], bookings: [] }; }
+function emptyStore() { return { users: [], sessions: {}, listings: [], profiles: [], notifications: [], bookings: [], serviceRequests: [] }; }
 let store = emptyStore();
 const DATA_FILE = process.env.OM_DATA_FILE || '';
 if (DATA_FILE) { try { store = Object.assign(emptyStore(), JSON.parse(fs.readFileSync(DATA_FILE, 'utf8'))); } catch (e) { /* primo avvio */ } }
@@ -247,6 +247,37 @@ function createBooking(b, user) {
   return { booking: bk };
 }
 
+// ---------- richieste servizi OM ----------
+const SERVICES = {
+  'compra-assistita': 'Compra assistita', 'vendi': 'Vendi casa con OM', 'affitti-gestione': 'Gestione affitti',
+  'bnb-gestione': 'Gestione B&B / case vacanza', 'lusso': 'Lusso', 'commerciale-industriale': 'Commerciale e industriale',
+  'investimenti': 'Investimenti', 'incentivi-bandi': 'Incentivi e bandi', 'partner': 'Partner / soci',
+  'lavoro-remoto': 'Lavoro remoto / collaborazione', 'valutazione-completa': 'Valutazione completa con OMI',
+  'mutui': 'Mutuo e costi', 'agenzia-partner': 'Agenzia partner', 'altro': 'Altro servizio OM',
+};
+function createServiceRequest(b, user) {
+  const service = SERVICES[b.service] ? b.service : '';
+  const name = str(b.name, 80) || (user ? user.name : ''), email = norm(b.email) || (user ? user.email : '');
+  const message = str(b.message, 3000);
+  if (!service) return { error: 'Scegli il servizio OM.' };
+  if (name.length < 2) return { error: 'Inserisci il tuo nome.' };
+  if (!EMAIL_RE.test(email)) return { error: 'Email non valida.' };
+  if (message.length < 10) return { error: 'Racconta in breve cosa ti serve (almeno 10 caratteri).' };
+  if (b.consent !== true) return { error: 'Serve il consenso privacy per inviare la richiesta a OM.' };
+  const r = {
+    id: id('srv'), code: 'OM-' + crypto.randomBytes(3).toString('hex').toUpperCase(),
+    service, serviceLabel: SERVICES[service], userId: user ? user.id : '', name, email,
+    phone: str(b.phone, 30), city: str(b.city, 80), country: str(b.country, 60), message,
+    status: 'ricevuta da OM', createdAt: now(),
+    note: 'Richiesta salvata su OM. OM ti ricontatta ai recapiti indicati; conserva il codice richiesta.',
+  };
+  store.serviceRequests.unshift(r);
+  if (user) notify(user.id, 'servizio', 'Richiesta ' + r.code + ' ricevuta da OM',
+    r.serviceLabel + (r.city ? ' · ' + r.city : '') + '. OM ti ricontatta a ' + email + '.', '', 'app');
+  save();
+  return { request: r };
+}
+
 // ---------- HTTP ----------
 const hits = new Map();
 function rateLimited(req, key, max) {
@@ -356,6 +387,16 @@ async function handle(req, res, u) {
         received: store.bookings.filter(b => b.hostId === user.id),
       }); return true;
     }
+
+    if (p === '/api/service-requests' && req.method === 'POST') {
+      if (rateLimited(req, 'service', 20)) { json(429, { error: 'Troppe richieste in poco tempo.' }); return true; }
+      const r = createServiceRequest(await readBody(req), authUser(req));
+      json(r.error ? 400 : 201, r); return true;
+    }
+    if (p === '/api/service-requests' && req.method === 'GET') {
+      const user = needAuth(); if (!user) return true;
+      json(200, { requests: store.serviceRequests.filter(x => x.userId === user.id) }); return true;
+    }
     if (p === '/api/my/listings' && req.method === 'GET') {
       const user = needAuth(); if (!user) return true;
       json(200, { listings: store.listings.filter(L => L.ownerId === user.id) }); return true;
@@ -367,4 +408,4 @@ async function handle(req, res, u) {
   return false;
 }
 
-module.exports = { handle, register, login, validateListing, validateProfile, matchReasons, runMatchesForListing, runMatchesForProfile, createBooking, stayQuote, stayAvailable, _store: () => store, _reset: () => { store = emptyStore(); } };
+module.exports = { handle, register, login, validateListing, validateProfile, matchReasons, runMatchesForListing, runMatchesForProfile, createBooking, createServiceRequest, SERVICES, stayQuote, stayAvailable, _store: () => store, _reset: () => { store = emptyStore(); } };

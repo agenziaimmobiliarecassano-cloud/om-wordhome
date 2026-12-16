@@ -310,6 +310,7 @@ http.createServer(async(req,res)=>{
  if(u.pathname==='/api/ai-parse'){json(200,{ai:true,cost:0,...AI.parseAI(u.searchParams.get('q')||'',CITY_COUNTRY)});return}
  if(u.pathname==='/api/assistant'){json(200,{ai:true,...AI.assistantReply(u.searchParams.get('q')||'')});return}
  if(u.pathname==='/api/mortgage'){const g=k=>u.searchParams.get(k);json(200,AI.mortgage({amount:g('amount'),annualRatePct:g('rate'),years:g('years'),fees:g('fees')}));return}
+ if(u.pathname==='/api/investment'){const g=k=>u.searchParams.get(k);json(200,AI.investment({price:g('price'),rentMonthly:g('rent'),costsPct:g('costs')??20,vacancyPct:g('vacancy')??5,years:g('years')??10,appreciationPct:g('appreciation')??2,initialCosts:g('initial')??0}));return}
  if(u.pathname==='/api/costs'){const g=k=>u.searchParams.get(k);json(200,AI.purchaseCostsIT({price:g('price'),primaCasa:g('prima')!=='0',notaryPct:g('notary'),agencyPct:g('agency')}));return}
  if(await APP.handle(req,res,u))return;
  if(u.pathname==='/api/search'){try{json(200,await search(u.searchParams))}catch(e){json(500,{error:String(e),results:[]})}return}

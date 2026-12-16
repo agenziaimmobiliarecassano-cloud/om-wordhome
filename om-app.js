@@ -170,7 +170,7 @@
   if (pub) pub.onsubmit = async e => {
     e.preventDefault();
     const out = $('omPublishOut');
-    if (!token) { out.innerHTML = '<b>Prima registrati o accedi</b> (gratis, qui sopra): così l’annuncio è tuo e puoi gestirlo. <a href="#account"><b>Vai all’account</b></a>'; $('account').scrollIntoView({ behavior: 'smooth' }); return; }
+    if (!token) { out.innerHTML = '<b>Prima registrati o accedi</b> (gratis, sezione account): così l’annuncio è tuo e puoi gestirlo. <a href="#account"><b>Vai all’account</b></a>'; $('account').scrollIntoView({ behavior: 'smooth' }); return; }
     out.textContent = 'Pubblico su OM…';
     try {
       const photos = await Promise.all([...$('pbPhotos').files].slice(0, 20).map(f => compressPhoto(f)));
@@ -300,7 +300,52 @@
     } catch (e) { box.innerHTML = '<p class="lead">Soggiorni non caricati: riprova tra poco.</p>'; }
   }
   const lg = $('omListGo'); if (lg) lg.onclick = loadListings;
-  const sf = $('omStayForm'); if (sf) sf.onsubmit = e => { e.preventDefault(); loadStays(); };
+  if ($('omListCity')) $('omListCity').addEventListener('keydown', e => { if (e.key === 'Enter') { e.preventDefault(); loadListings(); } });
+  if ($('omListOp')) $('omListOp').addEventListener('change', loadListings);
+  const sf = $('omStayForm');
+  if (sf) sf.onsubmit = e => {
+    e.preventDefault();
+    const ci = $('stIn').value, co = $('stOut').value;
+    if ((ci && !co) || (!ci && co) || (ci && co && co <= ci)) {
+      $('omStays').innerHTML = '<p class="lead"><b>Date non valide:</b> scegli check-in e check-out, con check-out dopo il check-in.</p>';
+      return;
+    }
+    loadStays();
+  };
+
+  // ---------- servizi OM: preset + modulo richiesta ----------
+  document.querySelectorAll('[data-service]').forEach(a => a.addEventListener('click', () => {
+    if ($('svService')) $('svService').value = a.dataset.service;
+    if (user) { if (!$('svName').value) $('svName').value = user.name; if (!$('svEmail').value) $('svEmail').value = user.email; if (!$('svPhone').value) $('svPhone').value = user.phone || ''; }
+  }));
+  document.querySelectorAll('[data-publish-op]').forEach(a => a.addEventListener('click', () => {
+    if ($('pbOp')) { $('pbOp').value = a.dataset.publishOp; $('pbOp').dispatchEvent(new Event('change')); }
+  }));
+  document.querySelectorAll('[data-search-type]').forEach(b => b.addEventListener('click', () => {
+    if ($('sTipo')) $('sTipo').value = b.dataset.searchType;
+    const r = $('ricerca'); if (r) r.scrollIntoView({ behavior: 'smooth' });
+    setTimeout(() => { if ($('sDove')) $('sDove').focus(); }, 500);
+  }));
+  document.querySelectorAll('[data-open-assistant]').forEach(b => b.addEventListener('click', () => {
+    const btn = $('asstBtn'), panel = $('asstPanel');
+    if (panel && panel.hidden && btn) btn.click();
+    else if (panel) panel.hidden = false;
+  }));
+  const svf = $('omServiceForm');
+  if (svf) svf.onsubmit = async e => {
+    e.preventDefault();
+    const out = $('omServiceOut'); out.textContent = 'Invio richiesta a OM…';
+    try {
+      const r = await api('/api/service-requests', { method: 'POST', body: {
+        service: $('svService').value, name: $('svName').value, email: $('svEmail').value,
+        phone: $('svPhone').value, city: $('svCity').value, country: $('svCountry').value,
+        message: $('svMessage').value, consent: $('svConsent').checked } });
+      out.innerHTML = '<b>✅ Richiesta ricevuta da OM.</b> Codice <b>' + esc(r.request.code) + '</b> · ' +
+        esc(r.request.serviceLabel) + (r.request.city ? ' · ' + esc(r.request.city) : '') +
+        '. OM ti ricontatta a ' + esc(r.request.email) + '. Conserva il codice.';
+      svf.reset();
+    } catch (err) { out.textContent = err.message; }
+  };
 
   renderAccount(); loadListings(); loadStays();
   if (token) api('/api/me').then(r => { user = r.user; localStorage.setItem('omUser', JSON.stringify(user)); renderAccount(); }).catch(() => setAuth('', null));

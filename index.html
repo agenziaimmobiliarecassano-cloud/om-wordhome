@@ -17,18 +17,18 @@ main{max-width:1240px;margin:auto;padding:10px 18px 30px}section{padding:30px 0 
 .quick{display:grid;grid-template-columns:repeat(4,1fr);gap:14px;margin-top:-26px;position:relative;z-index:5}.quick a{background:#fff;border-radius:18px;padding:20px;box-shadow:0 14px 34px rgba(15,30,55,.13);font-weight:950;font-size:17px}.quick .ic{font-size:30px;display:block;margin-bottom:10px}.quick span{display:block;font-weight:550;font-size:14px;color:#667085;margin-top:5px;line-height:1.4}
 .cities{display:grid;grid-template-columns:repeat(4,1fr);gap:16px}.city{position:relative;border-radius:20px;overflow:hidden;min-height:190px;color:#fff;cursor:pointer;border:0;padding:0;text-align:left;font:inherit}.city img{position:absolute;inset:0;width:100%;height:100%;object-fit:cover}.city:after{content:"";position:absolute;inset:0;background:linear-gradient(transparent 35%,rgba(0,0,0,.78))}.city div{position:absolute;z-index:2;left:18px;bottom:16px}.city b{font-size:26px;display:block}.city span{font-size:14px;opacity:.92}
 .cards{display:grid;grid-template-columns:repeat(auto-fill,minmax(285px,1fr));gap:18px}.card{background:#fff;border-radius:20px;overflow:hidden;box-shadow:0 10px 28px rgba(15,30,55,.10)}.card img.ph{width:100%;height:200px;object-fit:cover;display:block}.card .bd{padding:18px}.price{color:#d90412;font-weight:950;font-size:24px}.card h3{margin:8px 0;font-size:18px;line-height:1.3}.card p{color:#526173;line-height:1.5}.src{color:#7a8699;font-size:14px}.btn{display:inline-block;background:#e30613;color:#fff;padding:11px 18px;border-radius:999px;font-weight:900;border:0;cursor:pointer;font-size:15px}
-.serv{display:grid;grid-template-columns:repeat(3,1fr);gap:16px}.tile{background:#fff;border-radius:20px;overflow:hidden;box-shadow:0 10px 28px rgba(15,30,55,.08)}.tile img{width:100%;height:150px;object-fit:cover;display:block}.tile div{padding:18px}.tile h3{margin:0 0 8px;font-size:20px}.tile p{color:#526173;line-height:1.5;margin:0}
+.tile .acts2{display:flex;gap:8px;flex-wrap:wrap;margin-top:14px}.tile .acts2 a,.tile .acts2 button{background:#e30613;color:#fff;padding:10px 15px;border-radius:999px;font-weight:900;border:0;cursor:pointer;font-size:14px}.tile .acts2 .alt{background:#101826}.menuBtn{display:none;background:#101826;color:#fff;border:0;border-radius:999px;padding:10px 16px;font-weight:900;cursor:pointer}.serv{display:grid;grid-template-columns:repeat(3,1fr);gap:16px}.tile{background:#fff;border-radius:20px;overflow:hidden;box-shadow:0 10px 28px rgba(15,30,55,.08)}.tile img{width:100%;height:150px;object-fit:cover;display:block}.tile div{padding:18px}.tile h3{margin:0 0 8px;font-size:20px}.tile p{color:#526173;line-height:1.5;margin:0}
 .band{background:#101826;color:#fff;border-radius:26px;padding:34px;display:grid;grid-template-columns:1.2fr 1fr;gap:28px;align-items:center}.band h2{color:#fff}.band p{color:#cbd5e1;line-height:1.55;font-size:17px}
 form.val{background:#fff;border-radius:18px;padding:16px;display:grid;gap:10px}.val .field{border-color:#d9e0ea}.val button{background:#e30613;color:#fff;border:0;border-radius:12px;padding:14px;font-size:17px;font-weight:950;cursor:pointer}#valOut{color:#14181f;line-height:1.6}
 .contact{background:#fff;border-radius:26px;padding:30px;display:grid;grid-template-columns:220px 1fr;gap:28px;align-items:center;box-shadow:0 10px 28px rgba(15,30,55,.08)}.contact img{width:220px;height:260px;object-fit:cover;border-radius:20px}.acts{display:flex;gap:10px;flex-wrap:wrap;margin-top:16px}.acts a{background:#101826;color:#fff;padding:12px 18px;border-radius:999px;font-weight:900}.acts a:first-child{background:#e30613}
 footer{background:#101826;color:#aeb9c9;padding:36px 18px;text-align:center;margin-top:36px;line-height:1.7}footer b{color:#fff}
 .load{height:12px;background:#e6eaf0;border-radius:999px;overflow:hidden}.load i{display:block;height:100%;width:40%;background:#e30613;border-radius:999px;animation:ld 1s infinite alternate}@keyframes ld{from{margin-left:0}to{margin-left:60%}}
-@media(max-width:980px){form.search{grid-template-columns:1fr 1fr}.go{padding:16px}.quick{grid-template-columns:repeat(2,1fr);margin-top:18px}.cities{grid-template-columns:repeat(2,1fr)}.serv{grid-template-columns:1fr 1fr}.band,.contact{grid-template-columns:1fr}nav{display:none}}
+@media(max-width:980px){form.search{grid-template-columns:1fr 1fr}.go{padding:16px}.quick{grid-template-columns:repeat(2,1fr);margin-top:18px}.cities{grid-template-columns:repeat(2,1fr)}.serv{grid-template-columns:1fr 1fr}.band,.contact{grid-template-columns:1fr}.menuBtn{display:block}nav{display:none;width:100%;flex-direction:column;gap:0}nav.open{display:flex}nav a{padding:11px 4px;border-top:1px solid #e6eaf0}.bar{flex-wrap:wrap}.soc{display:none}}
 @media(max-width:560px){form.search{grid-template-columns:1fr}.cities,.serv{grid-template-columns:1fr}.contact img{width:100%}}
 .toolbar{display:flex;gap:10px;flex-wrap:wrap;align-items:center;margin:14px 0}.toolbar select,.toolbar button{padding:11px 16px;border-radius:999px;border:1.5px solid #d9e0ea;background:#fff;font-weight:850;cursor:pointer;font-size:15px}.toolbar button.on{background:#101826;color:#fff}.stats{display:flex;gap:10px;flex-wrap:wrap;margin:10px 0}.stats div{background:#fff;border-radius:14px;padding:12px 16px;box-shadow:0 6px 18px rgba(15,30,55,.08)}.stats b{display:block;font-size:20px;color:#d90412}.badge{display:inline-block;background:#fdecec;color:#b90510;border-radius:999px;padding:4px 10px;font-weight:850;font-size:13px;margin:2px 4px 2px 0}.fav{float:right;border:0;background:#fff;font-size:22px;cursor:pointer}</style></head><body>
 <header class="topbar"><div class="bar">
-<a class="logo" href="#">O<b>M</b><small>si pronuncia home</small></a>
-<nav><a href="#ricerca" data-mode="sale">Compra</a><a href="#ricerca" data-mode="rent">Affitta</a><a href="#vendi">Vendi</a><a href="#soggiorni">Soggiorni B&amp;B</a><a href="#account">Accedi</a><a href="#valutazione">Valuta casa</a><a href="#servizi">Servizi</a><a href="#contatti">Contatta OM</a></nav>
+<a class="logo" href="#ricerca">O<b>M</b><small>si pronuncia home</small></a><button class="menuBtn" id="menuBtn" type="button" aria-expanded="false">☰ Menu</button>
+<nav id="mainNav"><a href="#ricerca" data-mode="sale">Compra</a><a href="#ricerca" data-mode="rent">Affitta</a><a href="#vendi">Vendi</a><a href="#soggiorni">Soggiorni B&amp;B</a><a href="#account">Accedi</a><a href="#valutazione">Valuta casa</a><a href="#servizi">Servizi</a><a href="#contatti">Contatta OM</a></nav>
 <div class="sp"></div><a class="soc" href="https://www.instagram.com/om.wordhome/" target="_blank" rel="noopener">Instagram</a><a class="soc" href="https://www.facebook.com/profile.php?id=61597217116715" target="_blank" rel="noopener">Facebook</a><a class="pub" href="#pubblica">Pubblica annuncio</a>
 </div></header>
 
@@ -36,7 +36,7 @@ footer{background:#101826;color:#aeb9c9;padding:36px 18px;text-align:center;marg
 <h1>Case in tutto il mondo.<br>Una semplice ricerca.</h1>
 <p class="sub">OM cerca case in tutto il mondo da più fonti, in un'unica ricerca: foto, prezzo, caratteristiche, descrizione e fonte dentro OM.</p>
 <div class="tabs" role="tablist">
-<button type="button" aria-selected="true">🏠 Compra</button><button type="button" aria-selected="false">🔑 Affitta</button><button type="button" aria-selected="false" data-go="#vendi">💶 Vendi</button><button type="button" aria-selected="false" data-go="#soggiorni">🛏️ Soggiorni</button><button type="button" aria-selected="false" data-go="#servizi">📈 Investi</button>
+<button type="button" aria-selected="true">🏠 Compra</button><button type="button" aria-selected="false">🔑 Affitta</button><button type="button" aria-selected="false" data-go="#vendi">💶 Vendi</button><button type="button" aria-selected="false" data-go="#soggiorni">🛏️ Soggiorni</button><button type="button" aria-selected="false" data-go="#investimenti">📈 Investi</button>
 </div>
 <form class="search" id="searchForm">
 <div class="field"><label>Città</label><input id="sDove" placeholder="Milano, Dubai, Tokyo…" list="cityList" autocomplete="off" required><datalist id="cityList"></datalist></div><div class="field"><label>Zona</label><select id="sZona"><option value="">Tutte le zone</option></select></div>
@@ -64,7 +64,7 @@ footer{background:#101826;color:#aeb9c9;padding:36px 18px;text-align:center;marg
 <a href="#aiForm"><span class="ic">🤖</span>Cerca con AI<span>Descrivi la casa ideale, OM la trova</span></a>
 <a href="#pubblica"><span class="ic">📣</span>Pubblica<span>Privati, agenzie e host: foto, video, planimetria</span></a><a href="#soggiorni"><span class="ic">🛏️</span>Soggiorni<span>B&amp;B e case vacanza, totale vero</span></a><a href="#account"><span class="ic">🔔</span>Avvisi casa<span>Registrati: OM ti avvisa a ogni match</span></a>
 <a href="#vendi"><span class="ic">💶</span>Vendi casa<span>Valutazione e strategia di vendita</span></a>
-<a href="#servizi"><span class="ic">📈</span>Investi<span>Rendimento, zone e incentivi</span></a>
+<a href="#investimenti"><span class="ic">📈</span>Investi<span>Rendimento, zone e incentivi</span></a>
 <a href="#ricerca"><span class="ic">🌍</span>Cerca ovunque<span>Tutte le città, tutte le nazioni</span></a>
 </div>
 
@@ -85,7 +85,7 @@ footer{background:#101826;color:#aeb9c9;padding:36px 18px;text-align:center;marg
 
 <section id="vendi"><div class="band"><div>
 <h2>💶 Vendi casa con OM</h2><p>Valutazione comparativa, prezzo giusto, foto e annuncio su OM e sui portali partner. Acquirenti in Italia e in tutto il mondo, assistenza 100% online.</p>
-<a class="btn" href="#contatti">Invia richiesta a OM</a></div>
+<a class="btn" href="#richiesta-servizio" data-service="vendi">Invia richiesta a OM</a> <a class="btn" style="background:#fff;color:#101826" href="#pubblica">Pubblica gratis</a></div>
 <form class="val" id="valForm"><h3 id="valutazione" style="margin:0 0 12px">📊 Valutazione OM</h3><div class="field"><label>Città</label><input id="vCitta" placeholder="Es. Milano" list="cityList" autocomplete="off" required></div><div class="field"><label>Nazione</label><input id="vPaese" placeholder="Italia"></div>
 <div class="field"><label>Zona</label><select id="vZona"><option value="">Tutte le zone</option></select></div>
 <div class="field"><label>Superficie mq</label><input id="vMq" inputmode="numeric" placeholder="100" required></div>
@@ -101,15 +101,50 @@ footer{background:#101826;color:#aeb9c9;padding:36px 18px;text-align:center;marg
 <div class="field"><label>Spese iniziali €</label><input id="mFees" inputmode="numeric" value="2000"></div>
 <div class="field"><label>Prima casa</label><select id="mPrima"><option value="1">Sì (registro 2%)</option><option value="0">No (registro 9%)</option></select></div>
 <button>Calcola rata e costi</button><div id="mortOut" aria-live="polite" style="margin-top:12px"></div></form></section>
-<section id="servizi"><h2>⭐ Servizi OM</h2><p class="lead">Tutto quello che serve per comprare, vendere, affittare e investire, in ogni nazione.</p>
+<section id="servizi"><h2>⭐ Servizi OM</h2><p class="lead">Ogni servizio ha un pulsante vero: cerca, calcola, pubblica o invia la richiesta a OM. OM ti ricontatta.</p>
 <div class="serv">
-<div class="tile"><img src="https://images.unsplash.com/photo-1560518883-ce09059eeffa?w=900" alt=""><div><h3>🏠 Compra e vendi</h3><p>Assistenza completa online, in Italia e all'estero, dal primo annuncio al rogito.</p></div></div>
-<div class="tile"><img src="https://images.unsplash.com/photo-1522708323590-d24dbb6b0267?w=900" alt=""><div><h3>🔑 Affitti e B&amp;B</h3><p>Gestione affitti e case vacanza, prezzi, ospiti e manutenzione.</p></div></div>
-<div class="tile"><img src="https://images.unsplash.com/photo-1613490493576-7fde63acd811?w=900" alt=""><div><h3>💎 Lusso, commerciale, industriale</h3><p>Ville uniche, negozi, uffici, capannoni e imprese.</p></div></div>
-<div class="tile"><img src="https://images.unsplash.com/photo-1460317442991-0ec209397118?w=900" alt=""><div><h3>📈 Investimenti e incentivi</h3><p>Simulazione rendimento, zone in crescita, bandi e incentivi.</p></div></div>
-<div class="tile"><img src="https://images.unsplash.com/photo-1521737604893-d14cc237f11d?w=900" alt=""><div><h3>🤝 Partner e lavoro remoto</h3><p>Soci, collaboratori e professionisti per crescere nel mondo.</p></div></div>
-<div class="tile"><img src="https://images.unsplash.com/photo-1677442136019-21780ecad995?w=900" alt=""><div><h3>🤖 AI OM</h3><p>Ricerca immobili e acquirenti in base alle tue esigenze, in più lingue.</p></div></div>
+<div class="tile"><img src="https://images.unsplash.com/photo-1560518883-ce09059eeffa?w=900" alt=""><div><h3>🏠 Compra e vendi</h3><p>Assistenza completa online, in Italia e all'estero, dal primo annuncio al rogito.</p><div class="acts2"><a href="#ricerca">Cerca casa</a><a class="alt" href="#richiesta-servizio" data-service="vendi">Vendi con OM</a><a class="alt" href="#valutazione">Valuta</a></div></div></div>
+<div class="tile"><img src="https://images.unsplash.com/photo-1522708323590-d24dbb6b0267?w=900" alt=""><div><h3>🔑 Affitti e B&amp;B</h3><p>Gestione affitti e case vacanza, prezzi, ospiti e manutenzione.</p><div class="acts2"><a href="#soggiorni">Cerca soggiorno</a><a class="alt" href="#pubblica" data-publish-op="soggiorno">Pubblica B&amp;B</a><a class="alt" href="#richiesta-servizio" data-service="bnb-gestione">Gestione OM</a></div></div></div>
+<div class="tile"><img src="https://images.unsplash.com/photo-1613490493576-7fde63acd811?w=900" alt=""><div><h3>💎 Lusso, commerciale, industriale</h3><p>Ville uniche, negozi, uffici, capannoni e imprese.</p><div class="acts2"><button type="button" data-search-type="Lusso">Cerca lusso</button><button class="alt" type="button" data-search-type="Commerciale">Commerciale</button><button class="alt" type="button" data-search-type="Industriale">Industriale</button></div></div></div>
+<div class="tile"><img src="https://images.unsplash.com/photo-1460317442991-0ec209397118?w=900" alt=""><div><h3>📈 Investimenti e incentivi</h3><p>Simulazione rendimento, zone in crescita, bandi e incentivi.</p><div class="acts2"><a href="#investimenti">Calcola rendimento</a><a class="alt" href="#richiesta-servizio" data-service="incentivi-bandi">Incentivi e bandi</a></div></div></div>
+<div class="tile"><img src="https://images.unsplash.com/photo-1521737604893-d14cc237f11d?w=900" alt=""><div><h3>🤝 Partner e lavoro remoto</h3><p>Soci, collaboratori e professionisti per crescere nel mondo.</p><div class="acts2"><a href="#richiesta-servizio" data-service="partner">Diventa partner</a><a class="alt" href="#richiesta-servizio" data-service="lavoro-remoto">Lavora da remoto</a><a class="alt" href="#richiesta-servizio" data-service="agenzia-partner">Agenzie</a></div></div></div>
+<div class="tile"><img src="https://images.unsplash.com/photo-1677442136019-21780ecad995?w=900" alt=""><div><h3>🤖 AI OM</h3><p>Ricerca immobili e acquirenti in base alle tue esigenze, in più lingue.</p><div class="acts2"><a href="#aiForm">Cerca con AI</a><button class="alt" type="button" data-open-assistant>Assistente OM</button><a class="alt" href="#account">Avvisi casa</a></div></div></div>
+<div class="tile"><div><h3>📊 Valutazione e prezzi</h3><p>Stima immediata da annunci comparabili; valutazione completa con controllo OMI su richiesta.</p><div class="acts2"><a href="#valutazione">Valuta ora</a><a class="alt" href="#richiesta-servizio" data-service="valutazione-completa">Valutazione completa</a></div></div></div>
+<div class="tile"><div><h3>🏦 Mutuo e costi</h3><p>Rata, interessi, TAEG indicativo e costi di acquisto in Italia.</p><div class="acts2"><a href="#mutui">Calcola rata</a><a class="alt" href="#richiesta-servizio" data-service="mutui">Aiuto OM</a></div></div></div>
+<div class="tile"><div><h3>📣 Pubblica e avvisi</h3><p>Privati, agenzie e host pubblicano in autonomia; chi cerca riceve avvisi automatici.</p><div class="acts2"><a href="#pubblica">Pubblica annuncio</a><a class="alt" href="#account">Registrati gratis</a></div></div></div>
 </div></section>
+
+<section id="investimenti"><h2>📈 Investimenti OM</h2><p class="lead">Calcola rendimento lordo e netto, sfitto, costi e scenari prudente/medio/ottimistico. Indicativo, nessuna promessa.</p>
+<form id="invForm" class="val" style="background:#f4f6f9;border-radius:18px;padding:18px;grid-template-columns:repeat(auto-fit,minmax(180px,1fr))">
+<div class="field"><label>Prezzo acquisto €</label><input id="iPrice" inputmode="numeric" value="200000" required></div>
+<div class="field"><label>Affitto mensile previsto €</label><input id="iRent" inputmode="numeric" value="1000" required></div>
+<div class="field"><label>Costi annui % affitto</label><input id="iCosts" inputmode="numeric" value="20"></div>
+<div class="field"><label>Sfitto % anno</label><input id="iVacancy" inputmode="numeric" value="5"></div>
+<div class="field"><label>Costi iniziali €</label><input id="iInitial" inputmode="numeric" value="15000"></div>
+<div class="field"><label>Anni</label><input id="iYears" inputmode="numeric" value="10"></div>
+<div class="field"><label>Rivalutazione % anno</label><input id="iAppr" inputmode="decimal" value="2"></div>
+<button type="submit">Calcola rendimento</button><div id="invOut" aria-live="polite"></div></form>
+<p class="lead" style="margin-top:12px">Vuoi immobili da investimento o verifica incentivi/bandi nella tua zona? <a href="#richiesta-servizio" data-service="investimenti"><b>Invia richiesta a OM</b></a></p></section>
+
+<section id="richiesta-servizio"><h2>✉️ Richiedi un servizio OM</h2><p class="lead">Compila e invia: la richiesta viene salvata su OM con un codice, OM ti ricontatta. Nessun pagamento online.</p>
+<form class="omform" id="omServiceForm">
+<div class="field"><label>Servizio</label><select id="svService" required>
+<option value="compra-assistita">Compra assistita</option><option value="vendi">Vendi casa con OM</option>
+<option value="affitti-gestione">Gestione affitti</option><option value="bnb-gestione">Gestione B&amp;B / case vacanza</option>
+<option value="lusso">Lusso</option><option value="commerciale-industriale">Commerciale e industriale</option>
+<option value="investimenti">Investimenti</option><option value="incentivi-bandi">Incentivi e bandi</option>
+<option value="partner">Partner / soci</option><option value="lavoro-remoto">Lavoro remoto / collaborazione</option>
+<option value="valutazione-completa">Valutazione completa con OMI</option><option value="mutui">Mutuo e costi</option>
+<option value="agenzia-partner">Agenzia partner</option><option value="altro">Altro servizio OM</option></select></div>
+<div class="field"><label>Nome e cognome</label><input id="svName" required></div>
+<div class="field"><label>Email</label><input id="svEmail" type="email" required></div>
+<div class="field"><label>Telefono / WhatsApp</label><input id="svPhone" placeholder="+39 …"></div>
+<div class="field"><label>Città</label><input id="svCity" list="cityList" placeholder="Milano, Dubai…"></div>
+<div class="field"><label>Nazione</label><input id="svCountry" placeholder="Italia"></div>
+<div class="field full"><label>Cosa ti serve?</label><textarea id="svMessage" rows="4" maxlength="3000" required placeholder="Es. Voglio vendere un trilocale a Milano, zona Navigli, circa 90 mq. Ricontattatemi la mattina."></textarea></div>
+<label class="check full"><input type="checkbox" id="svConsent" required> Acconsento al trattamento dei dati per essere ricontattato da OM.</label>
+<button class="go full" type="submit" style="padding:15px">Invia richiesta a OM</button>
+<div class="full" id="omServiceOut" aria-live="polite"></div></form></section>
 
 <style>
 section{scroll-margin-top:84px}.omform{background:#fff;border-radius:18px;padding:18px;display:grid;grid-template-columns:1fr 1fr;gap:10px;box-shadow:0 10px 28px rgba(15,30,55,.08)}
@@ -228,11 +263,11 @@ section{scroll-margin-top:84px}.omform{background:#fff;border-radius:18px;paddin
 <section id="contatti"><div class="contact">
 <img src="/paolo.jpg" alt="Paolo Cassano, titolare di OM">
 <div><h2>Contatta OM</h2><p class="lead">Paolo Cassano è il titolare di OM, agenzia immobiliare 100% online. Scrivi, chiama o fai una videochiamata: risponde OM.</p>
-<div class="acts"><a href="mailto:agenziaimmobiliarecassano@gmail.com?subject=Richiesta%20a%20OM">✉️ Email a OM</a><a href="https://wa.me/393934627755?text=Ciao%20OM%2C%20vorrei%20informazioni" target="_blank" rel="noopener">💬 WhatsApp</a><a href="tel:+393934627755">📞 Chiama OM</a></div>
+<div class="acts"><a href="mailto:agenziaimmobiliarecassano@gmail.com?subject=Richiesta%20a%20OM">✉️ Email a OM</a><a href="https://wa.me/393934627755?text=Ciao%20OM%2C%20vorrei%20informazioni" target="_blank" rel="noopener">💬 WhatsApp</a><a href="tel:+393934627755">📞 Chiama OM</a><a href="#richiesta-servizio" data-service="altro">✉️ Modulo richiesta</a></div>
 </div></div></section>
-<div id="omAssistant" style="position:fixed;right:14px;bottom:14px;z-index:50">
+<div id="omAssistant" style="position:fixed;right:14px;bottom:14px;z-index:50;display:flex;flex-direction:column;align-items:flex-end">
 <button id="asstBtn" class="btn" style="box-shadow:0 8px 24px rgba(0,0,0,.25)">🤖 Assistente OM</button>
-<div id="asstPanel" hidden style="background:#fff;color:#14181f;border-radius:18px;padding:16px;width:min(360px,92vw);box-shadow:0 12px 40px rgba(0,0,0,.3);margin-bottom:10px">
+<div id="asstPanel" hidden style="order:-1;background:#fff;color:#14181f;border-radius:18px;padding:16px;width:min(360px,92vw);box-shadow:0 12px 40px rgba(0,0,0,.3);margin-bottom:10px">
 <b>Assistente AI OM</b> <span class="badge">stai parlando con un'AI</span>
 <div id="asstLog" style="max-height:240px;overflow:auto;margin:10px 0"></div>
 <form id="asstForm" style="display:flex;gap:6px"><input id="asstQ" style="flex:1;padding:10px;border:1px solid #ccd;border-radius:10px" placeholder="Chiedi: cos'è il rogito?"><button class="go">Invia</button></form>
@@ -279,9 +314,9 @@ async function run(city,country,mode,type,budget,vani,mq,zone){
     let omOwn=[];try{const od=await(await fetch('/api/listings?city='+encodeURIComponent(city)+'&operation='+((mode==='rent')?'affitto':'vendita'))).json();
     omOwn=(od.listings||[]).map(L=>({title:L.title,description:L.description,url:'#annunci-om',image:(L.photos||[])[0]||'',price:(L.currency||'EUR')+' '+Math.round(L.price).toLocaleString('it-IT'),priceNum:L.price,currency:L.currency,sqm:L.sqm?L.sqm+' mq':'',sqmNum:L.sqm||0,rooms:L.rooms?L.rooms+' locali':'',roomsNum:L.rooms||0,source:'OM · '+(L.agencyName||L.ownerName||'privato')}));}catch(e){}
     let res=[...omOwn,...(d.results||[])];const allRes=[...res];if(type){const t=res.filter(x=>new RegExp(type,'i').test(x.title+' '+(x.description||'')));if(t.length)res=t;}
-    if(budget){const n=parseFloat(String(budget).replace(/[^0-9]/g,''));if(n)res=res.filter(x=>{const p=parseFloat(String(x.price||'').replace(/[^0-9]/g,''));return p&&p<=n})}
-    if(vani)res=res.filter(x=>{const t=(x.rooms+' '+x.title).toLowerCase();const n=/monolocale/.test(t)?1:/bilocale/.test(t)?2:/trilocale/.test(t)?3:/quadrilocale/.test(t)?4:parseFloat((t.match(/(\d+)\s*(bedroom|locali|camere)/)||[])[1]||0);return n>=parseFloat(vani)});
-    if(mq)res=res.filter(x=>parseFloat(String(x.sqm||'').replace(/[^0-9]/g,''))>=parseFloat(mq));
+    if(budget){const n=parseFloat(String(budget).replace(/[^0-9]/g,''));if(n)res=res.filter(x=>pnum(x)&&pnum(x)<=n)}
+    if(vani)res=res.filter(x=>{const t=((x.rooms||'')+' '+x.title).toLowerCase();const n=x.roomsNum||(/monolocale/.test(t)?1:/bilocale/.test(t)?2:/trilocale/.test(t)?3:/quadrilocale/.test(t)?4:parseFloat((t.match(/(\d+)\s*(bedroom|locali|camere)/)||[])[1]||0));return n>=parseFloat(vani)});
+    if(mq)res=res.filter(x=>snum(x)>=parseFloat(mq));
     OMWARN='';if(!res.length&&allRes.length){res=allRes;OMWARN='<p class="badge" style="font-size:15px;padding:10px 14px">Nessun annuncio con dati verificati per tutti i filtri scelti: ti mostro tutti gli annunci della città. Togli vani/mq/budget per affinare.</p>'}
     res.sort((a,b2)=>((b2.image?1:0)+(b2.price?1:0))-((a.image?1:0)+(a.price?1:0)));
     if(!res.length){b.innerHTML='<div style="background:#fff;color:#14181f;border-radius:18px;padding:22px;margin-top:14px"><h2>Risultati per '+esc(city)+'</h2><p>Nessun annuncio singolo recuperato in diretta in questo momento. Riprova tra poco o invia una richiesta a OM.</p></div>';return}
@@ -357,4 +392,19 @@ document.getElementById('asstForm').addEventListener('submit',async e=>{e.preven
  log.innerHTML+='<p><b>AI OM:</b> '+esc(d.reply)+(d.disclaimer?'<br><small>'+esc(d.disclaimer)+'</small>':'')+(d.action?' <a href="'+d.action+'">Vai</a>':'')+'</p>';
  }catch(err){log.innerHTML+='<p>AI non disponibile: <a href="#contatti">parla con una persona</a>.</p>'}
  log.scrollTop=log.scrollHeight;});
+
+const menuBtn=document.getElementById('menuBtn');
+if(menuBtn)menuBtn.onclick=()=>{const n=document.getElementById('mainNav');const open=n.classList.toggle('open');menuBtn.setAttribute('aria-expanded',String(open))};
+document.querySelectorAll('#mainNav a').forEach(a=>a.addEventListener('click',()=>document.getElementById('mainNav').classList.remove('open')));
+document.getElementById('invForm').addEventListener('submit',async e=>{e.preventDefault();const o=document.getElementById('invOut');
+ const v=id=>encodeURIComponent(document.getElementById(id).value);
+ o.textContent='Calcolo…';
+ try{const d=await(await fetch('/api/investment?price='+v('iPrice')+'&rent='+v('iRent')+'&costs='+v('iCosts')+'&vacancy='+v('iVacancy')+'&initial='+v('iInitial')+'&years='+v('iYears')+'&appreciation='+v('iAppr'))).json();
+ if(d.error){o.textContent='Controlla i dati inseriti.';return}
+ const sc=d.scenarios;
+ o.innerHTML='<strong>Rendimento netto: '+d.netYieldPct+'% annuo</strong> · '+fmtE(d.netYear)+'/anno ('+fmtE(d.netMonthly)+'/mese) · lordo '+d.grossYieldPct+'%<br>'+
+ 'Affitto effettivo '+fmtE(d.effectiveYear)+'/anno, costi '+fmtE(d.costsYear)+'/anno'+(d.paybackYears?' · recupero in circa '+d.paybackYears+' anni':'')+'<br>'+
+ 'Scenari netti: prudente '+sc.prudente.netYieldPct+'% ('+fmtE(sc.prudente.netYear)+'/anno) · medio '+sc.medio.netYieldPct+'% · ottimistico '+sc.ottimistico.netYieldPct+'% ('+fmtE(sc.ottimistico.netYear)+'/anno)<br>'+
+ 'Valore stimato a fine periodo: <strong>'+fmtE(d.futureValue)+'</strong> · affitti netti totali '+fmtE(d.totalNetRent)+'<br><small>'+esc(d.note)+'</small>';
+ }catch(err){o.textContent='Calcolo non riuscito, riprova.'}});
 </script><script src="/om-app.js"></script></body></html>

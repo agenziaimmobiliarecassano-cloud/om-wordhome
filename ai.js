@@ -103,4 +103,19 @@ function purchaseCostsIT({price,primaCasa=true,notaryPct=1.5,agencyPct=3}){
   return {registro:Math.round(registro),ipotecaria,catastale,notaioStimato:Math.round(notaio),agenziaStimata:Math.round(agenzia),totaleCosti:Math.round(total),totaleConPrezzo:Math.round(price+total),
     note:'Stima indicativa per acquisto da privato in Italia (imposta di registro '+(primaCasa?'2% prima casa':'9%')+', min. €1.000; ipotecaria e catastale €50 ciascuna). Notaio e agenzia sono percentuali modificabili. Verifica sempre con notaio e OM.'};
 }
-if(typeof module!=='undefined')module.exports={parseAI,explainMatch,assistantReply,mortgage,purchaseCostsIT,FEATURES,GLOSSARY};
+
+function investment({price,rentMonthly,costsPct=20,vacancyPct=5,years=10,appreciationPct=2,initialCosts=0}){
+  price=+price;rentMonthly=+rentMonthly;costsPct=+costsPct;vacancyPct=+vacancyPct;years=+years;appreciationPct=+appreciationPct;initialCosts=+initialCosts||0;
+  if(!(price>0&&price<1e10&&rentMonthly>=0&&rentMonthly<1e7&&costsPct>=0&&costsPct<=90&&vacancyPct>=0&&vacancyPct<=90&&years>=1&&years<=50&&appreciationPct>=-10&&appreciationPct<=20&&initialCosts>=0))
+    return {error:'Dati investimento non validi'};
+  const grossYear=rentMonthly*12, effective=grossYear*(1-vacancyPct/100), costs=effective*costsPct/100, netYear=effective-costs;
+  const totalIn=price+initialCosts, futureValue=price*Math.pow(1+appreciationPct/100,years);
+  const scenario=(rentMul,appr)=>{const ny=rentMonthly*12*rentMul*(1-vacancyPct/100)*(1-costsPct/100);
+    return {netYear:Math.round(ny),netYieldPct:Math.round(ny/totalIn*10000)/100,futureValue:Math.round(price*Math.pow(1+appr/100,years))}};
+  return {grossYear:Math.round(grossYear),effectiveYear:Math.round(effective),costsYear:Math.round(costs),netYear:Math.round(netYear),
+    netMonthly:Math.round(netYear/12),grossYieldPct:Math.round(grossYear/totalIn*10000)/100,netYieldPct:Math.round(netYear/totalIn*10000)/100,
+    paybackYears:netYear>0?Math.round(totalIn/netYear*10)/10:null,futureValue:Math.round(futureValue),
+    totalNetRent:Math.round(netYear*years),scenarios:{prudente:scenario(0.85,Math.max(appreciationPct-2,-5)),medio:scenario(1,appreciationPct),ottimistico:scenario(1.15,appreciationPct+2)},
+    note:'Simulazione indicativa con i dati inseriti: non è una promessa di rendimento. Imposte, mutuo e costi reali vanno verificati caso per caso con OM.'};
+}
+if(typeof module!=='undefined')module.exports={parseAI,explainMatch,assistantReply,mortgage,purchaseCostsIT,investment,FEATURES,GLOSSARY};
