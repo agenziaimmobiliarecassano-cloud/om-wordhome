@@ -314,11 +314,19 @@ const STAY_BAD_PATH=/(\/searchresults|\/search\b|\/city\/|\/region\/|\/login|\/h
 function parseAmount(v){v=String(v).replace(/\s/g,'').replace(/[.,](?=\d{3}\b)/g,'').replace(',','.');const n=parseFloat(v);return Number.isFinite(n)?n:0}
 function nightlyPrice(text){
  const t=String(text||'');
- let m=t.match(/(?:€|EUR|US\$|\$|£|AED|CHF)\s?(\d[\d.,]*)\s*(?:\/|per|a|al)?\s*(?:notte|night|nacht|nuit|noche|noite)\b/i)
-      ||t.match(/(\d[\d.,]*)\s*(?:€|EUR|US\$|\$|£|AED|CHF)\s*(?:\/|per|a|al)?\s*(?:notte|night|nacht|nuit|noche|noite)\b/i);
- if(m){const n=parseAmount(m[1]);if(n>=5&&n<=10000)return{pricePerNight:n,currency:currencyOf(m[0])||'EUR',priceExplicit:true}}
- const g=priceNum(t);
- if(g>=10&&g<=2000)return{pricePerNight:g,currency:currencyOf(t)||'',priceExplicit:false};
+ // Solo prezzi a notte espliciti: un importo generico nel testo (pulizie,
+ // extra, tassa, "€ 80 1 notte" letto come 801) non è il prezzo a notte.
+ const pats=[
+  /(?:€|EUR|US\$|\$|£|AED|CHF)\s?(\d[\d.,]*)\s*(?:\/|per|a|al)?\s*(?:notte|night|nacht|nuit|noche|noite)\b/gi,
+  /(\d[\d.,]*)\s*(?:€|EUR|US\$|\$|£|AED|CHF)\s*(?:\/|per|a|al)?\s*(?:notte|night|nacht|nuit|noche|noite)\b/gi,
+  /(?:€|EUR|US\$|\$|£|AED|CHF)\s?(\d[\d.,]*)\s+(?:1|una|one)\s*(?:notte|night)\b/gi,
+  /(?:da|a partire da|from|starting at)\s*(?:€|EUR|US\$|\$|£|AED|CHF)\s?(\d[\d.,]*)/gi,
+  /(?:da|a partire da|from|starting at)\s*(\d[\d.,]*)\s*(?:€|EUR|US\$|\$|£|AED|CHF)/gi];
+ for(const re of pats){let m;while((m=re.exec(t))){
+  const ctx=t.slice(Math.max(0,m.index-70),m.index+m[0].length+40);
+  if(/extra|additional|linen|cleaning|pulizie|tourism|tassa|deposit|cauzione|fee|supplement/i.test(ctx))continue;
+  const n=parseAmount(m[1]);if(n>=5&&n<=10000)return{pricePerNight:n,currency:currencyOf(m[0])||'EUR',priceExplicit:true};
+ }}
  return{pricePerNight:0,currency:'',priceExplicit:false};
 }
 function stayGuestsOf(text){const t=String(text||'');const m=t.match(/(?:sleeps|accommodates|accoglie|ospita)\s*(\d{1,2})\b/i)||t.match(/(?:max|maximo|fino a|up to)?\s*(\d{1,2})\s*(?:ospiti|guests|personas|persone|huespedes|voyageurs)\b/i);const n=m?parseInt(m[1]):0;return n>=1&&n<=30?n:0}
@@ -339,6 +347,18 @@ function isStayListing(x,city,country){
  const stayWords=/bed and breakfast|bed & breakfast|\bb&b\b|casa vacanza|case vacanza|vacation rental|affitto breve|short stay|agriturismo|appartamento.*soggiorno|soggiorno.*appartamento|holiday home|holiday apartment|guest ?house|affittacamere/.test(hay);
  if(!isPortal&&!stayWords)return false;
  if(STAY_BAD_PATH.test(u.pathname))return false;
+ // Pagine categoria/lista/guida, non schede singole (regola Paolo).
+ const titleN=norm(x.title),pathN=norm(u.pathname);
+ if(/^(top|i|le|gli)?\s*\d+\s+(migliori|best|vacation|bed|b&b|hotel|soggiorni)/.test(titleN))return false;
+ if(/\b(migliori|best|economici|cheapest|deals|offerte|vacation rentals|holiday rentals|affittacamere e|e affittacamere)\b/.test(titleN)&&!/\/rooms\/|\/hotel\//.test(u.pathname))return false;
+ if(/^(bed and breakfast|b&b|bed & breakfast|case vacanza|vacation rentals?|soggiorni|hotel)\s+(a|in|near|vicino)\b/.test(titleN))return false;
+ if(/\b(vicino a|near)\b/.test(titleN)&&/(bed-and-breakfast|bedandbreakfast|kayak|cozycozy)/.test(host))return false;
+ if(host.includes('bed-and-breakfast.it')&&!/\/it\/[a-z-]+\/[^/]+\/\d+\/?$/.test(u.pathname))return false;
+ if(host.includes('bedandbreakfast.it')&&/\/vicino\//.test(u.pathname))return false;
+ if(/(kayak|momondo)\./.test(host)&&!/hotel-a-[^/]*\.\d+\.ksp$/i.test(u.pathname))return false;
+ if(/(cozycozy|holidu|wimdu|casevacanza|casavacanze|hometogo)\./.test(host)&&!/\d{5,}/.test(u.pathname))return false;
+ if(/bed-and-breakfasts\.org|bedandbreakfastt\.com|allhotels-|hotels-in-|hotels-[a-z]+\.org/.test(host))return false;
+ if(/\/(bed-and-breakfast|bed-breakfast|vacation-rentals|holiday-rentals|case-vacanza|bed-en-breakfast)[a-z-]*\/?$/.test(pathN))return false;
  // Pagine annuncio, non categorie: regole per i portali principali.
  if(host.includes('airbnb.')&&!/\/rooms\//.test(u.pathname))return false;
  if(host.endsWith('booking.com')&&!/\/hotel\//.test(u.pathname))return false;
