@@ -25,12 +25,41 @@ footer{background:#101826;color:#aeb9c9;padding:36px 18px;text-align:center;marg
 .load{height:12px;background:#e6eaf0;border-radius:999px;overflow:hidden}.load i{display:block;height:100%;width:40%;background:#e30613;border-radius:999px;animation:ld 1s infinite alternate}@keyframes ld{from{margin-left:0}to{margin-left:60%}}
 @media(max-width:980px){form.search{grid-template-columns:1fr 1fr}.go{padding:16px}.quick{grid-template-columns:repeat(2,1fr);margin-top:18px}.cities{grid-template-columns:repeat(2,1fr)}.serv{grid-template-columns:1fr 1fr}.band,.contact{grid-template-columns:1fr}.menuBtn{display:block}nav{display:none;width:100%;flex-direction:column;gap:0}nav.open{display:flex}nav a{padding:11px 4px;border-top:1px solid #e6eaf0}.bar{flex-wrap:wrap}.soc{display:none}}
 @media(max-width:560px){form.search{grid-template-columns:1fr}.cities,.serv{grid-template-columns:1fr}.contact img{width:100%}}
-.toolbar{display:flex;gap:10px;flex-wrap:wrap;align-items:center;margin:14px 0}.toolbar select,.toolbar button{padding:11px 16px;border-radius:999px;border:1.5px solid #d9e0ea;background:#fff;font-weight:850;cursor:pointer;font-size:15px}.toolbar button.on{background:#101826;color:#fff}.stats{display:flex;gap:10px;flex-wrap:wrap;margin:10px 0}.stats div{background:#fff;border-radius:14px;padding:12px 16px;box-shadow:0 6px 18px rgba(15,30,55,.08)}.stats b{display:block;font-size:20px;color:#d90412}.badge{display:inline-block;background:#fdecec;color:#b90510;border-radius:999px;padding:4px 10px;font-weight:850;font-size:13px;margin:2px 4px 2px 0}.fav{float:right;border:0;background:#fff;font-size:22px;cursor:pointer}</style></head><body>
+.toolbar{display:flex;gap:10px;flex-wrap:wrap;align-items:center;margin:14px 0}.toolbar select,.toolbar button{padding:11px 16px;border-radius:999px;border:1.5px solid #d9e0ea;background:#fff;font-weight:850;cursor:pointer;font-size:15px}.toolbar button.on{background:#101826;color:#fff}.stats{display:flex;gap:10px;flex-wrap:wrap;margin:10px 0}.stats div{background:#fff;border-radius:14px;padding:12px 16px;box-shadow:0 6px 18px rgba(15,30,55,.08)}.stats b{display:block;font-size:20px;color:#d90412}.badge{display:inline-block;background:#fdecec;color:#b90510;border-radius:999px;padding:4px 10px;font-weight:850;font-size:13px;margin:2px 4px 2px 0}.fav{float:right;border:0;background:#fff;font-size:22px;cursor:pointer}.authBtns{display:flex;gap:8px;align-items:center}.authBtn{border:1px solid #d9e0ea;background:#fff;color:#14181f;padding:11px 18px;border-radius:999px;font-weight:900;cursor:pointer;font-size:15px;box-shadow:0 2px 10px rgba(15,30,55,.08)}.authBtn:hover{border-color:#14181f}.authBtn.primary{background:#e30613;border-color:#e30613;color:#fff}.authBtn.primary:hover{background:#b90510}
+.authOverlay{position:fixed;inset:0;background:rgba(16,24,38,.55);z-index:100;display:none;align-items:center;justify-content:center;padding:16px}.authOverlay.open{display:flex}.authCard{background:#fff;width:min(480px,100%);max-height:92vh;overflow:auto;border-radius:24px;box-shadow:0 30px 80px rgba(0,0,0,.35);padding:28px;position:relative}.authCard h2{font-size:28px;margin:0 40px 6px 0}.authCard .sub2{color:#667085;margin:0 0 18px;line-height:1.45}.authClose{position:absolute;top:14px;right:14px;width:38px;height:38px;border-radius:50%;border:0;background:#f1f4f8;font-size:20px;cursor:pointer;font-weight:900}.authTabs{display:grid;grid-template-columns:1fr 1fr;background:#f1f4f8;border-radius:999px;padding:4px;margin-bottom:18px}.authTabs button{border:0;background:transparent;padding:11px;border-radius:999px;font-weight:900;cursor:pointer;font-size:15px}.authTabs button[aria-selected=true]{background:#fff;box-shadow:0 2px 10px rgba(15,30,55,.15);color:#e30613}.authForm{display:grid;gap:12px}.authForm .field{border:1.5px solid #d9e0ea;border-radius:13px;padding:8px 12px}.authForm .go{padding:15px;border-radius:13px}.authSwitch{text-align:center;color:#526173;margin:14px 0 0}.authSwitch button{border:0;background:none;color:#e30613;font-weight:900;cursor:pointer;font-size:15px;padding:0}
+@media(max-width:980px){.authBtn{padding:9px 13px;font-size:14px}.pub{display:none}}
+@media(max-width:560px){.bar{gap:10px;padding:10px 12px}.logo{font-size:30px}.authBtns{margin-left:auto}.authCard{padding:22px 18px;border-radius:20px}}
+</style></head><body>
 <header class="topbar"><div class="bar">
 <a class="logo" href="#ricerca">O<b>M</b><small>si pronuncia home</small></a><button class="menuBtn" id="menuBtn" type="button" aria-expanded="false">☰ Menu</button>
-<nav id="mainNav"><a href="#ricerca" data-mode="sale">Compra</a><a href="#ricerca" data-mode="rent">Affitta</a><a href="#vendi">Vendi</a><a href="#soggiorni">Soggiorni B&amp;B</a><a href="#account">Accedi</a><a href="#valutazione">Valuta casa</a><a href="#servizi">Servizi</a><a href="#contatti">Contatta OM</a></nav>
-<div class="sp"></div><a class="soc" href="https://www.instagram.com/om.wordhome/" target="_blank" rel="noopener">Instagram</a><a class="soc" href="https://www.facebook.com/profile.php?id=61597217116715" target="_blank" rel="noopener">Facebook</a><a class="pub" href="#pubblica">Pubblica annuncio</a>
+<nav id="mainNav"><a href="#ricerca" data-mode="sale">Compra</a><a href="#ricerca" data-mode="rent">Affitta</a><a href="#vendi">Vendi</a><a href="#soggiorni">Soggiorni B&amp;B</a><a href="#valutazione">Valuta casa</a><a href="#servizi">Servizi</a><a href="#contatti">Contatta OM</a></nav>
+<div class="sp"></div><a class="soc" href="https://www.instagram.com/om.wordhome/" target="_blank" rel="noopener">Instagram</a><a class="soc" href="https://www.facebook.com/profile.php?id=61597217116715" target="_blank" rel="noopener">Facebook</a><span class="authBtns"><button class="authBtn" id="btnCreaAccount" type="button">Crea account</button><button class="authBtn primary" id="btnAccedi" type="button">Accedi</button></span><a class="pub" href="#pubblica">Pubblica annuncio</a>
 </div></header>
+<div class="authOverlay" id="authOverlay" role="dialog" aria-modal="true" aria-labelledby="authTitle">
+<div class="authCard">
+<button class="authClose" id="authClose" type="button" aria-label="Chiudi">×</button>
+<h2 id="authTitle">Benvenuto su OM</h2>
+<p class="sub2">Crea il tuo account gratis o accedi: pubblichi annunci, salvi la scheda di ricerca e ricevi avvisi sugli immobili adatti a te.</p>
+<div class="authTabs" role="tablist"><button type="button" id="tabCrea" aria-selected="true">Crea account</button><button type="button" id="tabAccedi" aria-selected="false">Accedi</button></div>
+<form class="authForm" id="modalRegisterForm">
+<div class="field"><label>Nome e cognome</label><input id="mRgName" autocomplete="name" required></div>
+<div class="field"><label>Email</label><input id="mRgEmail" type="email" autocomplete="email" required></div>
+<div class="field"><label>Password (min 8 caratteri)</label><input id="mRgPw" type="password" autocomplete="new-password" minlength="8" required></div>
+<div class="field"><label>Sono</label><select id="mRgRole"><option value="visitatore">Visitatore / cerco casa</option><option value="privato">Privato / vendo o affitto</option><option value="agenzia">Agenzia immobiliare</option><option value="host">Host B&amp;B / casa vacanza</option></select></div>
+<div class="field" id="mRgAgencyWrap" hidden><label>Nome agenzia</label><input id="mRgAgency"></div>
+<div class="field"><label>Telefono / WhatsApp (facoltativo)</label><input id="mRgPhone" autocomplete="tel" placeholder="+39 …"></div>
+<label class="check"><input type="checkbox" id="mRgConsent" required> Acconsento al trattamento dei dati per account e avvisi OM.</label>
+<button class="go" type="submit">Crea account OM</button><div id="mRgOut" aria-live="polite"></div>
+<p class="authSwitch">Hai già un account? <button type="button" data-auth-switch="login">Accedi</button></p>
+</form>
+<form class="authForm" id="modalLoginForm" hidden>
+<div class="field"><label>Email</label><input id="mLiEmail" type="email" autocomplete="email" required></div>
+<div class="field"><label>Password</label><input id="mLiPw" type="password" autocomplete="current-password" required></div>
+<button class="go" type="submit">Accedi</button><div id="mLiOut" aria-live="polite"></div>
+<p class="authSwitch">Non hai un account? <button type="button" data-auth-switch="register">Crea account gratis</button></p>
+</form>
+</div></div>
+
 
 <div class="hero" id="ricerca"><div class="in">
 <h1>Case in tutto il mondo.<br>Una semplice ricerca.</h1>

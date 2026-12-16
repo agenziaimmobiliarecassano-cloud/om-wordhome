@@ -26,7 +26,48 @@
   }
 
   // ---------- account ----------
+  function renderHeaderAuth() {
+    const b1 = $('btnCreaAccount'), b2 = $('btnAccedi'); if (!b1 || !b2) return;
+    if (user && token) { b1.textContent = '👤 ' + String(user.name || 'Account').split(' ')[0]; b1.onclick = () => { location.hash = '#account'; }; b2.textContent = 'Esci'; b2.onclick = async () => { try { await api('/api/auth/logout', { method: 'POST' }); } catch (e) {} setAuth('', null); }; }
+    else { b1.textContent = 'Crea account'; b1.onclick = () => openAuth('register'); b2.textContent = 'Accedi'; b2.onclick = () => openAuth('login'); }
+  }
+  function openAuth(mode) {
+    const ov = $('authOverlay'); if (!ov) return;
+    const reg = mode !== 'login';
+    $('modalRegisterForm').hidden = !reg; $('modalLoginForm').hidden = reg;
+    $('tabCrea').setAttribute('aria-selected', String(reg)); $('tabAccedi').setAttribute('aria-selected', String(!reg));
+    $('authTitle').textContent = reg ? 'Crea il tuo account OM' : 'Accedi a OM';
+    ov.classList.add('open'); document.body.style.overflow = 'hidden';
+    setTimeout(() => { const f = $(reg ? 'mRgName' : 'mLiEmail'); if (f) f.focus(); }, 50);
+  }
+  function closeAuth() { const ov = $('authOverlay'); if (ov) ov.classList.remove('open'); document.body.style.overflow = ''; }
+  function initAuthModal() {
+    if (!$('authOverlay')) return;
+    $('authClose').onclick = closeAuth;
+    $('authOverlay').addEventListener('click', e => { if (e.target === $('authOverlay')) closeAuth(); });
+    document.addEventListener('keydown', e => { if (e.key === 'Escape') closeAuth(); });
+    $('tabCrea').onclick = () => openAuth('register');
+    $('tabAccedi').onclick = () => openAuth('login');
+    document.querySelectorAll('[data-auth-switch]').forEach(b => b.onclick = () => openAuth(b.dataset.authSwitch));
+    $('mRgRole').onchange = () => { $('mRgAgencyWrap').hidden = $('mRgRole').value !== 'agenzia'; };
+    $('modalRegisterForm').onsubmit = async e => {
+      e.preventDefault(); $('mRgOut').textContent = 'Creo l’account…';
+      try {
+        const r = await api('/api/auth/register', { method: 'POST', body: { name: $('mRgName').value, email: $('mRgEmail').value, password: $('mRgPw').value, role: $('mRgRole').value, agencyName: $('mRgAgency').value, phone: $('mRgPhone').value, consent: $('mRgConsent').checked } });
+        setAuth(r.token, r.user); closeAuth(); location.hash = '#account';
+      } catch (err) { $('mRgOut').textContent = err.message; }
+    };
+    $('modalLoginForm').onsubmit = async e => {
+      e.preventDefault(); $('mLiOut').textContent = 'Accesso…';
+      try {
+        const r = await api('/api/auth/login', { method: 'POST', body: { email: $('mLiEmail').value, password: $('mLiPw').value } });
+        setAuth(r.token, r.user); closeAuth(); location.hash = '#account';
+      } catch (err) { $('mLiOut').textContent = err.message; }
+    };
+    renderHeaderAuth();
+  }
   function renderAccount() {
+    renderHeaderAuth();
     const box = $('omAccountBox'); if (!box) return;
     if (user && token) {
       box.innerHTML = '<div class="notif"><b>Ciao ' + esc(user.name) + '</b> · ' + esc(user.email) + ' · ' + esc(user.role) +
@@ -347,6 +388,6 @@
     } catch (err) { out.textContent = err.message; }
   };
 
-  renderAccount(); loadListings(); loadStays();
+  initAuthModal(); renderAccount(); loadListings(); loadStays();
   if (token) api('/api/me').then(r => { user = r.user; localStorage.setItem('omUser', JSON.stringify(user)); renderAccount(); }).catch(() => setAuth('', null));
 })();
