@@ -66,6 +66,7 @@
     };
     renderHeaderAuth();
   }
+  initAuthModal();
   function renderAccount() {
     renderHeaderAuth();
     const box = $('omAccountBox'); if (!box) return;
@@ -444,6 +445,6 @@
       if (!$('stOut').value || $('stOut').value <= $('stIn').value) $('stOut').value = iso(new Date(Date.parse($('stIn').value) + 2 * 86400000));
     };
   })();
-  initAuthModal(); renderAccount(); loadListings(); loadStays();
+  renderAccount(); loadListings(); loadStays();
   if (token) api('/api/me').then(r => { user = r.user; localStorage.setItem('omUser', JSON.stringify(user)); renderAccount(); }).catch(() => setAuth('', null));
 })();
