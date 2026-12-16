@@ -541,7 +541,7 @@
       $('stCity').focus(); return;
     }
     loadStays();
-    $('soggiorni').scrollIntoView({ behavior: 'smooth' });
+    const bp=$('bnbPanel')||$('ricerca'); if(bp)bp.scrollIntoView({ behavior: 'smooth' });
   };
 
   // ---------- servizi OM: preset + modulo richiesta ----------
