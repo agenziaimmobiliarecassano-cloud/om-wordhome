@@ -430,13 +430,18 @@ async function searchStays(q,deps){
   const hit=deps.fetchItems?null:stayCache.get(key);
   if(hit&&Date.now()-hit.t<10*60*1000)raw=hit.v;
   else{raw=await (deps.fetchItems?deps.fetchItems(stayQueries(city,country,type)):fetchStayItems(stayQueries(city,country,type)));
-   if(!deps.fetchItems)stayCache.set(key,{t:Date.now(),v:raw});}
+   if(!deps.fetchItems&&raw&&raw.length)stayCache.set(key,{t:Date.now(),v:raw});}
   const seen=new Set(),seenTitle=new Set();
   let items=(raw||[]).filter(it=>{try{const u=new URL(it.url),k=u.hostname+u.pathname;
     if(seen.has(k))return false;seen.add(k);
     const tk=norm(it.title).replace(/[^a-z0-9]/g,'').slice(0,90);
     if(tk.length>25&&seenTitle.has(tk))return false;seenTitle.add(tk);
     return isStayListing(it,city,country)}catch(e){return false}}).slice(0,36);
+  if(!items.length&&type){ // fallback: tipo troppo stretto o fonti scarse -> query larghe soggiorni
+   const raw2=await (deps.fetchItems?deps.fetchItems(stayQueries(city,country,'')):fetchStayItems(stayQueries(city,country,'')));
+   const seen2=new Set();
+   items=(raw2||[]).filter(it=>{try{const u=new URL(it.url),k=u.hostname+u.pathname;if(seen2.has(k))return false;seen2.add(k);return isStayListing(it,city,country)}catch(e){return false}}).slice(0,36);
+  }
   const enriched=[];let idx=0;
   async function worker(){while(idx<items.length){const it=items[idx++];
    let image=it.image||'',desc=it.description||'';
