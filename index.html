@@ -185,6 +185,7 @@ section{scroll-margin-top:84px}.omform{background:#fff;border-radius:18px;paddin
 .thumbs{display:flex;gap:6px;padding:8px 12px 0}.thumbs img{width:56px;height:42px;object-fit:cover;border-radius:8px;cursor:pointer}
 .notif{background:#fff;border-left:5px solid #e30613;border-radius:12px;padding:12px 16px;margin:8px 0}.notif.read{border-color:#d9e0ea;opacity:.75}
 @media(max-width:700px){.omform{grid-template-columns:1fr}}
+#stChips button{background:#fff;color:#14181f;border:1.5px solid #d9e0ea}#stChips button:hover{border-color:#e30613;color:#e30613}
 </style>
 
 <section id="account"><h2>👤 Il tuo account OM</h2>
@@ -275,16 +276,20 @@ section{scroll-margin-top:84px}.omform{background:#fff;border-radius:18px;paddin
 <div class="omgrid" id="omListings"><p class="lead">Caricamento annunci OM…</p></div></section>
 
 <section id="soggiorni"><h2>🛏️ Soggiorni OM · B&amp;B e case vacanza</h2>
-<p class="lead">Come Airbnb, dentro OM: cerca la destinazione, scegli le date, vedi il totale vero (notti + pulizie + tassa di soggiorno) e invia la richiesta all'host. Nessun pagamento online per ora: conferma l'host.</p>
+<p class="lead">Come Airbnb, dentro OM: una ricerca confronta i soggiorni pubblicati su OM e quelli reali di Airbnb, Booking, Vrbo, Expedia e altri portali. Per gli OM vedi il totale vero (notti + pulizie + tassa di soggiorno) e invii la richiesta all'host; per gli esterni apri l'annuncio originale con date e ospiti già impostati. Nessun pagamento online su OM per ora.</p>
 <form class="omform" id="omStayForm">
-<div class="field"><label>Destinazione</label><input id="stCity" list="cityList" placeholder="Molfetta, Roma, Dubai…"></div>
-<div class="field"><label>Ospiti</label><input id="stGuests" inputmode="numeric" placeholder="2"></div>
+<div class="field"><label>Destinazione</label><input id="stCity" list="cityList" placeholder="Molfetta, Roma, Dubai…" autocomplete="off"></div>
 <div class="field"><label>Check-in</label><input id="stIn" type="date"></div>
 <div class="field"><label>Check-out</label><input id="stOut" type="date"></div>
+<div class="field"><label>Ospiti</label><select id="stGuests"><option value="1">1 ospite</option><option value="2" selected>2 ospiti</option><option value="3">3 ospiti</option><option value="4">4 ospiti</option><option value="5">5 ospiti</option><option value="6">6 ospiti</option><option value="8">8 ospiti</option><option value="10">10+ ospiti</option></select></div>
+<div class="field"><label>Tipo</label><select id="stType"><option value="">Tutti i soggiorni</option><option value="bnb">B&amp;B</option><option value="appartamento">Appartamento</option><option value="casa">Casa vacanza</option><option value="hotel">Hotel</option><option value="agriturismo">Agriturismo</option><option value="hostel">Ostello</option></select></div>
 <div class="field"><label>Budget max a notte €</label><input id="stBudget" inputmode="numeric" placeholder="120"></div>
-<button class="go" type="submit" style="padding:15px">Cerca soggiorni</button>
+<div class="field"><label>Ordina</label><select id="stSort"><option value="">Consigliati OM</option><option value="price-asc">Prezzo a notte: basso → alto</option><option value="price-desc">Prezzo a notte: alto → basso</option></select></div>
+<button class="go" type="submit" style="padding:15px">🔎 Cerca soggiorni</button>
 </form>
-<div class="omgrid" id="omStays" style="margin-top:16px"><p class="lead">Caricamento soggiorni…</p></div>
+<div class="chips" id="stChips" style="margin-top:12px"><span style="align-self:center;font-weight:800">Destinazioni:</span></div>
+<div id="omStaysHead" aria-live="polite" style="margin-top:12px"></div>
+<div class="omgrid" id="omStays" style="margin-top:16px"></div>
 <p class="lead" style="margin-top:14px">Sei un host? <a href="#pubblica" onclick="document.getElementById('pbOp').value='soggiorno';document.getElementById('pbOp').dispatchEvent(new Event('change'))"><b>Pubblica il tuo B&amp;B su OM</b></a> con foto, video, planimetria, posizione e codice CIN.</p>
 </section>
 

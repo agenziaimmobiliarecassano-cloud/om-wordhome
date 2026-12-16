@@ -323,22 +323,56 @@
       bindCards(box);
     } catch (e) { box.innerHTML = '<p class="lead">Annunci OM non caricati: riprova tra poco.</p>'; }
   }
+  function externalStayCard(r, ctx) {
+    const price = r.pricePerNight ? '<div class="price">' + money(r.pricePerNight, r.currency) + ' / notte</div>'
+      : '<div class="price">Prezzo sul sito originale</div>';
+    const total = (ctx.nights > 0 && r.totalEstimate)
+      ? '<p><b>Totale stimato ' + ctx.nights + ' notti: ' + money(r.totalEstimate, r.currency) + '</b>' +
+        '<br><small>pulizie, tasse e disponibilità da verificare sul sito originale</small></p>' : '';
+    return '<article class="omcard">' +
+      (r.image ? '<img class="ph" src="' + esc(r.image) + '" alt="' + esc(r.title) + '" loading="lazy" onerror="this.remove()">' : '') +
+      '<div class="bd"><span class="badge">🌍 ' + esc(r.source) + '</span>' +
+      (r.rating ? '<span class="badge">⭐ ' + String(r.rating).replace('.', ',') + '</span>' : '') +
+      (r.maxGuests ? '<span class="badge">👥 max ' + r.maxGuests + ' ospiti</span>' : '') +
+      price + '<h3>' + esc(r.title) + '</h3>' +
+      (r.description ? '<p>' + esc(r.description) + '</p>' : '') + total +
+      '<p class="acts" style="margin-top:10px"><a class="btn" href="' + esc(r.url) + '" target="_blank" rel="noopener">Vedi e prenota su ' + esc(r.source) + '</a> ' +
+      '<a href="https://wa.me/?text=' + encodeURIComponent('Guarda questo soggiorno su OM: ' + r.title + ' ' + r.url) + '" target="_blank" rel="noopener">💬 Condividi</a></p>' +
+      '<p class="src">Annuncio esterno reale · fonte ' + esc(r.source) + ' · prezzo e disponibilità da verificare sul sito originale</p></div></article>';
+  }
   async function loadStays() {
-    const box = $('omStays'); if (!box) return;
-    const city = $('stCity').value.trim(), guests = parseInt($('stGuests').value) || 0;
-    const checkIn = $('stIn').value, checkOut = $('stOut').value, budget = $('stBudget').value;
-    const q = new URLSearchParams({ operation: 'soggiorno' });
+    const box = $('omStays'), head = $('omStaysHead'); if (!box) return;
+    const city = $('stCity').value.trim(), guests = parseInt($('stGuests').value) || 2;
+    const checkIn = $('stIn').value, checkOut = $('stOut').value, budget = $('stBudget').value.trim();
+    const q = new URLSearchParams({ guests: String(guests) });
     if (city) q.set('city', city);
-    if (guests) q.set('guests', guests);
     if (budget) q.set('budgetMax', budget);
+    if ($('stType') && $('stType').value) q.set('type', $('stType').value);
+    if ($('stSort') && $('stSort').value) q.set('sort', $('stSort').value);
     if (checkIn && checkOut) { q.set('checkIn', checkIn); q.set('checkOut', checkOut); }
+    if (head) head.innerHTML = '<div class="load"><i></i></div><p class="lead">OM confronta soggiorni OM, Airbnb, Booking, Vrbo e altri portali' +
+      (city ? ' a <b>' + esc(city) + '</b>' : '') + '…</p>';
+    box.innerHTML = '';
     try {
-      const d = await api('/api/listings?' + q);
-      const nights = (checkIn && checkOut) ? Math.round((Date.parse(checkOut) - Date.parse(checkIn)) / 86400000) : 0;
-      box.innerHTML = d.listings.length ? d.listings.map(L => card(L, nights > 0 ? { nights, guests: guests || 2 } : null)).join('')
-        : '<p class="lead">Nessun soggiorno OM trovato con questi criteri. Sei un host? <a href="#pubblica"><b>Pubblica il tuo B&amp;B gratis.</b></a></p>';
+      const d = await api('/api/stays?' + q);
+      const nights = d.nights || 0;
+      const portalBtns = (d.portalLinks || []).map(l =>
+        '<a class="btn" style="background:#101826" href="' + esc(l.url) + '" target="_blank" rel="noopener">Cerca su ' + esc(l.name) + '</a>').join(' ');
+      if (head) head.innerHTML = city
+        ? '<p class="lead"><b>' + d.count + ' soggiorni per ' + esc(d.city) + '</b> (' + d.omCount + ' su OM · ' +
+          d.externalCount + ' da ' + Math.max(0, (d.sources || []).length - (d.omCount ? 1 : 0)) + ' portali esterni)' +
+          (nights ? ' · ' + nights + ' notti · ' + guests + ' ospiti' : '') + '<br><small>' + esc(d.note) + '</small></p>' +
+          (portalBtns ? '<p class="acts">' + portalBtns + '</p>' : '')
+        : '<p class="lead">' + esc(d.note) + '</p>';
+      box.innerHTML = d.results.length ? d.results.map(r => r.kind === 'om'
+        ? card(r.listing, nights > 0 ? { nights, guests } : null)
+        : externalStayCard(r, { nights, guests })).join('')
+        : (city ? '<p class="lead">Nessun soggiorno trovato con questi criteri per <b>' + esc(city) + '</b>: prova senza budget, con altre date, o cerca direttamente sui portali qui sopra. Sei un host? <a href="#pubblica"><b>Pubblica il tuo B&amp;B gratis su OM.</b></a></p>' : '');
       bindCards(box);
-    } catch (e) { box.innerHTML = '<p class="lead">Soggiorni non caricati: riprova tra poco.</p>'; }
+    } catch (e) {
+      if (head) head.innerHTML = '';
+      box.innerHTML = '<p class="lead"><b>Ricerca soggiorni non riuscita:</b> ' + esc(e.message) + ' Riprova tra poco.</p>';
+    }
   }
   const lg = $('omListGo'); if (lg) lg.onclick = loadListings;
   if ($('omListCity')) $('omListCity').addEventListener('keydown', e => { if (e.key === 'Enter') { e.preventDefault(); loadListings(); } });
@@ -351,7 +385,12 @@
       $('omStays').innerHTML = '<p class="lead"><b>Date non valide:</b> scegli check-in e check-out, con check-out dopo il check-in.</p>';
       return;
     }
+    if (!$('stCity').value.trim()) {
+      $('omStaysHead').innerHTML = '<p class="lead"><b>Scrivi la destinazione</b> (es. Roma, Molfetta, Dubai) oppure tocca una destinazione qui sopra.</p>';
+      $('stCity').focus(); return;
+    }
     loadStays();
+    $('soggiorni').scrollIntoView({ behavior: 'smooth' });
   };
 
   // ---------- servizi OM: preset + modulo richiesta ----------
@@ -388,6 +427,23 @@
     } catch (err) { out.textContent = err.message; }
   };
 
+  (function initStays() {
+    const chips = $('stChips');
+    if (chips) ['Roma', 'Milano', 'Molfetta', 'Venezia', 'Firenze', 'Napoli', 'Dubai', 'Londra', 'Parigi', 'Barcellona'].forEach(c => {
+      const b = document.createElement('button'); b.type = 'button'; b.textContent = c;
+      b.onclick = () => { $('stCity').value = c; loadStays(); };
+      chips.appendChild(b);
+    });
+    const today = new Date(), iso = d => d.toISOString().slice(0, 10);
+    if ($('stIn')) $('stIn').min = iso(today);
+    if ($('stOut')) $('stOut').min = iso(new Date(today.getTime() + 86400000));
+    if ($('stIn')) $('stIn').onchange = () => {
+      if (!$('stIn').value) return;
+      const next = new Date(Date.parse($('stIn').value) + 86400000);
+      $('stOut').min = iso(next);
+      if (!$('stOut').value || $('stOut').value <= $('stIn').value) $('stOut').value = iso(new Date(Date.parse($('stIn').value) + 2 * 86400000));
+    };
+  })();
   initAuthModal(); renderAccount(); loadListings(); loadStays();
   if (token) api('/api/me').then(r => { user = r.user; localStorage.setItem('omUser', JSON.stringify(user)); renderAccount(); }).catch(() => setAuth('', null));
 })();

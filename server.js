@@ -301,6 +301,168 @@ const ZONES={
 };
 const GENERIC_ZONES=['Centro','Periferia','Zona residenziale','Zona nord','Zona sud','Zona est','Zona ovest'];
 function zonesFor(city){return ZONES[norm(city)]||GENERIC_ZONES}
+
+// ---------- Soggiorni B&B stile Airbnb: annunci OM + risultati reali esterni ----------
+// Prima la ricerca B&B interrogava SOLO gli annunci OM (vuoti finché nessun host
+// pubblica): per questo "non funzionava". Ora: OM (con totale vero e richiesta
+// all'host) + soggiorni reali indicizzati dai portali (Airbnb, Booking, Vrbo,
+// Expedia, agriturismo.it...) con link all'annuncio originale e date/ospiti
+// passati al portale. Prezzo/disponibilità esterni vanno verificati sul sito
+// originale: OM non li inventa e non incassa pagamenti.
+const STAY_HOSTS=['airbnb.','booking.com','vrbo.com','expedia.','hotels.com','agriturismo.it','bed-and-breakfast.it','casavacanze','hometogo.','plumguide.com','misterb&b','bbitalia.it','bbonline','tripadvisor.','agoda.com','hostelworld.com','camping.info','pitchup.com'];
+const STAY_BAD_PATH=/(\/searchresults|\/search\b|\/city\/|\/region\/|\/login|\/help|\/host\b|\/discover|\/wishlists|\/s\/|\/guide|\/blog|\/news)/i;
+function parseAmount(v){v=String(v).replace(/\s/g,'').replace(/[.,](?=\d{3}\b)/g,'').replace(',','.');const n=parseFloat(v);return Number.isFinite(n)?n:0}
+function nightlyPrice(text){
+ const t=String(text||'');
+ let m=t.match(/(?:€|EUR|US\$|\$|£|AED|CHF)\s?(\d[\d.,]*)\s*(?:\/|per|a|al)?\s*(?:notte|night|nacht|nuit|noche|noite)\b/i)
+      ||t.match(/(\d[\d.,]*)\s*(?:€|EUR|US\$|\$|£|AED|CHF)\s*(?:\/|per|a|al)?\s*(?:notte|night|nacht|nuit|noche|noite)\b/i);
+ if(m){const n=parseAmount(m[1]);if(n>=5&&n<=10000)return{pricePerNight:n,currency:currencyOf(m[0])||'EUR',priceExplicit:true}}
+ const g=priceNum(t);
+ if(g>=10&&g<=2000)return{pricePerNight:g,currency:currencyOf(t)||'',priceExplicit:false};
+ return{pricePerNight:0,currency:'',priceExplicit:false};
+}
+function stayGuestsOf(text){const t=String(text||'');const m=t.match(/(?:sleeps|accommodates|accoglie|ospita)\s*(\d{1,2})\b/i)||t.match(/(?:max|maximo|fino a|up to)?\s*(\d{1,2})\s*(?:ospiti|guests|personas|persone|huespedes|voyageurs)\b/i);const n=m?parseInt(m[1]):0;return n>=1&&n<=30?n:0}
+function stayRatingOf(text){const m=String(text||'').match(/(?:valutazione|rating|punteggio|recensioni|reviews?)[^\d]{0,20}([0-9][.,][0-9])\b|\b([0-9][.,][0-9])\s*\/\s*(?:5|10)\b/i);if(!m)return 0;const n=parseFloat((m[1]||m[2]).replace(',','.'));return n>0&&n<=10?n:0}
+function isStayListing(x,city,country){
+ let u;try{u=new URL(x.url)}catch(e){return false}
+ const host=u.hostname.replace(/^www\./,'');
+ if(/(facebook|instagram|youtube|tiktok|wikipedia|google|bing|linkedin|twitter|x\.com|pinterest)/.test(host))return false;
+ const hay=norm(x.title+' '+x.url+' '+(x.description||''));
+ const titleUrl=norm(x.title+' '+x.url),c=norm(city),alt=ALIAS[c]||'';
+ const countryEn=COUNTRY_EN[norm(country)]||country||'';
+ const inTitle=wordIn(titleUrl,c)||(alt&&wordIn(titleUrl,alt));
+ const inDesc=(wordIn(hay,c)||(alt&&wordIn(hay,alt)))&&(!countryEn||wordIn(hay,countryEn)||wordIn(hay,country));
+ if(city&&!inTitle&&!inDesc)return false;
+ const hom=HOMONYM[c];if(hom&&hom.test(titleUrl))return false;
+ if(/\b(in vendita|for sale|vendita immobile|comprare casa)\b/.test(hay))return false;
+ const isPortal=STAY_HOSTS.some(d=>host.includes(d));
+ const stayWords=/bed and breakfast|bed & breakfast|\bb&b\b|casa vacanza|case vacanza|vacation rental|affitto breve|short stay|agriturismo|appartamento.*soggiorno|soggiorno.*appartamento|holiday home|holiday apartment|guest ?house|affittacamere/.test(hay);
+ if(!isPortal&&!stayWords)return false;
+ if(STAY_BAD_PATH.test(u.pathname))return false;
+ // Pagine annuncio, non categorie: regole per i portali principali.
+ if(host.includes('airbnb.')&&!/\/rooms\//.test(u.pathname))return false;
+ if(host.endsWith('booking.com')&&!/\/hotel\//.test(u.pathname))return false;
+ if(host.endsWith('vrbo.com')&&!(/\/p\d/.test(u.pathname)||/listing/.test(u.pathname)))return false;
+ if((host.includes('expedia.')||host.endsWith('hotels.com'))&&!(/\/hotels?\//.test(u.pathname)||/\.h\d/.test(u.pathname)))return false;
+ if(host.includes('tripadvisor.')&&!(/Hotel_Review|VacationRental/.test(u.pathname)))return false;
+ if(/all you must know|things to do|cosa fare|guida di viaggio|travel guide/i.test(x.title))return false;
+ if(u.pathname==='/'||u.pathname.length<3)return false;
+ return true;
+}
+const STAY_TYPE_KW={bnb:'bed and breakfast',appartamento:'appartamento affitto breve',casa:'casa vacanza',hotel:'hotel',agriturismo:'agriturismo',hostel:'ostello hostel'};
+function stayQueries(city,country,type){
+ const countryEn=COUNTRY_EN[norm(country)]||country||'',cityEn=ALIAS[norm(city)]||city;
+ const kw=STAY_TYPE_KW[type]||'bed and breakfast casa vacanza';
+ const isItaly=norm(country)==='italia'||norm(country)==='italy';
+ const qs=[
+  `${cityEn} ${countryEn} ${kw} vacation rental price per night site:booking.com`,
+  `${cityEn} ${countryEn} ${kw} vacation rental price per night site:airbnb.com`,
+  `${cityEn} ${countryEn} vacation rental apartment short stay price per night site:vrbo.com OR site:expedia.com`,
+ ];
+ if(isItaly)qs.push(`${city} ${kw} soggiorno prezzo a notte ospiti site:agriturismo.it OR site:bed-and-breakfast.it`);
+ qs.push(`${city} ${countryEn} ${kw} soggiorno prezzo a notte ospiti recensioni`);
+ if(norm(city)==='cali')return qs.map(x=>x+' -California -"Los Angeles"');
+ return qs;
+}
+function portalSearchLinks(city,checkIn,checkOut,guests){
+ if(!city)return[];
+ const c=encodeURIComponent(city),g=guests||2;
+ const links=[
+  {name:'Airbnb',url:`https://www.airbnb.it/s/${c}/homes?adults=${g}${checkIn?`&checkin=${checkIn}`:''}${checkOut?`&checkout=${checkOut}`:''}`},
+  {name:'Booking.com',url:`https://www.booking.com/searchresults.it.html?ss=${c}&group_adults=${g}&no_rooms=1${checkIn?`&checkin=${checkIn}`:''}${checkOut?`&checkout=${checkOut}`:''}`},
+  {name:'Vrbo',url:`https://www.vrbo.com/search?destination=${c}&adults=${g}${checkIn?`&startDate=${checkIn}`:''}${checkOut?`&endDate=${checkOut}`:''}`},
+  {name:'Expedia',url:`https://www.expedia.it/Hotel-Search?destination=${c}&adults=${g}${checkIn?`&startDate=${checkIn}`:''}${checkOut?`&endDate=${checkOut}`:''}`},
+ ];
+ return links;
+}
+function withStayParams(url,checkIn,checkOut,guests){
+ try{const u=new URL(url),h=u.hostname;
+  if(h.includes('airbnb.')){if(checkIn)u.searchParams.set('check_in',checkIn);if(checkOut)u.searchParams.set('check_out',checkOut);if(guests)u.searchParams.set('adults',guests)}
+  else if(h.endsWith('booking.com')){if(checkIn)u.searchParams.set('checkin',checkIn);if(checkOut)u.searchParams.set('checkout',checkOut);if(guests)u.searchParams.set('group_adults',guests)}
+  else if(h.endsWith('vrbo.com')){if(checkIn)u.searchParams.set('startDate',checkIn);if(checkOut)u.searchParams.set('endDate',checkOut);if(guests)u.searchParams.set('adults',guests)}
+  return u.toString();
+ }catch(e){return url}
+}
+async function fetchStayItems(queries){
+ let items=[];
+ await Promise.all(queries.map(async(x,qi)=>{
+  try{const r=await fetch('https://www.bing.com/search?format=rss&count=20&q='+encodeURIComponent(x),{headers:{'user-agent':'Mozilla/5.0'},signal:AbortSignal.timeout(8000)});const xml=await r.text();
+   for(const m of xml.matchAll(/<item>([\s\S]*?)<\/item>/g)){const b=m[1],g=t=>dec((b.match(new RegExp('<'+t+'[^>]*>([\\s\\S]*?)</'+t+'>'))||[])[1]||'');items.push({title:g('title'),url:g('link'),description:g('description')})}
+  }catch(e){}
+  if(process.env.TAVILY_API_KEY&&qi<4){try{const r=await fetch('https://api.tavily.com/search',{method:'POST',headers:{'content-type':'application/json',authorization:'Bearer '+process.env.TAVILY_API_KEY},body:JSON.stringify({query:x,max_results:20,search_depth:'basic',include_images:false}),signal:AbortSignal.timeout(10000)});const j=await r.json();(j.results||[]).forEach(it=>items.push({title:it.title,url:it.url,description:dec(it.content||'')}))}catch(e){}}
+ }));
+ return items;
+}
+const stayCache=new Map();
+async function searchStays(q,deps){
+ deps=deps||{};
+ const gv=k=>((q.get?q.get(k):q[k])||'').toString();
+ const city=gv('city').slice(0,80).trim();
+ const type=gv('type').slice(0,30).trim();
+ const checkIn=gv('checkIn').slice(0,10);
+ const checkOut=gv('checkOut').slice(0,10);
+ const guests=Math.min(16,Math.max(0,parseInt(q.get?q.get('guests'):q.guests)||0));
+ const budgetMax=parseFloat(q.get?q.get('budgetMax'):q.budgetMax)||0;
+ const sort=gv('sort');
+ let country=gv('country').slice(0,60).trim();
+ if(!country&&city)country=CITY_COUNTRY[norm(city)]||'';
+ const dateRe=/^\d{4}-\d{2}-\d{2}$/;
+ if((checkIn&&!dateRe.test(checkIn))||(checkOut&&!dateRe.test(checkOut))||(checkIn&&!checkOut)||(!checkIn&&checkOut)||(checkIn&&checkOut<=checkIn))
+  return{error:'Date non valide: scegli check-in e check-out, con check-out dopo il check-in.',results:[]};
+ const nights=checkIn?Math.round((Date.parse(checkOut)-Date.parse(checkIn))/86400000):0;
+ // 1) Soggiorni OM: filtri veri (città, capienza, budget, date bloccate, notti minime).
+ const om=(APP._store().listings||[]).filter(L=>L.operation==='soggiorno'&&L.status==='pubblicato')
+  .filter(L=>!city||norm(L.city)===norm(city)||wordIn(L.city+' '+L.zone,city))
+  .filter(L=>!type||norm(L.type).includes(norm(type))||(type==='bnb'&&/bed|b&b/i.test(L.type+L.title)))
+  .filter(L=>!guests||(L.maxGuests||0)>=guests)
+  .filter(L=>!budgetMax||L.price<=budgetMax)
+  .filter(L=>!nights||(nights>=(L.minNights||1)&&APP.stayAvailable(L,checkIn,checkOut)))
+  .map(L=>({kind:'om',listing:L,pricePerNight:L.price,currency:L.currency,quote:nights?APP.stayQuote(L,checkIn,checkOut,guests||2):null,source:'OM'}));
+ // 2) Soggiorni reali esterni (solo con destinazione: niente risultati a caso).
+ let external=[];
+ if(city){
+  const key=[norm(city),norm(country),type].join('|');
+  let raw;
+  const hit=deps.fetchItems?null:stayCache.get(key);
+  if(hit&&Date.now()-hit.t<10*60*1000)raw=hit.v;
+  else{raw=await (deps.fetchItems?deps.fetchItems(stayQueries(city,country,type)):fetchStayItems(stayQueries(city,country,type)));
+   if(!deps.fetchItems)stayCache.set(key,{t:Date.now(),v:raw});}
+  const seen=new Set(),seenTitle=new Set();
+  let items=(raw||[]).filter(it=>{try{const u=new URL(it.url),k=u.hostname+u.pathname;
+    if(seen.has(k))return false;seen.add(k);
+    const tk=norm(it.title).replace(/[^a-z0-9]/g,'').slice(0,90);
+    if(tk.length>25&&seenTitle.has(tk))return false;seenTitle.add(tk);
+    return isStayListing(it,city,country)}catch(e){return false}}).slice(0,36);
+  const enriched=[];let idx=0;
+  async function worker(){while(idx<items.length){const it=items[idx++];
+   let image=it.image||'',desc=it.description||'';
+   if(!deps.fetchItems){try{const r=await fetch(it.url,{headers:{'user-agent':'Mozilla/5.0'},signal:AbortSignal.timeout(4000)});const h=(await r.text()).slice(0,400000);const metas=[...h.matchAll(/<meta[^>]+>/gi)].map(m=>m[0]);const meta=k=>{const m=metas.find(x=>new RegExp('(property|name)=["\']'+k+'["\']','i').test(x));return m?dec((m.match(/content=["\']([^"\']+)/i)||[])[1]||''):''};image=meta('og:image')||meta('twitter:image')||image;desc=meta('og:description')||desc}catch(e){}}
+   const all=it.title+' '+desc,np=nightlyPrice(all);
+   enriched.push({kind:'external',title:it.title,url:withStayParams(it.url,checkIn,checkOut,guests),description:desc.slice(0,420),image,
+    pricePerNight:np.pricePerNight,currency:np.currency||(norm(country)==='italia'?'EUR':''),priceExplicit:np.priceExplicit,
+    totalEstimate:(nights&&np.pricePerNight)?nights*np.pricePerNight:0,
+    maxGuests:stayGuestsOf(all),rating:stayRatingOf(all),
+    source:new URL(it.url).hostname.replace(/^www\./,'')});
+  }}
+  await Promise.all(Array.from({length:10},worker));
+  external=enriched
+   .filter(r=>!guests||!r.maxGuests||r.maxGuests>=guests)
+   .filter(r=>!budgetMax||!r.pricePerNight||r.pricePerNight<=budgetMax);
+ }
+ let results=[...om,...external];
+ const score=r=>(r.kind==='om'?4:0)+((r.image||(r.listing&&r.listing.photos&&r.listing.photos[0]))?2:0)+(r.pricePerNight?2:0)+(r.rating?1:0);
+ if(sort==='price-asc')results.sort((a,b)=>(a.pricePerNight||1e12)-(b.pricePerNight||1e12));
+ else if(sort==='price-desc')results.sort((a,b)=>(b.pricePerNight||0)-(a.pricePerNight||0));
+ else results.sort((a,b)=>score(b)-score(a)||(a.pricePerNight||1e12)-(b.pricePerNight||1e12));
+ results=results.slice(0,60);
+ return{city,country,type,checkIn,checkOut,guests,nights,budgetMax:budgetMax||null,
+  count:results.length,omCount:om.length,externalCount:external.length,
+  sources:[...new Set(results.map(r=>r.source))],results,
+  portalLinks:portalSearchLinks(city,checkIn,checkOut,guests),
+  note:city?'Soggiorni OM: totale vero e richiesta all’host dentro OM. Risultati esterni: prezzo e disponibilità da verificare sul sito originale (date e ospiti già passati al portale).':'Scegli una destinazione: OM cerca B&B e case vacanza reali su Airbnb, Booking, Vrbo e altri portali, più i soggiorni pubblicati su OM.',
+  updated:new Date().toISOString()};
+}
+
 if(require.main===module){
 http.createServer(async(req,res)=>{
  const u=new URL(req.url,'http://x');
@@ -313,6 +475,7 @@ http.createServer(async(req,res)=>{
  if(u.pathname==='/api/investment'){const g=k=>u.searchParams.get(k);json(200,AI.investment({price:g('price'),rentMonthly:g('rent'),costsPct:g('costs')??20,vacancyPct:g('vacancy')??5,years:g('years')??10,appreciationPct:g('appreciation')??2,initialCosts:g('initial')??0}));return}
  if(u.pathname==='/api/costs'){const g=k=>u.searchParams.get(k);json(200,AI.purchaseCostsIT({price:g('price'),primaCasa:g('prima')!=='0',notaryPct:g('notary'),agencyPct:g('agency')}));return}
  if(await APP.handle(req,res,u))return;
+ if(u.pathname==='/api/stays'){try{const out=await searchStays(u.searchParams);json(out.error?400:200,out)}catch(e){json(500,{error:String(e),results:[]})}return}
  if(u.pathname==='/api/search'){try{json(200,await search(u.searchParams))}catch(e){json(500,{error:String(e),results:[]})}return}
  const f=u.pathname==='/'?'index.html':u.pathname.slice(1);
  if(!/^[\w.-]+$/.test(f)||!fs.existsSync(path.join(__dirname,f))){res.writeHead(404);res.end('not found');return}
@@ -321,4 +484,4 @@ http.createServer(async(req,res)=>{
  fs.createReadStream(path.join(__dirname,f)).pipe(res);
 }).listen(process.env.PORT||3000);
 }
-module.exports={AI,APP,norm,wordIn,priceNum,currencyOf,sqmNum,roomsNum,isListing,zonesFor,CITY_COUNTRY,ALIAS,PORTALS_BY_COUNTRY};
+module.exports={AI,APP,norm,wordIn,priceNum,currencyOf,sqmNum,roomsNum,isListing,zonesFor,CITY_COUNTRY,ALIAS,PORTALS_BY_COUNTRY,searchStays,isStayListing,nightlyPrice,stayGuestsOf,stayRatingOf,stayQueries,portalSearchLinks,withStayParams};
