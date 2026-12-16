@@ -68,10 +68,20 @@
   }
   window.omOpenAuth = openAuth;
   initAuthModal();
+  // I link all'area personale non portano a una sezione duplicata:
+  // da sloggati aprono la finestra dei tasti in testata, da loggati scorrono all'area.
+  document.addEventListener('click', e => {
+    const a = e.target.closest && e.target.closest('a[href="#account"]');
+    if (!a || (user && token)) return;
+    e.preventDefault();
+    openAuth(/accedi/i.test(a.textContent) && !/crea|registr/i.test(a.textContent) ? 'login' : 'register');
+  });
   function renderAccount() {
     renderHeaderAuth();
     const box = $('omAccountBox'); if (!box) return;
+    const section = $('account');
     if (user && token) {
+      if (section) section.hidden = false;
       box.innerHTML = '<div class="notif"><b>Ciao ' + esc(user.name) + '</b> · ' + esc(user.email) + ' · ' + esc(user.role) +
         (user.agencyName ? ' · ' + esc(user.agencyName) : '') +
         ' <button class="btn" id="omLogout" type="button" style="background:#101826">Esci</button> ' +
@@ -82,36 +92,12 @@
       if ($('pbPhone') && !$('pbPhone').value) $('pbPhone').value = user.phone || '';
       loadNotifications(); loadMy();
     } else {
-      box.innerHTML =
-        '<div class="omgrid" style="grid-template-columns:repeat(auto-fit,minmax(285px,1fr))">' +
-        '<form class="omform" id="omRegisterForm" style="grid-template-columns:1fr"><h3 style="margin:0">Registrati gratis</h3>' +
-        '<div class="field"><label>Nome e cognome</label><input id="rgName" required></div>' +
-        '<div class="field"><label>Email</label><input id="rgEmail" type="email" required></div>' +
-        '<div class="field"><label>Password (min 8)</label><input id="rgPw" type="password" required></div>' +
-        '<div class="field"><label>Sono</label><select id="rgRole"><option value="visitatore">Visitatore / cerco casa</option><option value="privato">Privato / vendo o affitto</option><option value="agenzia">Agenzia immobiliare</option><option value="host">Host B&amp;B / casa vacanza</option></select></div>' +
-        '<div class="field"><label>Nome agenzia (se agenzia)</label><input id="rgAgency"></div>' +
-        '<div class="field"><label>Telefono / WhatsApp</label><input id="rgPhone" placeholder="+39 …"></div>' +
-        '<label class="check"><input type="checkbox" id="rgConsent" required> Acconsento al trattamento dei dati per account e avvisi OM.</label>' +
-        '<button class="go" type="submit" style="padding:14px">Crea account OM</button><div id="rgOut" aria-live="polite"></div></form>' +
-        '<form class="omform" id="omLoginForm" style="grid-template-columns:1fr"><h3 style="margin:0">Hai già un account?</h3>' +
-        '<div class="field"><label>Email</label><input id="liEmail" type="email" required></div>' +
-        '<div class="field"><label>Password</label><input id="liPw" type="password" required></div>' +
-        '<button class="go" type="submit" style="padding:14px">Accedi</button><div id="liOut" aria-live="polite"></div></form></div>';
-      $('omProfileBox').hidden = true;
-      $('omRegisterForm').onsubmit = async e => {
-        e.preventDefault(); $('rgOut').textContent = 'Creo l’account…';
-        try {
-          const r = await api('/api/auth/register', { method: 'POST', body: { name: $('rgName').value, email: $('rgEmail').value, password: $('rgPw').value, role: $('rgRole').value, agencyName: $('rgAgency').value, phone: $('rgPhone').value, consent: $('rgConsent').checked } });
-          setAuth(r.token, r.user);
-        } catch (err) { $('rgOut').textContent = err.message; }
-      };
-      $('omLoginForm').onsubmit = async e => {
-        e.preventDefault(); $('liOut').textContent = 'Accesso…';
-        try {
-          const r = await api('/api/auth/login', { method: 'POST', body: { email: $('liEmail').value, password: $('liPw').value } });
-          setAuth(r.token, r.user);
-        } catch (err) { $('liOut').textContent = err.message; }
-      };
+      // Nessun modulo account duplicato in pagina: registrazione e accesso
+      // stanno solo nei tasti in testata (finestra centrale). L'area personale
+      // compare solo dopo l'accesso, con scheda ricerca, avvisi e annunci.
+      if (section) section.hidden = true;
+      box.innerHTML = '';
+      if ($('omProfileBox')) $('omProfileBox').hidden = true;
     }
   }
 
@@ -213,7 +199,7 @@
   if (pub) pub.onsubmit = async e => {
     e.preventDefault();
     const out = $('omPublishOut');
-    if (!token) { out.innerHTML = '<b>Prima registrati o accedi</b> (gratis, sezione account): così l’annuncio è tuo e puoi gestirlo. <a href="#account"><b>Vai all’account</b></a>'; $('account').scrollIntoView({ behavior: 'smooth' }); return; }
+    if (!token) { out.innerHTML = '<b>Prima registrati o accedi</b> con i tasti in alto: così l’annuncio è tuo e puoi gestirlo. <a href="#account"><b>Crea account gratis</b></a>'; openAuth('register'); return; }
     out.textContent = 'Pubblico su OM…';
     try {
       const photos = await Promise.all([...$('pbPhotos').files].slice(0, 20).map(f => compressPhoto(f)));
