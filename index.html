@@ -47,6 +47,12 @@ footer{background:#101826;color:#aeb9c9;padding:36px 18px;text-align:center;marg
 <div class="field"><label>Mq min</label><input id="sMq" inputmode="numeric" placeholder="80"></div>
 <button class="go">Cerca</button>
 </form>
+<form id="aiForm" style="background:#fff;color:#14181f;border-radius:18px;padding:16px;margin-top:14px">
+<label for="aiQ" style="font-weight:800">🤖 Ricerca AI OM <span class="badge">AI a regole · gratis · nessun dato inviato fuori</span></label>
+<div style="display:flex;gap:8px;margin-top:8px;flex-wrap:wrap"><input id="aiQ" style="flex:1;min-width:220px;padding:12px;border:1px solid #ccd;border-radius:12px" placeholder="Es. Trilocale a Molfetta vicino al mare, massimo 180.000, con terrazzo">
+<button class="go" type="submit">Cerca con AI</button><button type="button" id="aiVoice" class="btn" style="background:#101826">🎙️ Voce</button></div>
+<div id="aiOut" aria-live="polite" style="margin-top:10px"></div>
+<p style="margin:8px 0 0;color:#526173">L'AI capisce i filtri e te li mostra modificabili. Gli annunci sono solo quelli reali trovati da OM, mai inventati. <a href="#contatti">Parla con una persona</a></p></form>
 <div id="omLiveResults"></div>
 <div class="chips"><span style="align-self:center;font-weight:800">Città cercate:</span>
 <button data-city="Milano">Milano</button><button data-city="Roma">Roma</button><button data-city="Torino">Torino</button><button data-city="Napoli">Napoli</button><button data-city="Dubai" data-country="Emirati Arabi Uniti">Dubai</button><button data-city="Londra" data-country="Regno Unito">Londra</button><button data-city="Tokyo" data-country="Giappone">Tokyo</button>
@@ -55,7 +61,7 @@ footer{background:#101826;color:#aeb9c9;padding:36px 18px;text-align:center;marg
 
 <main>
 <div class="quick">
-<a href="#ricerca"><span class="ic">🤖</span>Cerca con AI<span>Descrivi la casa ideale, OM la trova</span></a>
+<a href="#aiForm"><span class="ic">🤖</span>Cerca con AI<span>Descrivi la casa ideale, OM la trova</span></a>
 <a href="#pubblica"><span class="ic">📣</span>Pubblica<span>Privati, agenzie e imprese</span></a>
 <a href="#vendi"><span class="ic">💶</span>Vendi casa<span>Valutazione e strategia di vendita</span></a>
 <a href="#servizi"><span class="ic">📈</span>Investi<span>Rendimento, zone e incentivi</span></a>
@@ -86,6 +92,15 @@ footer{background:#101826;color:#aeb9c9;padding:36px 18px;text-align:center;marg
 <button>📊 Valuta la mia casa</button><div id="valOut"></div></form>
 </div></section>
 
+<section id="mutui"><h2>🏦 Mutuo e costi di acquisto</h2><p class="lead">Simulazione indicativa gratuita: rata, interessi, TAEG stimato e costi in Italia. Nessuna intermediazione del credito.</p>
+<form id="mortForm" class="val" style="background:#f4f6f9;border-radius:18px;padding:18px">
+<div class="field"><label>Prezzo immobile €</label><input id="mPrice" inputmode="numeric" value="200000"></div>
+<div class="field"><label>Importo mutuo €</label><input id="mAmount" inputmode="numeric" value="160000"></div>
+<div class="field"><label>TAN % annuo</label><input id="mRate" inputmode="decimal" value="3.5"></div>
+<div class="field"><label>Anni</label><input id="mYears" inputmode="numeric" value="25"></div>
+<div class="field"><label>Spese iniziali €</label><input id="mFees" inputmode="numeric" value="2000"></div>
+<div class="field"><label>Prima casa</label><select id="mPrima"><option value="1">Sì (registro 2%)</option><option value="0">No (registro 9%)</option></select></div>
+<button>Calcola rata e costi</button><div id="mortOut" aria-live="polite" style="margin-top:12px"></div></form></section>
 <section id="servizi"><h2>⭐ Servizi OM</h2><p class="lead">Tutto quello che serve per comprare, vendere, affittare e investire, in ogni nazione.</p>
 <div class="serv">
 <div class="tile"><img src="https://images.unsplash.com/photo-1560518883-ce09059eeffa?w=900" alt=""><div><h3>🏠 Compra e vendi</h3><p>Assistenza completa online, in Italia e all'estero, dal primo annuncio al rogito.</p></div></div>
@@ -104,6 +119,13 @@ footer{background:#101826;color:#aeb9c9;padding:36px 18px;text-align:center;marg
 <div><h2>Contatta OM</h2><p class="lead">Paolo Cassano è il titolare di OM, agenzia immobiliare 100% online. Scrivi, chiama o fai una videochiamata: risponde OM.</p>
 <div class="acts"><a href="mailto:agenziaimmobiliarecassano@gmail.com?subject=Richiesta%20a%20OM">✉️ Email a OM</a><a href="https://wa.me/393934627755?text=Ciao%20OM%2C%20vorrei%20informazioni" target="_blank" rel="noopener">💬 WhatsApp</a><a href="tel:+393934627755">📞 Chiama OM</a></div>
 </div></div></section>
+<div id="omAssistant" style="position:fixed;right:14px;bottom:14px;z-index:50">
+<button id="asstBtn" class="btn" style="box-shadow:0 8px 24px rgba(0,0,0,.25)">🤖 Assistente OM</button>
+<div id="asstPanel" hidden style="background:#fff;color:#14181f;border-radius:18px;padding:16px;width:min(360px,92vw);box-shadow:0 12px 40px rgba(0,0,0,.3);margin-bottom:10px">
+<b>Assistente AI OM</b> <span class="badge">stai parlando con un'AI</span>
+<div id="asstLog" style="max-height:240px;overflow:auto;margin:10px 0"></div>
+<form id="asstForm" style="display:flex;gap:6px"><input id="asstQ" style="flex:1;padding:10px;border:1px solid #ccd;border-radius:10px" placeholder="Chiedi: cos'è il rogito?"><button class="go">Invia</button></form>
+<p style="margin:10px 0 0"><a class="btn" href="#contatti">👤 Parla con una persona</a></p></div></div>
 </main>
 <footer><b>OM — si pronuncia home</b><br>Una ricerca, più fonti nel mondo · Compra · Affitta · Vendi · Investi</footer>
 
@@ -130,7 +152,7 @@ function renderRes(){
   const med=a=>a.length?Math.round(a[Math.floor(a.length/2)]).toLocaleString('it-IT'):'—';
   const sources=[...new Set(res.map(x=>x.source))];
   const f=favs();
-  $('omGrid').innerHTML=res.slice(0,OMSHOW).map(x=>{const em=(pnum(x)&&snum(x))?((x.currency||'')+' '+Math.round(pnum(x)/snum(x)).toLocaleString('it-IT')):'';return '<article class="card">'+(x.image?'<img class="ph" src="'+esc(x.image)+'" alt="" loading="lazy" onerror="this.remove()">':'')+'<div class="bd"><button class="fav" title="Salva nei preferiti" onclick="toggleFav(\''+esc(x.url)+'\',this)">'+(f.includes(x.url)?'❤️':'🤍')+'</button><div class="price">'+esc(x.price||'Prezzo nell\u2019annuncio')+'</div><h3>'+esc(x.title)+'</h3><p>'+esc(x.description)+'</p><div>'+(x.sqm?'<span class="badge">📐 '+esc(x.sqm)+'</span>':'')+(x.rooms?'<span class="badge">🚪 '+esc(x.rooms)+'</span>':'')+(em?'<span class="badge">'+em+'/mq</span>':'')+'</div><p class="src">Fonte: '+esc(x.source)+'</p><a class="btn" href="'+esc(x.url)+'" target="_blank" rel="noopener">Apri annuncio originale</a> <a class="btn" style="background:#101826" href="https://wa.me/?text='+encodeURIComponent('Guarda questo annuncio su OM: '+x.title+' '+x.url)+'" target="_blank" rel="noopener">Condividi</a></div></article>'}).join('')||'<p>Nessun annuncio con questi filtri.</p>';
+  $('omGrid').innerHTML=res.slice(0,OMSHOW).map(x=>{const em=(pnum(x)&&snum(x))?((x.currency||'')+' '+Math.round(pnum(x)/snum(x)).toLocaleString('it-IT')):'';return '<article class="card">'+(x.image?'<img class="ph" src="'+esc(x.image)+'" alt="" loading="lazy" onerror="this.remove()">':'')+'<div class="bd"><button class="fav" title="Salva nei preferiti" onclick="toggleFav(\''+esc(x.url)+'\',this)">'+(f.includes(x.url)?'❤️':'🤍')+'</button><div class="price">'+esc(x.price||'Prezzo nell\u2019annuncio')+'</div><h3>'+esc(x.title)+'</h3><p>'+esc(x.description)+'</p><div>'+(x.sqm?'<span class="badge">📐 '+esc(x.sqm)+'</span>':'')+(x.rooms?'<span class="badge">🚪 '+esc(x.rooms)+'</span>':'')+(em?'<span class="badge">'+em+'/mq</span>':'')+'</div>'+((typeof OMFEATURES!=='undefined'&&OMFEATURES.length)?'<p class="src">AI: '+(OMFEATURES.filter(f=>new RegExp(f.split(' ')[0],'i').test(x.title+' '+x.description)).join(', ')||'caratteristiche non indicate')+'</p>':'')+'<p class="src">Fonte: '+esc(x.source)+'</p><a class="btn" href="'+esc(x.url)+'" target="_blank" rel="noopener">Apri annuncio originale</a> <a class="btn" style="background:#101826" href="https://wa.me/?text='+encodeURIComponent('Guarda questo annuncio su OM: '+x.title+' '+x.url)+'" target="_blank" rel="noopener">Condividi</a></div></article>'}).join('')||'<p>Nessun annuncio con questi filtri.</p>';
   $('omStats').innerHTML='<div><b>'+res.length+'</b>annunci singoli</div><div><b>'+sources.length+'</b>portali confrontati</div><div><b>'+(domCur?domCur+' ':'')+med(prices)+'</b>prezzo mediano</div>'+(emq.length?'<div><b>€ '+med(emq)+'/mq</b>mediano zona</div>':'')+'<div><b>'+f.length+'</b>preferiti salvati</div>';
   $('omMore').style.display=res.length>OMSHOW?'inline-block':'none';
   $('omMore').textContent='Mostra altri annunci ('+(res.length-OMSHOW)+' rimasti)';
@@ -186,4 +208,40 @@ function fillZones(cityId,zoneId,countryId){
   el.addEventListener('input',()=>fillZones(c,z,p));
   el.addEventListener('change',()=>fillZones(c,z,p));
 });
+</script><script>
+let OMFEATURES=[];
+const fmtE=n=>'€ '+Math.round(n).toLocaleString('it-IT');
+document.getElementById('aiForm').addEventListener('submit',async e=>{e.preventDefault();
+ const q=document.getElementById('aiQ').value.trim(),o=document.getElementById('aiOut');if(!q)return;
+ o.textContent='OM AI sta capendo la richiesta…';
+ try{const d=await(await fetch('/api/ai-parse?q='+encodeURIComponent(q))).json();
+  o.innerHTML='<b>Ho capito:</b> '+d.understood.map(esc).join(' · ')+(d.missing.length?'<br><b>Mi manca:</b> '+esc(d.missing[0]):'');
+  if(!d.city)return;
+  document.getElementById('sDove').value=d.city;document.getElementById('sPaese').value=d.country||'';
+  fillZones('sDove','sZona','sPaese');
+  if(d.type)document.getElementById('sTipo').value=d.type;
+  document.getElementById('sBudget').value=d.budgetMax||'';document.getElementById('sVani').value=d.roomsMin||'';document.getElementById('sMq').value=d.sqmMin||'';
+  document.querySelectorAll('.tabs button').forEach(x=>x.setAttribute('aria-selected',String((d.mode==='rent')===/affitta/i.test(x.textContent)&&!/vendi|investi/i.test(x.textContent))));
+  OMFEATURES=d.features||[];
+  run(d.city,d.country,d.mode,d.type,d.budgetMax,d.roomsMin,d.sqmMin,'');
+ }catch(err){o.textContent='Ricerca AI non riuscita: usa i filtri classici qui sopra.'}});
+document.getElementById('aiVoice').onclick=()=>{const SR=window.SpeechRecognition||window.webkitSpeechRecognition;const o=document.getElementById('aiOut');
+ if(!SR){o.textContent='Voce non supportata da questo browser: scrivi la richiesta.';return}
+ const r=new SR();r.lang='it-IT';r.onresult=e=>{document.getElementById('aiQ').value=e.results[0][0].transcript;document.getElementById('aiForm').requestSubmit()};r.onerror=()=>{o.textContent='Voce non riuscita: scrivi la richiesta.'};r.start();};
+document.getElementById('mortForm').addEventListener('submit',async e=>{e.preventDefault();const o=document.getElementById('mortOut');
+ const v=id=>document.getElementById(id).value;
+ try{const m=await(await fetch('/api/mortgage?amount='+v('mAmount')+'&rate='+v('mRate')+'&years='+v('mYears')+'&fees='+v('mFees'))).json();
+ const c=await(await fetch('/api/costs?price='+v('mPrice')+'&prima='+v('mPrima'))).json();
+ if(m.error||c.error){o.textContent='Controlla i dati inseriti.';return}
+ o.innerHTML='<strong>Rata mensile: '+fmtE(m.monthly)+'</strong> · '+m.months+' rate · interessi totali '+fmtE(m.totalInterest)+' · TAEG indicativo '+m.taegIndicativo+'%<br>'+
+ '<strong>Costi acquisto stimati: '+fmtE(c.totaleCosti)+'</strong> (registro '+fmtE(c.registro)+', ipotecaria '+fmtE(c.ipotecaria)+', catastale '+fmtE(c.catastale)+', notaio stimato '+fmtE(c.notaioStimato)+', agenzia stimata '+fmtE(c.agenziaStimata)+')<br>Totale prezzo + costi: <strong>'+fmtE(c.totaleConPrezzo)+'</strong><br><small>'+esc(c.note)+'</small>';
+ }catch(err){o.textContent='Calcolo non riuscito, riprova.'}});
+const asstPanel=document.getElementById('asstPanel');
+document.getElementById('asstBtn').onclick=()=>{asstPanel.hidden=!asstPanel.hidden;if(!asstPanel.hidden)document.getElementById('asstQ').focus()};
+document.getElementById('asstForm').addEventListener('submit',async e=>{e.preventDefault();const q=document.getElementById('asstQ').value.trim();if(!q)return;
+ const log=document.getElementById('asstLog');log.innerHTML+='<p><b>Tu:</b> '+esc(q)+'</p>';document.getElementById('asstQ').value='';
+ try{const d=await(await fetch('/api/assistant?q='+encodeURIComponent(q))).json();
+ log.innerHTML+='<p><b>AI OM:</b> '+esc(d.reply)+(d.disclaimer?'<br><small>'+esc(d.disclaimer)+'</small>':'')+(d.action?' <a href="'+d.action+'">Vai</a>':'')+'</p>';
+ }catch(err){log.innerHTML+='<p>AI non disponibile: <a href="#contatti">parla con una persona</a>.</p>'}
+ log.scrollTop=log.scrollHeight;});
 </script></body></html>
