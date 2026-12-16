@@ -296,7 +296,7 @@ function createServiceRequest(b, user) {
   const message = str(b.message, 3000);
   if (!service) return { error: 'Scegli il servizio OM.' };
   // Vendi: registrazione obbligatoria, la scheda è legata all'account OM.
-  if (service === 'vendi' && !user) return { error: 'Per vendere con OM devi prima registrarti o accedere (gratis): la scheda Vendi è legata al tuo account OM.', unauthorized: true };
+  if (service === 'vendi' && !user) return { error: 'Per vendere con OM devi prima registrarti o accedere (gratis): la scheda Pubblica annuncio è legata al tuo account OM.', unauthorized: true };
   if (name.length < 2) return { error: 'Inserisci il tuo nome.' };
   if (!EMAIL_RE.test(email)) return { error: 'Email non valida.' };
   if (message.length < 10) return { error: 'Racconta in breve cosa ti serve (almeno 10 caratteri).' };

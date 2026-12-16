@@ -35,7 +35,10 @@
   // né l'intento (registrazione prima, scheda dopo) né i dati compilati.
   // Bozze solo su questo dispositivo (localStorage, 7 giorni); MAI password.
   const SELL_FLOW_KEY = 'omSellFlow';
-  const SELL_FIELDS = ['sdType','sdCity','sdZone','sdCountry','sdSqm','sdRooms','sdState','sdPrice','sdPhone','sdMessage'];
+  // La scheda Vendi È la scheda completa Pubblica annuncio (screenshot):
+  // bozza di tutti i campi testo/select, mai file, mai consensi, mai password.
+  const SELL_FIELDS = ['pbOp','pbType','pbTitle','pbDesc','pbPrice','pbCurrency','pbCity','pbZone','pbCountry','pbAddress','pbLat','pbLng','pbSqm','pbRooms','pbBedrooms','pbBathrooms','pbFloor','pbEnergy','pbFeatures','pbVideoUrl','pbFloorplanUrl','pbCin','pbGuests','pbBeds','pbCleaning','pbTax','pbMinNights','pbCheckIn','pbCheckOut','pbRules','pbCancellation','pbBlockFrom','pbBlockTo','pbEmail','pbPhone','pbWhatsapp','pbAgency'];
+  const OLD_SELL_MAP = { sdType:'pbType', sdCity:'pbCity', sdZone:'pbZone', sdCountry:'pbCountry', sdSqm:'pbSqm', sdRooms:'pbRooms', sdPrice:'pbPrice', sdPhone:'pbPhone', sdMessage:'pbDesc' };
   const AUTH_FIELDS = ['mRgName','mRgEmail','mRgRole','mRgAgency','mRgPhone','mLiEmail'];
   function loadSellFlow() {
     let f = {};
@@ -43,6 +46,11 @@
     // Migrazione dal vecchio flag in sessionStorage.
     try { if (!f.pending && sessionStorage.getItem('omAfterAuth') === 'sell') f.pending = true; } catch (e) {}
     if (f.updatedAt && Date.now() - f.updatedAt > 7 * 86400000) f = {};
+    // Migrazione bozza vecchia scheda Vendi -> campi Pubblica annuncio.
+    if (f.sellDraft) Object.keys(OLD_SELL_MAP).forEach(k => {
+      if (f.sellDraft[k] != null && f.sellDraft[OLD_SELL_MAP[k]] == null) f.sellDraft[OLD_SELL_MAP[k]] = f.sellDraft[k];
+      delete f.sellDraft[k];
+    });
     return f;
   }
   let sellFlow = loadSellFlow();
@@ -71,10 +79,16 @@
   function watchDraft(fields, save) {
     fields.forEach(id => { const el = $(id); if (el && el.addEventListener) { el.addEventListener('input', save); el.addEventListener('change', save); } });
   }
+  function syncPublishOp() {
+    const sel = $('pbOp'); if (!sel) return;
+    const stay = sel.value === 'soggiorno';
+    if ($('pbStayFields')) $('pbStayFields').hidden = !stay;
+    if ($('pbPriceLabel')) $('pbPriceLabel').textContent = stay ? 'Prezzo a notte €' : (sel.value === 'affitto' ? 'Canone mensile €' : 'Prezzo €');
+  }
   if (typeof window !== 'undefined' && window.addEventListener) {
     const saveOpenDrafts = () => {
       if ($('authOverlay') && $('authOverlay').classList.contains('open')) saveAuthDraft();
-      if ($('sellOverlay') && $('sellOverlay').classList.contains('open')) saveSellDraft();
+      if ($('publishOverlay') && $('publishOverlay').classList.contains('open')) saveSellDraft();
     };
     window.addEventListener('beforeunload', saveOpenDrafts);
     window.addEventListener('pagehide', saveOpenDrafts);
@@ -87,13 +101,13 @@
     // dopo la registrazione si va comunque alla scheda. Chiude = abbandona.
     if (opts && opts.forSell) pendingSell = true;
     sellFlow.authOpen = true; sellFlow.authMode = reg ? 'register' : 'login'; sellFlow.sellOpen = false;
-    const so = $('sellOverlay'); if (so) so.classList.remove('open'); // registrazione prima: scheda mai sopra/sotto
+    const so = $('publishOverlay'); if (so) so.classList.remove('open'); // registrazione prima: scheda mai sopra/sotto
     restoreDraft(AUTH_FIELDS, 'authDraft');
     saveSellFlow();
     if ($('authSub')) $('authSub').innerHTML = pendingSell
-      ? '<b>Per vendere con OM devi prima registrarti (gratis)</b> o accedere: appena fatto si apre subito la scheda Vendi da compilare.'
+      ? '<b>Per pubblicare su OM devi prima registrarti (gratis)</b> o accedere: appena fatto si apre subito la scheda completa Pubblica annuncio da compilare.'
       : AUTH_SUB;
-    if (pendingSell && reg && $('mRgRole')) { $('mRgRole').value = 'privato'; if ($('mRgAgencyWrap')) $('mRgAgencyWrap').hidden = true; }
+    if (pendingSell && reg && $('mRgRole')) { $('mRgRole').value = sellFlow.publishRole || 'privato'; if ($('mRgAgencyWrap')) $('mRgAgencyWrap').hidden = $('mRgRole').value !== 'agenzia'; }
     $('modalRegisterForm').hidden = !reg; $('modalLoginForm').hidden = reg;
     $('tabCrea').setAttribute('aria-selected', String(reg)); $('tabAccedi').setAttribute('aria-selected', String(!reg));
     $('authTitle').textContent = reg ? 'Crea il tuo account OM' : 'Accedi a OM';
@@ -141,79 +155,66 @@
     delete sellFlow.authDraft; // account fatto: bozza registrazione non serve più
     if ($('mRgPw')) $('mRgPw').value = ''; if ($('mLiPw')) $('mLiPw').value = '';
     closeAuth(false); pendingSell = false; saveSellFlow();
-    if (goSell) openSell(); else location.hash = '#account';
+    if (goSell) openPublish(sellFlow.publishOp || 'vendita', { role: sellFlow.publishRole }); else location.hash = '#account';
   }
-  // ---------- scheda Vendi: finestra centrale, registrazione obbligatoria ----------
-  function openSell() {
-    // Registrazione PRIMA della scheda, sempre: senza account niente scheda.
+  // ---------- Vendi/Pubblica: scheda completa Pubblica annuncio in finestra ----------
+  // Clic su Vendi (filtro ricerca, menu, riquadri) apre QUESTA scheda con
+  // Pubblico=Vendita. Registrazione obbligatoria prima, mai sezione in pagina.
+  function openPublish(operation, opts) {
+    opts = opts || {};
+    const op = operation || sellFlow.publishOp || 'vendita';
+    const role = opts.role || sellFlow.publishRole || (op === 'soggiorno' ? 'host' : 'privato');
+    sellFlow.publishOp = op; sellFlow.publishRole = role;
     if (!token) { pendingSell = true; saveSellFlow(); openAuth('register', { forSell: true }); return false; }
     if (!user) { // token presente ma profilo non ancora caricato (ricarica)
       pendingSell = true; saveSellFlow();
-      api('/api/me').then(r => { user = r.user; try { localStorage.setItem('omUser', JSON.stringify(user)); } catch (e) {} pendingSell = false; openSell(); })
+      api('/api/me').then(r => { user = r.user; try { localStorage.setItem('omUser', JSON.stringify(user)); } catch (e) {} pendingSell = false; openPublish(op, { role }); })
         .catch(() => { setAuth('', null); openAuth('register', { forSell: true }); });
       return false;
     }
     pendingSell = false;
-    const ov = $('sellOverlay'); if (!ov) return false;
+    const ov = $('publishOverlay'); if (!ov) return false;
     restoreDraft(SELL_FIELDS, 'sellDraft');
-    if ($('sdPhone') && !$('sdPhone').value) $('sdPhone').value = user.phone || '';
-    if ($('sdCountry') && !$('sdCountry').value) $('sdCountry').value = 'Italia';
+    if ($('pbOp')) $('pbOp').value = op; // Vendi forza Vendita, B&B forza Soggiorno
+    syncPublishOp();
+    if ($('pbEmail') && !$('pbEmail').value) $('pbEmail').value = user.email || '';
+    if ($('pbPhone') && !$('pbPhone').value) $('pbPhone').value = user.phone || '';
+    if ($('pbWhatsapp') && !$('pbWhatsapp').value) $('pbWhatsapp').value = user.phone || '';
+    if ($('pbAgency') && !$('pbAgency').value) $('pbAgency').value = user.agencyName || '';
+    if ($('pbCountry') && !$('pbCountry').value) $('pbCountry').value = 'Italia';
     sellFlow.sellOpen = true; sellFlow.authOpen = false; saveSellFlow(); saveSellDraft();
     const ao = $('authOverlay'); if (ao) ao.classList.remove('open');
     ov.classList.add('open'); document.body.style.overflow = 'hidden';
-    setTimeout(() => { const f = $('sdCity'); if (f) f.focus(); }, 50);
+    setTimeout(() => { const f = $('pbTitle'); if (f) f.focus(); }, 50);
     return false;
   }
-  function closeSell() {
-    saveSellDraft(); // bozza conservata: riaprendo Vendi i dati ci sono ancora
-    const ov = $('sellOverlay'); if (ov) ov.classList.remove('open'); document.body.style.overflow = '';
+  function openSell() { return openPublish('vendita', { role: 'privato' }); }
+  function closePublish() {
+    saveSellDraft(); // bozza conservata: riaprendo Vendi/Pubblica i dati ci sono ancora
+    const ov = $('publishOverlay'); if (ov) ov.classList.remove('open'); document.body.style.overflow = '';
     sellFlow.sellOpen = false; saveSellFlow();
   }
-  function initSell() {
-    const ov = $('sellOverlay'); if (!ov) return;
-    if ($('sellClose')) $('sellClose').onclick = closeSell;
-    ov.addEventListener('click', e => { if (e.target === ov) closeSell(); });
-    document.addEventListener('keydown', e => { if (e.key === 'Escape') closeSell(); });
-    if ($('sdPublishLink')) $('sdPublishLink').addEventListener('click', closeSell);
-    restoreDraft(SELL_FIELDS, 'sellDraft');
+  function initPublish() {
+    const ov = $('publishOverlay'); if (!ov) return;
+    if ($('publishClose')) $('publishClose').onclick = closePublish;
+    ov.addEventListener('click', e => { if (e.target === ov) closePublish(); });
+    document.addEventListener('keydown', e => { if (e.key === 'Escape') closePublish(); });
+    restoreDraft(SELL_FIELDS, 'sellDraft'); syncPublishOp();
     watchDraft(SELL_FIELDS, saveSellDraft);
-    const f = $('omSellForm');
-    if (f) f.onsubmit = async e => {
-      e.preventDefault(); saveSellDraft();
-      const out = $('sdOut');
-      if (!token || !user) { out.innerHTML = '<b>Prima registrati o accedi</b>: per vendere con OM la registrazione è obbligatoria. I dati compilati restano salvati.'; sellFlow.sellOpen = false; pendingSell = true; saveSellFlow(); openAuth('register', { forSell: true }); return; }
-      const bits = ['Tipo: ' + $('sdType').value, 'Zona: ' + ($('sdZone').value || '-'),
-        $('sdSqm').value ? $('sdSqm').value + ' mq' : '', $('sdRooms').value ? $('sdRooms').value + ' vani' : '',
-        'Stato: ' + $('sdState').value,
-        $('sdPrice').value ? 'Prezzo desiderato: € ' + $('sdPrice').value : 'Prezzo da stimare con OM',
-        $('sdMessage').value].filter(Boolean).join(' · ');
-      out.textContent = 'Invio scheda Vendi a OM…';
-      try {
-        const r = await api('/api/service-requests', { method: 'POST', body: {
-          service: 'vendi', name: user.name, email: user.email, phone: $('sdPhone').value,
-          city: $('sdCity').value, country: $('sdCountry').value, message: bits, consent: $('sdConsent').checked } });
-        out.innerHTML = '<b>✅ Scheda Vendi ricevuta da OM.</b> Codice <b>' + esc(r.request.code) + '</b>' +
-          (r.request.city ? ' · ' + esc(r.request.city) : '') + '. OM ti ricontatta a ' + esc(r.request.email) +
-          '. La trovi anche nella tua area OM. Conserva il codice.';
-        f.reset(); if ($('sdCountry')) $('sdCountry').value = 'Italia';
-        delete sellFlow.sellDraft; sellFlow.sellOpen = false; pendingSell = false; saveSellFlow();
-      } catch (err) {
-        out.textContent = err.message;
-        if (/registr|Accedi/i.test(err.message)) { saveSellDraft(); setAuth('', null); pendingSell = true; sellFlow.sellOpen = false; saveSellFlow(); openAuth('register', { forSell: true }); }
-      }
-    };
   }
   window.omOpenAuth = openAuth;
   window.omOpenSell = openSell;
+  window.omOpenPublish = openPublish;
   window.omSaveSellDraft = saveSellDraft;
+  window.omSavePublishDraft = saveSellDraft;
   window.omSaveAuthDraft = saveAuthDraft;
   initAuthModal();
-  initSell();
+  initPublish();
   // Ricarica a metà flusso: si riprende da dove si era.
   // Sloggato -> registrazione prima (dati ripristinati); loggato -> scheda.
   (function resumeSellFlow() {
     if (sellFlow.sellOpen || sellFlow.pending) {
-      if (token) openSell();
+      if (token) openPublish(sellFlow.publishOp || 'vendita', { role: sellFlow.publishRole });
       else if (sellFlow.pending || sellFlow.authOpen) openAuth(sellFlow.authMode === 'login' ? 'login' : 'register', { forSell: true });
     } else if (sellFlow.authOpen && !token) {
       openAuth(sellFlow.authMode === 'login' ? 'login' : 'register');
@@ -236,7 +237,7 @@
       box.innerHTML = '<div class="notif"><b>Ciao ' + esc(user.name) + '</b> · ' + esc(user.email) + ' · ' + esc(user.role) +
         (user.agencyName ? ' · ' + esc(user.agencyName) : '') +
         ' <button class="btn" id="omLogout" type="button" style="background:#101826">Esci</button> ' +
-        '<a class="btn" href="#pubblica">📣 Pubblica annuncio</a></div>';
+        '<a class="btn" href="#" onclick="return window.omOpenPublish?window.omOpenPublish(\'vendita\'):false">📣 Pubblica annuncio</a></div>';
       $('omLogout').onclick = async () => { try { await api('/api/auth/logout', { method: 'POST' }); } catch (e) {} setAuth('', null); };
       $('omProfileBox').hidden = false;
       if ($('pbEmail') && !$('pbEmail').value) $('pbEmail').value = user.email;
@@ -338,19 +339,20 @@
     }, () => { geo.textContent = '📍 Posizione non autorizzata: scrivi indirizzo o coordinate'; });
   };
   const opSel = $('pbOp');
-  function syncOp() {
-    const stay = opSel.value === 'soggiorno';
-    $('pbStayFields').hidden = !stay;
-    $('pbPriceLabel').textContent = stay ? 'Prezzo a notte €' : (opSel.value === 'affitto' ? 'Canone mensile €' : 'Prezzo €');
-  }
-  if (opSel) { opSel.onchange = syncOp; syncOp(); }
+  if (opSel) { opSel.onchange = () => { syncPublishOp(); saveSellDraft(); }; syncPublishOp(); }
 
   // ---------- pubblicazione ----------
   const pub = $('omPublishForm');
   if (pub) pub.onsubmit = async e => {
     e.preventDefault();
     const out = $('omPublishOut');
-    if (!token) { out.innerHTML = '<b>Prima registrati o accedi</b> con i tasti in alto: così l’annuncio è tuo e puoi gestirlo. <a href="#account"><b>Crea account gratis</b></a>'; openAuth('register'); return; }
+    saveSellDraft();
+    if (!token || !user) {
+      out.innerHTML = '<b>Prima registrati o accedi</b>: per pubblicare su OM la registrazione è obbligatoria, così l’annuncio è tuo e puoi gestirlo. I dati compilati restano salvati.';
+      pendingSell = true; sellFlow.publishOp = opSel.value;
+      sellFlow.publishRole = opSel.value === 'soggiorno' ? 'host' : 'privato';
+      sellFlow.sellOpen = false; saveSellFlow(); openAuth('register', { forSell: true }); return;
+    }
     out.textContent = 'Pubblico su OM…';
     try {
       const photos = await Promise.all([...$('pbPhotos').files].slice(0, 20).map(f => compressPhoto(f)));
@@ -375,7 +377,16 @@
         ' · verifica in corso. Utenti con scheda ricerca corrispondente avvisati: <b>' + r.matchesNotified + '</b>. ' +
         '<a href="#annunci-om"><b>Vedilo negli Annunci OM</b></a>';
       loadListings(); loadStays(); loadMy();
-    } catch (err) { out.textContent = err.message; }
+      delete sellFlow.sellDraft; sellFlow.sellOpen = false; pendingSell = false; saveSellFlow();
+      const doneOp = opSel.value; pub.reset();
+      if ($('pbOp')) $('pbOp').value = doneOp; syncPublishOp();
+      if ($('pbCountry')) $('pbCountry').value = 'Italia';
+      if ($('pbEmail')) $('pbEmail').value = user.email || '';
+      if ($('pbPhone')) $('pbPhone').value = user.phone || '';
+    } catch (err) {
+      out.textContent = err.message;
+      if (/registr|Accedi|Sessione/i.test(err.message)) { saveSellDraft(); setAuth('', null); pendingSell = true; sellFlow.publishOp = opSel.value; sellFlow.sellOpen = false; saveSellFlow(); openAuth('register', { forSell: true }); }
+    }
   };
 
   // ---------- schede annuncio / soggiorno ----------
@@ -458,7 +469,7 @@
       if ($('omListCity').value.trim()) q.set('city', $('omListCity').value.trim());
       const d = await api('/api/listings?' + q);
       box.innerHTML = d.listings.length ? d.listings.map(L => card(L)).join('')
-        : '<p class="lead">Ancora nessun annuncio OM con questi filtri. <a href="#pubblica"><b>Pubblica tu il primo, gratis.</b></a></p>';
+        : '<p class="lead">Ancora nessun annuncio OM con questi filtri. <a href="#" onclick="return window.omOpenPublish?window.omOpenPublish(\'vendita\'):false"><b>Pubblica tu il primo, gratis.</b></a></p>';
       bindCards(box);
     } catch (e) { box.innerHTML = '<p class="lead">Annunci OM non caricati: riprova tra poco.</p>'; }
   }
@@ -507,7 +518,7 @@
       box.innerHTML = d.results.length ? d.results.map(r => r.kind === 'om'
         ? card(r.listing, nights > 0 ? { nights, guests } : null)
         : externalStayCard(r, { nights, guests })).join('')
-        : (city ? '<p class="lead">Nessun soggiorno trovato con questi criteri per <b>' + esc(city) + '</b>: prova senza budget, con altre date, o cerca direttamente sui portali qui sopra. Sei un host? <a href="#pubblica"><b>Pubblica il tuo B&amp;B gratis su OM.</b></a></p>' : '');
+        : (city ? '<p class="lead">Nessun soggiorno trovato con questi criteri per <b>' + esc(city) + '</b>: prova senza budget, con altre date, o cerca direttamente sui portali qui sopra. Sei un host? <a href="#" onclick="return window.omOpenPublish?window.omOpenPublish(\'soggiorno\',{role:\'host\'}):false"><b>Pubblica il tuo B&amp;B gratis su OM.</b></a></p>' : '');
       bindCards(box);
     } catch (e) {
       if (head) head.innerHTML = '';
@@ -538,8 +549,9 @@
     if ($('svService')) $('svService').value = a.dataset.service;
     if (user) { if (!$('svName').value) $('svName').value = user.name; if (!$('svEmail').value) $('svEmail').value = user.email; if (!$('svPhone').value) $('svPhone').value = user.phone || ''; }
   }));
-  document.querySelectorAll('[data-publish-op]').forEach(a => a.addEventListener('click', () => {
-    if ($('pbOp')) { $('pbOp').value = a.dataset.publishOp; $('pbOp').dispatchEvent(new Event('change')); }
+  document.querySelectorAll('[data-publish-op]').forEach(a => a.addEventListener('click', e => {
+    e.preventDefault();
+    openPublish(a.dataset.publishOp, { role: a.dataset.publishOp === 'soggiorno' ? 'host' : 'privato' });
   }));
   document.querySelectorAll('[data-search-type]').forEach(b => b.addEventListener('click', () => {
     if ($('sTipo')) $('sTipo').value = b.dataset.searchType;
@@ -556,7 +568,7 @@
     e.preventDefault();
     const out = $('omServiceOut');
     if ($('svService').value === 'vendi' && !token) {
-      out.innerHTML = '<b>Per vendere con OM devi prima registrarti (gratis)</b> o accedere: poi si apre la scheda Vendi.';
+      out.innerHTML = '<b>Per vendere con OM devi prima registrarti (gratis)</b> o accedere: poi si apre la scheda completa Pubblica annuncio.';
       openAuth('register', { forSell: true }); return;
     }
     out.textContent = 'Invio richiesta a OM…';
