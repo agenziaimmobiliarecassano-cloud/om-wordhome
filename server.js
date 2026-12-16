@@ -9,7 +9,7 @@ function roomsNum(s){s=norm(s);if(/monolocale/.test(s))return 1;if(/bilocale/.te
 const BAD=/(\/news|\/blog|\/valutazione|\/agenzia|vendita-case\/|vendita\/residenziale|\/categorie|[?&]pag=|property-for-sale|realestateandhomes-search|\/prezzi|guida|come acquistare|investire|comprare casa a|piu costoso|area guide|\/agent|real estate agent|\/s\/properties|apartments for sale|homes for sale|properties for sale|case in vendita|appartamenti in vendita|immobili in vendita|in vendita a [a-z]+ -|for sale in [a-z]+ -|appartamenti costosi|servizi immobiliari|agenzia immobiliare|annunci immobiliari \|)/i;
 function isListing(x,city){
  const t=norm(x.title+' '+x.url),c=norm(city),alt=ALIAS[c]||'';
- if(!t.includes(c)&&!(alt&&t.includes(alt)))return false;
+ if(!new RegExp('\\b'+c+'\\b').test(t)&&!(alt&&t.includes(alt)))return false;
  if(BAD.test(norm(x.url+' '+x.title)))return false;
  const specific=/\b(via|corso|viale|piazza|strada|street|road|avenue|tower|residence|lungomare|contrada)\b|\d+\s?(mq|m²|locali|bedroom)/i.test(x.title+' '+(x.description||''));
  return specific||priceNum(x.price||x.title)>=10000;
