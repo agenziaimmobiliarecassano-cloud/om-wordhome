@@ -66,6 +66,7 @@
     };
     renderHeaderAuth();
   }
+  window.omOpenAuth = openAuth;
   initAuthModal();
   function renderAccount() {
     renderHeaderAuth();
