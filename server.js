@@ -1,73 +1,316 @@
 const http=require('http'),fs=require('fs'),path=require('path');
 const dec=s=>(s||'').replace(/<!\[CDATA\[|\]\]>/g,'').replace(/&amp;/g,'&').replace(/&lt;/g,'<').replace(/&gt;/g,'>').replace(/&quot;/g,'"').replace(/&#39;|&apos;/g,"'").replace(/<[^>]+>/g,' ').replace(/\s+/g,' ').trim();
-const norm=s=>(s||'').toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g,'');
-const ALIAS={londra:'london',milano:'milan',roma:'rome',napoli:'naples',torino:'turin',firenze:'florence',venezia:'venice',genova:'genoa',monaco:'munich',vienna:'wien',praga:'prague',varsavia:'warsaw',lisbona:'lisbon',atene:'athens',mosca:'moscow',pechino:'beijing',shanghai:'shanghai',nuova_york:'new york','new york':'new york'};
-function priceNum(s){const m=(s||'').match(/(?:€|EUR|US\$|\$|£|AED|CHF)\s?([\d][\d.,]{2,})|\b([\d][\d.,]{2,})\s?(?:€|EUR|euro|AED|CHF)\b/i);if(!m)return 0;let v=(m[1]||m[2]).replace(/[.,](?=\d{3}\b)/g,'').replace(',','.');const n=parseFloat(v);return n>=100?n:0}
-const price=s=>{const n=priceNum(s);if(!n)return '';const cur=/AED/i.test(s)?'AED ':/(US\$|\$)/.test(s)?'$ ':/£/.test(s)?'£ ':/CHF/i.test(s)?'CHF ':'€ ';return cur+Math.round(n).toLocaleString('it-IT')};
-function sqmNum(s){const m=(s||'').match(/(\d{2,4})\s?(?:m²|mq|sqm|sq\.?\s?m)(?![a-z])/i);return m?parseInt(m[1]):0}
-function roomsNum(s){s=norm(s);if(/monolocale/.test(s))return 1;if(/bilocale/.test(s))return 2;if(/trilocale/.test(s))return 3;if(/quadrilocale/.test(s))return 4;const m=s.match(/(\d+)\s?(?:locali|camere|bedrooms?|beds?|stanze)/);return m?parseInt(m[1]):0}
-const BAD=/(\/news|\/blog|\/valutazione|\/agenzia|vendita-case\/|vendita\/residenziale|\/categorie|[?&]pag=|property-for-sale|realestateandhomes-search|\/prezzi|guida|come acquistare|investire|comprare casa a|piu costoso|area guide|\/agent|real estate agent|\/s\/properties|apartments for sale|homes for sale|properties for sale|case in vendita|appartamenti in vendita|immobili in vendita|in vendita a [a-z]+ -|for sale in [a-z]+ -|appartamenti costosi|servizi immobiliari|agenzia immobiliare|annunci immobiliari \|)/i;
-function isListing(x,city){
- const t=norm(x.title+' '+x.url),c=norm(city),alt=ALIAS[c]||'';
- if(!new RegExp('\\b'+c+'\\b').test(t)&&!(alt&&t.includes(alt)))return false;
+const norm=s=>(s||'').toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g,'').replace(/\s+/g,' ').trim();
+const escRe=s=>s.replace(/[.*+?^${}()|[\]\\]/g,'\\$&');
+const wordIn=(text,word)=>!!word&&new RegExp('(^|[^a-z0-9])'+escRe(norm(word))+'([^a-z0-9]|$)').test(norm(text));
+// Nomi locali/inglesi delle città: la ricerca deve accettare entrambe le forme.
+const ALIAS={londra:'london',milano:'milan',roma:'rome',napoli:'naples',torino:'turin',firenze:'florence',venezia:'venice',genova:'genoa',monaco:'munich',vienna:'wien',praga:'praha',varsavia:'warszawa',lisbona:'lisboa',atene:'athina',mosca:'moscow',pechino:'beijing','citta del messico':'mexico city','san paolo':'sao paulo','citta del capo':'cape town','nuova york':'new york',tokio:'tokyo',ginevra:'geneve',zurigo:'zurich',bruxelles:'brussels',copenaghen:'copenhagen',stoccolma:'stockholm',oslo:'oslo',helsinki:'helsinki',dublino:'dublin',edimburgo:'edinburgh',siviglia:'sevilla',valencia:'valencia',barcellona:'barcelona',marsiglia:'marseille',lione:'lyon',amburgo:'hamburg',colonia:'koln',francoforte:'frankfurt',stoccarda:'stuttgart',dusseldorf:'dusseldorf',cracovia:'krakow',budapest:'budapest',bucarest:'bucharest',sofia:'sofia',zagabria:'zagreb',belgrado:'beograd',istanbul:'istanbul','il cairo':'cairo',gerusalemme:'jerusalem',bangkok:'bangkok',seul:'seoul',shanghai:'shanghai','hong kong':'hong kong',sydney:'sydney',melbourne:'melbourne',auckland:'auckland',toronto:'toronto',vancouver:'vancouver',montreal:'montreal','los angeles':'los angeles',miami:'miami',chicago:'chicago',houston:'houston',dallas:'dallas',boston:'boston',seattle:'seattle',denver:'denver',phoenix:'phoenix',atlanta:'atlanta','buenos aires':'buenos aires',santiago:'santiago',lima:'lima',bogota:'bogota',cali:'cali',medellin:'medellin',quito:'quito',caracas:'caracas',montevideo:'montevideo',asuncion:'asuncion','la paz':'la paz','san jose':'san jose','panama city':'panama','citta di panama':'panama',havana:'la habana','l avana':'la habana',kingston:'kingston',nairobi:'nairobi',lagos:'lagos',accra:'accra',johannesburg:'johannesburg',durban:'durban',pretoria:'pretoria',marrakech:'marrakech',casablanca:'casablanca',tunisi:'tunis',algeri:'algiers',tripoli:'tripoli','addis abeba':'addis ababa','dar es salaam':'dar es salaam',kampala:'kampala',lusaka:'lusaka',harare:'harare',maputo:'maputo',luanda:'luanda',kinshasa:'kinshasa',dakar:'dakar',abidjan:'abidjan',mumbai:'mumbai',delhi:'delhi','new delhi':'new delhi',bangalore:'bengaluru',chennai:'chennai',hyderabad:'hyderabad',kolkata:'kolkata',pune:'pune',ahmedabad:'ahmedabad',karachi:'karachi',lahore:'lahore',islamabad:'islamabad',dhaka:'dhaka',colombo:'colombo',kathmandu:'kathmandu',kabul:'kabul',teheran:'tehran',baghdad:'baghdad',riyadh:'riyadh',jeddah:'jeddah',doha:'doha','kuwait city':'kuwait city',mascate:'muscat',manama:'manama','abu dhabi':'abu dhabi',dubai:'dubai',sharjah:'sharjah',amman:'amman',beirut:'beirut',damasco:'damascus',ankara:'ankara',izmir:'izmir',antalya:'antalya',tbilisi:'tbilisi',yerevan:'yerevan',baku:'baku',almaty:'almaty',tashkent:'tashkent',bishkek:'bishkek',dushanbe:'dushanbe',ashgabat:'ashgabat',ulaanbaatar:'ulaanbaatar',hanoi:'hanoi','ho chi minh':'ho chi minh',giakarta:'jakarta','kuala lumpur':'kuala lumpur',singapore:'singapore',manila:'manila',taipei:'taipei',osaka:'osaka',kyoto:'kyoto',nagoya:'nagoya',fukuoka:'fukuoka',sapporo:'sapporo',busan:'busan',incheon:'incheon',guangzhou:'guangzhou',shenzhen:'shenzhen',chengdu:'chengdu',wuhan:'wuhan',"xi'an":'xian',nanchino:'nanjing',hangzhou:'hangzhou',tianjin:'tianjin',chongqing:'chongqing',suzhou:'suzhou',kiev:'kyiv',minsk:'minsk',riga:'riga',vilnius:'vilnius',tallinn:'tallinn',reykjavik:'reykjavik',amsterdam:'amsterdam',rotterdam:'rotterdam','l aia':'the hague',anversa:'antwerp',gand:'ghent',lussemburgo:'luxembourg',porto:'porto',braga:'braga',coimbra:'coimbra',faro:'faro',bilbao:'bilbao',saragozza:'zaragoza',malaga:'malaga',alicante:'alicante',palma:'palma',nizza:'nice',tolosa:'toulouse',nantes:'nantes',strasburgo:'strasbourg',bordeaux:'bordeaux',lilla:'lille',ginevra:'geneva',berna:'bern',basilea:'basel',salisburgo:'salzburg',graz:'graz',linz:'linz',bratislava:'bratislava',lubiana:'ljubljana',sarajevo:'sarajevo',skopje:'skopje',tirana:'tirana',podgorica:'podgorica',pristina:'pristina',nicosia:'nicosia','la valletta':'valletta',siviglia:'sevilla',granada:'granada',cordoba:'cordoba',salamanca:'salamanca',santander:'santander',vigo:'vigo','la coruna':'a coruna',oviedo:'oviedo',murcia:'murcia',almeria:'almeria',cadice:'cadiz',huelva:'huelva',jaen:'jaen',albacete:'albacete',cuenca:'cuenca',guadalajara:'guadalajara',toledo:'toledo','ciudad real':'ciudad real',badajoz:'badajoz',caceres:'caceres',leon:'leon',burgos:'burgos',palencia:'palencia',valladolid:'valladolid',zamora:'zamora',soria:'soria',segovia:'segovia',avila:'avila',teruel:'teruel',huesca:'huesca',lerida:'lleida',tarragona:'tarragona',gerona:'girona',castellon:'castellon de la plana',alicante:'alicante',elche:'elche',cartagena:'cartagena',lorca:'lorca',merida:'merida',plasencia:'plasencia',talavera:'talavera de la reina',puertollano:'puertollano',tomelloso:'tomelloso',alcazar:'alcazar de san juan',valdepenas:'valdepenas',manzanares:'manzanares',daimiel:'daimiel',almagro:'almagro',bola:'bolanos de calatrava'};
+// Città note -> nazione (per non cercare Cali/Londra/Tokyo come città italiane se la nazione è vuota)
+const CITY_COUNTRY={milano:'Italia',roma:'Italia',napoli:'Italia',torino:'Italia',firenze:'Italia',venezia:'Italia',genova:'Italia',bologna:'Italia',palermo:'Italia',bari:'Italia',catania:'Italia',verona:'Italia',padova:'Italia',trieste:'Italia',brescia:'Italia',parma:'Italia',modena:'Italia','reggio emilia':'Italia',perugia:'Italia',livorno:'Italia',ravenna:'Italia',cagliari:'Italia',foggia:'Italia',rimini:'Italia',salerno:'Italia',ferrara:'Italia',sassari:'Italia',latina:'Italia',giugliano:'Italia',monza:'Italia',siracusa:'Italia',pescara:'Italia',bergamo:'Italia',forli:'Italia',trento:'Italia',vicenza:'Italia',terni:'Italia',bolzano:'Italia',novara:'Italia',piacenza:'Italia',ancona:'Italia',andria:'Italia',arezzo:'Italia',udine:'Italia',cesena:'Italia',lecce:'Italia',pesaro:'Italia',alessandria:'Italia','la spezia':'Italia',pisa:'Italia',catanzaro:'Italia',pistoia:'Italia',lucca:'Italia',brindisi:'Italia',treviso:'Italia','busto arsizio':'Italia',como:'Italia',varese:'Italia',molfetta:'Italia',bisceglie:'Italia',bitonto:'Italia',giovinazzo:'Italia',trani:'Italia',terlizzi:'Italia',ruvo:'Italia',corato:'Italia',londra:'Regno Unito',london:'Regno Unito',manchester:'Regno Unito',birmingham:'Regno Unito',leeds:'Regno Unito',glasgow:'Regno Unito',liverpool:'Regno Unito',newcastle:'Regno Unito',sheffield:'Regno Unito',bristol:'Regno Unito',edimburgo:'Regno Unito',cardiff:'Regno Unito',belfast:'Regno Unito',parigi:'Francia',paris:'Francia',marsiglia:'Francia',lione:'Francia',tolosa:'Francia',nizza:'Francia',nantes:'Francia',strasburgo:'Francia',bordeaux:'Francia',lilla:'Francia',berlino:'Germania',berlin:'Germania',amburgo:'Germania',monaco:'Germania',colonia:'Germania',francoforte:'Germania',stoccarda:'Germania',dusseldorf:'Germania',dortmund:'Germania',essen:'Germania',lipsia:'Germania',brema:'Germania',dresda:'Germania',hannover:'Germania',norimberga:'Germania',madrid:'Spagna',barcellona:'Spagna',valencia:'Spagna',siviglia:'Spagna',saragozza:'Spagna',malaga:'Spagna',murcia:'Spagna',palma:'Spagna',bilbao:'Spagna',alicante:'Spagna',lisbona:'Portogallo',porto:'Portogallo',amsterdam:'Paesi Bassi',rotterdam:'Paesi Bassi',bruxelles:'Belgio',anversa:'Belgio',vienna:'Austria',salisburgo:'Austria',graz:'Austria',zurigo:'Svizzera',ginevra:'Svizzera',berna:'Svizzera',basilea:'Svizzera',praga:'Repubblica Ceca',varsavia:'Polonia',cracovia:'Polonia',budapest:'Ungheria',bucarest:'Romania',sofia:'Bulgaria',zagabria:'Croazia',belgrado:'Serbia',atene:'Grecia',salonicco:'Grecia',istanbul:'Turchia',ankara:'Turchia',mosca:'Russia',moscow:'Russia','san pietroburgo':'Russia',kiev:'Ucraina',minsk:'Bielorussia',stoccolma:'Svezia',oslo:'Norvegia',copenaghen:'Danimarca',helsinki:'Finlandia',dublino:'Irlanda',reykjavik:'Islanda',riga:'Lettonia',vilnius:'Lituania',tallinn:'Estonia',bratislava:'Slovacchia',lubiana:'Slovenia',sarajevo:'Bosnia',skopje:'Macedonia del Nord',tirana:'Albania',nicosia:'Cipro','la valletta':'Malta',dubai:'Emirati Arabi Uniti','abu dhabi':'Emirati Arabi Uniti',sharjah:'Emirati Arabi Uniti',doha:'Qatar',riyadh:'Arabia Saudita',jeddah:'Arabia Saudita','kuwait city':'Kuwait',mascate:'Oman',manama:'Bahrein',amman:'Giordania',beirut:'Libano','tel aviv':'Israele',gerusalemme:'Israele','il cairo':'Egitto',cairo:'Egitto',marrakech:'Marocco',casablanca:'Marocco',tunisi:'Tunisia',algeri:'Algeria',lagos:'Nigeria',accra:'Ghana',nairobi:'Kenya',johannesburg:'Sudafrica','citta del capo':'Sudafrica',durban:'Sudafrica',pretoria:'Sudafrica',tokyo:'Giappone',tokio:'Giappone',osaka:'Giappone',kyoto:'Giappone',nagoya:'Giappone',fukuoka:'Giappone',sapporo:'Giappone',seul:'Corea del Sud',seoul:'Corea del Sud',busan:'Corea del Sud',pechino:'Cina',beijing:'Cina',shanghai:'Cina',guangzhou:'Cina',shenzhen:'Cina',chengdu:'Cina','hong kong':'Cina',taipei:'Taiwan',bangkok:'Thailandia',hanoi:'Vietnam','ho chi minh':'Vietnam',giakarta:'Indonesia',jakarta:'Indonesia','kuala lumpur':'Malaysia',singapore:'Singapore',manila:'Filippine',mumbai:'India',delhi:'India','new delhi':'India',bangalore:'India',chennai:'India',hyderabad:'India',kolkata:'India',pune:'India',karachi:'Pakistan',lahore:'Pakistan',islamabad:'Pakistan',dhaka:'Bangladesh',colombo:'Sri Lanka',kathmandu:'Nepal',teheran:'Iran',baghdad:'Iraq',sydney:'Australia',melbourne:'Australia',brisbane:'Australia',perth:'Australia',adelaide:'Australia',auckland:'Nuova Zelanda',wellington:'Nuova Zelanda','new york':'Stati Uniti','nuova york':'Stati Uniti','los angeles':'Stati Uniti',chicago:'Stati Uniti',houston:'Stati Uniti',phoenix:'Stati Uniti',philadelphia:'Stati Uniti','san antonio':'Stati Uniti','san diego':'Stati Uniti',dallas:'Stati Uniti',miami:'Stati Uniti',atlanta:'Stati Uniti',boston:'Stati Uniti',seattle:'Stati Uniti',denver:'Stati Uniti',portland:'Stati Uniti','las vegas':'Stati Uniti',toronto:'Canada',vancouver:'Canada',montreal:'Canada',calgary:'Canada',ottawa:'Canada','citta del messico':'Messico','mexico city':'Messico',guadalajara:'Messico',monterrey:'Messico',cancun:'Messico','san paolo':'Brasile','sao paulo':'Brasile','rio de janeiro':'Brasile',brasilia:'Brasile',salvador:'Brasile',fortaleza:'Brasile','buenos aires':'Argentina',cordoba:'Argentina',rosario:'Argentina',santiago:'Cile',lima:'Peru',bogota:'Colombia',cali:'Colombia',medellin:'Colombia',barranquilla:'Colombia',cartagena:'Colombia',quito:'Ecuador',guayaquil:'Ecuador',caracas:'Venezuela',montevideo:'Uruguay',asuncion:'Paraguay','la paz':'Bolivia','san jose':'Costa Rica','citta di panama':'Panama',havana:'Cuba','l avana':'Cuba','santo domingo':'Repubblica Dominicana','san juan':'Porto Rico',kingston:'Giamaica'};
+const COUNTRY_EN={italia:'Italy',francia:'France',spagna:'Spain',germania:'Germany','regno unito':'United Kingdom','stati uniti':'United States',emirati:'UAE','emirati arabi uniti':'UAE',giappone:'Japan',colombia:'Colombia',messico:'Mexico',brasile:'Brazil',argentina:'Argentina',cile:'Chile',peru:'Peru',ecuador:'Ecuador',venezuela:'Venezuela',uruguay:'Uruguay',paraguay:'Paraguay',bolivia:'Bolivia','costa rica':'Costa Rica',panama:'Panama',cuba:'Cuba',portogallo:'Portugal','paesi bassi':'Netherlands',olanda:'Netherlands',belgio:'Belgium',austria:'Austria',svizzera:'Switzerland','repubblica ceca':'Czech Republic',polonia:'Poland',ungheria:'Hungary',romania:'Romania',bulgaria:'Bulgaria',croazia:'Croatia',serbia:'Serbia',grecia:'Greece',turchia:'Turkey',russia:'Russia',ucraina:'Ukraine',svezia:'Sweden',norvegia:'Norway',danimarca:'Denmark',finlandia:'Finland',irlanda:'Ireland',islanda:'Iceland',qatar:'Qatar','arabia saudita':'Saudi Arabia',kuwait:'Kuwait',oman:'Oman',bahrein:'Bahrain',giordania:'Jordan',libano:'Lebanon',israele:'Israel',egitto:'Egypt',marocco:'Morocco',tunisia:'Tunisia',algeria:'Algeria',nigeria:'Nigeria',ghana:'Ghana',kenya:'Kenya',sudafrica:'South Africa','corea del sud':'South Korea',cina:'China',taiwan:'Taiwan',thailandia:'Thailand',vietnam:'Vietnam',indonesia:'Indonesia',malaysia:'Malaysia',singapore:'Singapore',filippine:'Philippines',india:'India',pakistan:'Pakistan',bangladesh:'Bangladesh','sri lanka':'Sri Lanka',nepal:'Nepal',iran:'Iran',iraq:'Iraq',australia:'Australia','nuova zelanda':'New Zealand',canada:'Canada'};
+// Portali principali per nazione: query mirate site: invece dei soli portali anglosassoni.
+const PORTALS_BY_COUNTRY={
+ italia:['immobiliare.it','idealista.it','casa.it','wikicasa.it','tecnocasa.it','gabetti.it'],
+ colombia:['fincaraiz.com.co','metrocuadrado.com','ciencuadras.com','properati.com.co','olx.com.co','zonaprop.com.co'],
+ 'regno unito':['rightmove.co.uk','zoopla.co.uk','onthemarket.com','primelocation.com'],
+ giappone:['suumo.jp','athome.co.jp','homes.co.jp','realestate.co.jp'],
+ russia:['cian.ru','avito.ru','domclick.ru','yandex.ru'],
+ 'emirati arabi uniti':['bayut.com','propertyfinder.ae','dubizzle.com'],
+ francia:['seloger.com','leboncoin.fr','bienici.com','pap.fr','logic-immo.com'],
+ spagna:['idealista.com','fotocasa.es','habitaclia.com','pisos.com'],
+ germania:['immobilienscout24.de','immowelt.de','immonet.de','kleinanzeigen.de'],
+ portogallo:['idealista.pt','imovirtual.com','supercasa.pt','casa.sapo.pt'],
+ 'paesi bassi':['funda.nl','pararius.com','jaap.nl'],
+ belgio:['immoweb.be','zimmo.be'],
+ austria:['willhaben.at','immobilienscout24.at'],
+ svizzera:['homegate.ch','immoscout24.ch','newhome.ch'],
+ polonia:['otodom.pl','gratka.pl','morizon.pl'],
+ 'repubblica ceca':['sreality.cz','bezrealitky.cz'],
+ ungheria:['ingatlan.com','otthonterkep.hu'],
+ romania:['imobiliare.ro','storia.ro','olx.ro'],
+ grecia:['spitogatos.gr','xe.gr'],
+ turchia:['sahibinden.com','hepsiemlak.com','emlakjet.com'],
+ 'stati uniti':['zillow.com','realtor.com','redfin.com','trulia.com','homes.com'],
+ canada:['realtor.ca','rew.ca','point2homes.com','zolo.ca'],
+ messico:['inmuebles24.com','lamudi.com.mx','vivanuncios.com.mx','propiedades.com'],
+ brasile:['zapimoveis.com.br','vivareal.com.br','olx.com.br','quintoandar.com.br'],
+ argentina:['zonaprop.com.ar','argenprop.com','mercadolibre.com.ar','properati.com.ar'],
+ cile:['portalinmobiliario.com','yapo.cl','goplaceit.com','properati.cl'],
+ peru:['urbania.pe','adondevivir.com','properati.com.pe'],
+ ecuador:['plusvalia.com','properati.com.ec','olx.com.ec'],
+ australia:['realestate.com.au','domain.com.au','realestateview.com.au'],
+ 'nuova zelanda':['realestate.co.nz','trademe.co.nz','homes.co.nz'],
+ irlanda:['daft.ie','myhome.ie'],
+ svezia:['hemnet.se','booli.se'],
+ norvegia:['finn.no'],
+ danimarca:['boligsiden.dk','home.dk'],
+ finlandia:['oikotie.fi','etuovi.com'],
+ india:['99acres.com','magicbricks.com','housing.com','squareyards.com'],
+ singapore:['propertyguru.com.sg','99.co'],
+ malaysia:['iproperty.com.my','propertyguru.com.my','mudah.my'],
+ thailandia:['ddproperty.com','fazwaz.com','hipflat.co.th'],
+ vietnam:['batdongsan.com.vn','mogi.vn'],
+ indonesia:['rumah123.com','lamudi.co.id','olx.co.id'],
+ filippine:['lamudi.com.ph','myproperty.ph'],
+ 'corea del sud':['zigbang.com','dabangapp.com','naver.com'],
+ cina:['fang.com','anjuke.com','lianjia.com','ke.com'],
+ sudafrica:['property24.com','privateproperty.co.za'],
+ egitto:['propertyfinder.eg','aqarmap.com','olx.com.eg'],
+ qatar:['propertyfinder.qa','bayut.qa'],
+ bahrein:['propertyfinder.bh','bayut.bh'],
+ 'arabia saudita':['bayut.sa','aqar.fm','haraj.com.sa'],
+};
+const CUR=[[/\bCOP\b|pesos colombianos/i,'COP'],[/\bAED\b|dirham/i,'AED'],[/£|\bGBP\b/,'GBP'],[/¥|\bJPY\b|yen/i,'JPY'],[/₽|\bRUB\b/,'RUB'],[/\bCHF\b/,'CHF'],[/US\$|\bUSD\b|\$/,'USD'],[/€|\bEUR\b|euro/i,'EUR']];
+function currencyOf(s){for(const[r,c]of CUR)if(r.test(s||''))return c;return''}
+function priceNum(s){s=String(s||'');const m=s.match(/(?:€|EUR|US\$|\$|£|¥|₽|AED|CHF|COP|USD|GBP|JPY|RUB)\s?([\d][\d.,\s]{2,})|\b([\d][\d.,\s]{2,})\s?(?:€|EUR|euro|AED|CHF|COP|USD|GBP|JPY|RUB|pesos)\b/i);if(!m)return 0;let v=(m[1]||m[2]).replace(/\s/g,'').replace(/[.,](?=\d{3}\b)/g,'').replace(',','.');const n=parseFloat(v);return n>=100&&n<1e13?n:0}
+const priceFmt=(n,cur)=>n?((cur?cur+' ':'')+Math.round(n).toLocaleString('it-IT')):'';
+function sqmNum(s){const m=String(s||'').match(/(\d{2,4})\s?(?:m²|mq|sqm|sq\.?\s?m)(?![a-z])/i);const n=m?parseInt(m[1]):0;return n>=10&&n<=5000?n:0}
+function roomsNum(s){s=norm(s);if(/monolocale|studio apartment/.test(s))return 1;if(/bilocale/.test(s))return 2;if(/trilocale/.test(s))return 3;if(/quadrilocale/.test(s))return 4;const m=s.match(/\b(\d{1,2})\s?(?:locali|camere|bedrooms?|beds?|stanze|habitaciones|quartos|zimmer|pieces|pièces)\b/);const n=m?parseInt(m[1]):0;return n>=1&&n<=20?n:0}
+const BAD=/(\/news|\/blog|\/valutazione|\/agenzia\b|vendita-case\/|vendita\/residenziale|\/categorie|[?&]pag=|property-for-sale|realestateandhomes-search|\/prezzi\b|guida|come acquistare|investire a|comprare casa a|piu costoso|area guide|\/agent\b|real estate agent|\/s\/properties|apartments for sale in|homes for sale in|properties for sale in|case in vendita a|appartamenti in vendita a|immobili in vendita a|in vendita a [a-z]+ -|for sale in [a-z]+ -|appartamenti costosi|servizi immobiliari|agenzia immobiliare|annunci immobiliari \||real estate for sale in|property for sale in|casas en venta en|inmuebles en venta en|imoveis a venda em|immobilier a vendre a|immobilien in .* kaufen)/i;
+// Omonimi da escludere: Cali != California, Mosca (Russia) != Mosca, Colorado.
+const HOMONYM={cali:/california|los angeles|san francisco|san diego/i,mosca:/colorado|\bmosca, co\b|kansas/i,moscow:/colorado|idaho|\bmoscow, id\b/i,cordoba:/argentina/i,cartagena:/espana|spain|murcia/i,santiago:/chile|compostela/i,leon:/mexico|guanajuato/i,merida:/mexico|yucatan|venezuela/i,guadalajara:/mexico|jalisco/i,valencia:/venezuela|carabobo/i,cambridge:/massachusetts|boston/i,oxford:/mississippi|ohio/i,perth:/scotland|scozia/i};
+function isListing(x,city,country){
+ const hay=norm(x.title+' '+x.url+' '+(x.description||'')),c=norm(city),alt=ALIAS[c]||'';
+ const titleUrl=norm(x.title+' '+x.url);
+ // La città deve comparire come parola intera in titolo/URL, oppure in descrizione se anche la nazione è citata.
+ const inTitle=wordIn(titleUrl,c)||(alt&&wordIn(titleUrl,alt));
+ const countryEn=COUNTRY_EN[norm(country)]||country||'';
+ const inDesc=(wordIn(hay,c)||(alt&&wordIn(hay,alt)))&&(countryEn&&wordIn(hay,countryEn)||wordIn(hay,country));
+ if(!inTitle&&!inDesc)return false;
  if(BAD.test(norm(x.url+' '+x.title)))return false;
- const specific=/\b(via|corso|viale|piazza|strada|street|road|avenue|tower|residence|lungomare|contrada)\b|\d+\s?(mq|m²|locali|bedroom)/i.test(x.title+' '+(x.description||''));
- return specific||priceNum(x.price||x.title)>=10000;
+ const hom=HOMONYM[c];if(hom&&hom.test(hay)&&!(countryEn&&wordIn(hay,countryEn)))return false;
+ if(hom&&hom.test(titleUrl))return false;
+ const specific=/\b(via|corso|viale|piazza|strada|street|road|avenue|tower|residence|lungomare|contrada|calle|carrera|avenida|rua|avenue|strasse|platz)\b|\d+\s?(mq|m²|locali|bedroom|habitaciones)/i.test(x.title+' '+(x.description||''));
+ return specific||priceNum(x.price||x.title+' '+(x.description||''))>=10000;
 }
 const cache=new Map();
 async function search(q){
- const city=(q.get('city')||'').slice(0,80),country=(q.get('country')||'').slice(0,60),rent=q.get('mode')==='rent',type=(q.get('type')||'').slice(0,30);
- const key=[norm(city),norm(country),rent?'r':'s',norm(type)].join('|');
+ const city=(q.get('city')||'').slice(0,80).trim(),zone=(q.get('zone')||'').slice(0,80).trim(),rent=q.get('mode')==='rent',type=(q.get('type')||'').slice(0,30);
+ let country=(q.get('country')||'').slice(0,60).trim();
+ if(!country)country=CITY_COUNTRY[norm(city)]||'';
+ const key=[norm(city),norm(zone),norm(country),rent?'r':'s',norm(type)].join('|');
  const hit=cache.get(key);if(hit&&Date.now()-hit.t<10*60*1000)return hit.v;
- const mode=rent?'affitto rent':'vendita sale';const cmap={giappone:'Japan',italia:'Italy',francia:'France',spagna:'Spain',germania:'Germany','regno unito':'United Kingdom','stati uniti':'United States',emirati:'UAE','emirati arabi uniti':'UAE',dubai:'Dubai'};const countryEn=cmap[norm(country)]||country;const isItaly=/^(italia|italy|)$/i.test(country);
+ const countryEn=COUNTRY_EN[norm(country)]||country;
+ const isItaly=norm(country)==='italia'||norm(country)==='italy';
+ const cityEn=ALIAS[norm(city)]||city;
+ const where=[cityEn,zone,countryEn].filter(Boolean).join(' ');
  const tp=type?(' '+type):'';
- const queries=isItaly?[
-  `${city} ${mode}${tp} appartamento prezzo site:immobiliare.it`,
-  `${city} ${mode}${tp} appartamento prezzo site:idealista.it`,
-  `${city} ${mode}${tp} casa prezzo site:casa.it OR site:wikicasa.it`,
-  `${city} ${mode} trilocale prezzo mq`,
-  `${city} ${mode} bilocale prezzo mq`,
-  `${city} ${mode} attico villa prezzo`,
-  `${city} ${mode} centro storico appartamento prezzo`,
-  `${city} ${mode}${tp} prezzo mq locali -news -blog`,
- ]:[
-  `${city} ${countryEn} property for ${rent?'rent':'sale'}${tp} price`,
-  `${city} ${countryEn} apartment for ${rent?'rent':'sale'} price site:bayut.com OR site:propertyfinder.ae OR site:rightmove.co.uk OR site:zillow.com`,
-  `${city} ${countryEn} homes for ${rent?'rent':'sale'} price listings bedrooms`,
-  `${city} ${countryEn} villa penthouse for ${rent?'rent':'sale'} price`,
-  `${city} ${countryEn} ${rent?'rent':'sale'} apartment sqm price -news -blog`,
- ];
+ const saleRent=rent?'rent':'sale';
+ let queries;
+ if(isItaly){
+  const m=rent?'affitto':'vendita';
+  queries=[
+   `${city} ${zone} ${m}${tp} appartamento prezzo site:immobiliare.it`,
+   `${city} ${zone} ${m}${tp} appartamento prezzo site:idealista.it`,
+   `${city} ${zone} ${m}${tp} casa prezzo site:casa.it OR site:wikicasa.it`,
+   `${city} ${zone} ${m} trilocale prezzo mq`,
+   `${city} ${zone} ${m} bilocale prezzo mq`,
+   `${city} ${zone} ${m} attico villa prezzo`,
+   `${city} ${zone} ${m} centro storico appartamento prezzo`,
+   `${city} ${zone} ${m}${tp} prezzo mq locali -news -blog`,
+  ];
+ }else{
+  const portals=PORTALS_BY_COUNTRY[norm(country)]||[];
+  queries=[
+   ...portals.slice(0,4).map(d=>`${where} property for ${saleRent}${tp} price site:${d}`),
+   `${where} property for ${saleRent}${tp} price`,
+   `${where} apartment house for ${saleRent} price bedrooms`,
+   `${where} villa penthouse for ${saleRent} price`,
+   `${where} ${saleRent} apartment sqm price -news -blog`,
+   `${city} ${zone} inmueble casa apartamento en ${rent?'alquiler':'venta'} precio ${countryEn}`,
+  ];
+ }
+ // Escludi gli omonimi già nella query.
+ if(norm(city)==='cali')queries=queries.map(x=>x+' -California -"Los Angeles"');
+ if(norm(city)==='mosca'||norm(city)==='moscow')queries=queries.map(x=>x+' -Colorado -Kansas -Idaho');
  let items=[];
- await Promise.all(queries.map(async x=>{
+ await Promise.all(queries.map(async(x,qi)=>{
   try{const r=await fetch('https://www.bing.com/search?format=rss&count=20&q='+encodeURIComponent(x),{headers:{'user-agent':'Mozilla/5.0'},signal:AbortSignal.timeout(8000)});const xml=await r.text();
    for(const m of xml.matchAll(/<item>([\s\S]*?)<\/item>/g)){const b=m[1],g=t=>dec((b.match(new RegExp('<'+t+'[^>]*>([\\s\\S]*?)</'+t+'>'))||[])[1]||'');items.push({title:g('title'),url:g('link'),description:g('description')})}
   }catch(e){}
-  if(process.env.TAVILY_API_KEY){try{const r=await fetch('https://api.tavily.com/search',{method:'POST',headers:{'content-type':'application/json',authorization:'Bearer '+process.env.TAVILY_API_KEY},body:JSON.stringify({query:x,max_results:20,search_depth:'basic',include_images:true}),signal:AbortSignal.timeout(10000)});const j=await r.json();const imgs=j.images||[];(j.results||[]).forEach((it,i)=>items.push({title:it.title,url:it.url,description:dec(it.content||''),image:imgs[i]||''}))}catch(e){}}
+  // Tavily solo sulle prime 4 query: crediti gratuiti limitati (1.000/mese).
+  if(process.env.TAVILY_API_KEY&&qi<4){try{const r=await fetch('https://api.tavily.com/search',{method:'POST',headers:{'content-type':'application/json',authorization:'Bearer '+process.env.TAVILY_API_KEY},body:JSON.stringify({query:x,max_results:20,search_depth:'basic',include_images:false}),signal:AbortSignal.timeout(10000)});const j=await r.json();(j.results||[]).forEach(it=>items.push({title:it.title,url:it.url,description:dec(it.content||'')}))}catch(e){}}
  }));
- const portals=['immobiliare.it','idealista.it','casa.it','wikicasa.it','tecnocasa.it','gabetti.it','remax.it','subito.it','rightmove.co.uk','zillow.com','realtor.com','bayut.com','propertyfinder.ae','propertyguru.com','suumo.jp','athome.co.jp','domain.com.au','realestate.com.au','funda.nl','daft.ie','idealista.com','habitaclia.com','seloger.com','immobilienscout24.de','luxuryestate.com','engelvoelkers.com','coldwellbanker.it','properstar.com','kyero.com','green-acres.com','cubi.estate','globallistings.com','4321property.com','untera.io','idealista.pt','imovirtual.com','supercasa.pt','fotocasa.es','pisos.com','leboncoin.fr','pap.fr','bienici.com','immowelt.de','immonet.de','willhaben.at','homegate.ch','immoscout24.ch','funda.nl','pararius.com','immoweb.be','zonaprop.com.ar','argenprop.com','inmuebles24.com','lamudi.com.mx','vivanuncios.com.mx','properati.com','goplaceit.com','yapo.cl','mercadolibre.com','olx.com','property24.com','privateproperty.co.za','bayut.com','dubizzle.com','propertyfinder.bh','propertyfinder.qa','propertyfinder.eg','aqarmap.com','haraj.com.sa','opensooq.com','99acres.com','magicbricks.com','housing.com','squareyards.com','iproperty.com.my','propertyguru.com.sg','propertyguru.com.my','ddproperty.com','fazwaz.com','hipflat.co.th','batdongsan.com.vn','mogi.vn','rumah123.com','lamudi.co.id','lamudi.com.ph','myproperty.ph','suumo.jp','athome.co.jp','homes.co.jp','realestate.co.jp','zigbang.com','dabangapp.com','fang.com','anjuke.com','lianjia.com','ke.com','century21.com','realtor.ca','rew.ca','point2homes.com','rentals.ca','domain.com.au','realestate.com.au','realestate.co.nz','trademe.co.nz','homes.co.nz','daft.ie','myhome.ie','rightmove.co.uk','zoopla.co.uk','onthemarket.com','primelocation.com','hemnet.se','booli.se','finn.no','otodom.pl','gratka.pl','sreality.cz','reality.sk','ingatlan.com','imobiliare.ro','alo.bg','njuskalo.hr','nekretnine.rs','halooglasi.com','spitogatos.gr','xe.gr','sahibinden.com','hepsiemlak.com','emlakjet.com'];
- const seen=new Set();items=items.filter(it=>{try{const u=new URL(it.url),k=u.hostname+u.pathname;if(seen.has(k))return false;seen.add(k);return (portals.some(d=>u.hostname.endsWith(d))||/immobil|realestate|real-estate|property|properties|homes|house|casa|case|appart|villa|estate|mls|listing|rent|affitt|vendita|inmueble|imovel|logement|wohnung|makler/.test(u.hostname))&&!/(facebook|instagram|youtube|tiktok|wikipedia|google|bing|linkedin|twitter|x\.com)/.test(u.hostname)&&(isItaly||!u.hostname.endsWith('.it'))&&/casa|immobil|appart|villa|property|home|house|apartment|vendita|affitto|sale|rent|prezzo|price/i.test(it.title+' '+it.description)}catch(e){return false}});
- items=items.filter(it=>isListing(it,city)).slice(0,90);
+ const knownPortals=[...new Set(Object.values(PORTALS_BY_COUNTRY).flat())];
+ const seen=new Set(),seenTitle=new Set();
+ items=items.filter(it=>{try{const u=new URL(it.url),k=u.hostname+u.pathname;
+   if(seen.has(k))return false;seen.add(k);
+   const tk=norm(it.title).replace(/[^a-z0-9]/g,'').slice(0,90);
+   if(tk.length>25&&seenTitle.has(tk))return false;seenTitle.add(tk);
+   return (knownPortals.some(d=>u.hostname.endsWith(d))||/immobil|realestate|real-estate|property|properties|homes|house|casa|case|appart|villa|estate|mls|listing|rent|affitt|vendita|inmueble|imovel|logement|wohnung|makler|fincaraiz|metrocuadrado/.test(u.hostname))
+    &&!/(facebook|instagram|youtube|tiktok|wikipedia|google|bing|linkedin|twitter|x\.com)/.test(u.hostname)
+    &&(isItaly||!u.hostname.endsWith('.it'))
+    &&/casa|immobil|appart|villa|property|home|house|apartment|vendita|affitto|sale|rent|prezzo|price|venta|alquiler|venda/i.test(it.title+' '+it.description)
+ }catch(e){return false}});
+ items=items.filter(it=>isListing(it,city,country)).slice(0,90);
  const results=[];let idx=0;
  async function worker(){while(idx<items.length){const it=items[idx++];
-  let image=it.image||'',desc=it.description;
-  try{const r=await fetch(it.url,{headers:{'user-agent':'Mozilla/5.0'},signal:AbortSignal.timeout(4000)});const h=(await r.text()).slice(0,400000);const metas=[...h.matchAll(/<meta[^>]+>/gi)].map(m=>m[0]);const meta=k=>{const m=metas.find(x=>new RegExp('(property|name)=["\']'+k+'["\']','i').test(x));return m?dec((m.match(/content=["\']([^"\']+)/i)||[])[1]||''):''};image=meta('og:image')||meta('twitter:image')||image;desc=meta('og:description')||desc;if(!image){const ims=[...h.matchAll(/https?:\/\/[^"' ]+\.(?:jpg|jpeg|png|webp)(?:\?[^"' ]*)?/gi)].map(m=>m[0]).filter(u=>!/logo|footer|icon|sprite|avatar/i.test(u));image=ims.sort((a,b)=>b.length-a.length)[0]||''}}catch(e){}
-  const all=it.title+' '+desc,pn=priceNum(all),sn=sqmNum(all),rn=roomsNum(all);
-  results.push({title:it.title,url:it.url,description:desc.slice(0,420),image,price:pn?price(all):'',priceNum:pn,sqm:sn?sn+' mq':'',sqmNum:sn,rooms:rn?rn+' locali':'',roomsNum:rn,eurMq:(pn&&sn)?Math.round(pn/sn):0,source:new URL(it.url).hostname.replace(/^www\./,'')});
+  let image='',desc=it.description;
+  try{const r=await fetch(it.url,{headers:{'user-agent':'Mozilla/5.0'},signal:AbortSignal.timeout(4000)});const h=(await r.text()).slice(0,400000);const metas=[...h.matchAll(/<meta[^>]+>/gi)].map(m=>m[0]);const meta=k=>{const m=metas.find(x=>new RegExp('(property|name)=["\']'+k+'["\']','i').test(x));return m?dec((m.match(/content=["\']([^"\']+)/i)||[])[1]||''):''};image=meta('og:image')||meta('twitter:image')||'';desc=meta('og:description')||desc;if(!image){const ims=[...h.matchAll(/https?:\/\/[^"' ]+\.(?:jpg|jpeg|png|webp)(?:\?[^"' ]*)?/gi)].map(m=>m[0]).filter(u=>!/logo|footer|icon|sprite|avatar/i.test(u));image=ims.sort((a,b)=>b.length-a.length)[0]||''}}catch(e){}
+  const all=it.title+' '+desc,pn=priceNum(all),sn=sqmNum(all),rn=roomsNum(all),cur=currencyOf(all)||(isItaly?'EUR':'');
+  results.push({title:it.title,url:it.url,description:desc.slice(0,420),image,price:pn?priceFmt(pn,cur):'',priceNum:pn,currency:cur,sqm:sn?sn+' mq':'',sqmNum:sn,rooms:rn?rn+' locali':'',roomsNum:rn,eurMq:(pn&&sn&&cur==='EUR')?Math.round(pn/sn):0,pricePerSqm:(pn&&sn)?Math.round(pn/sn):0,zoneMatched:zone?wordIn(all,zone):false,source:new URL(it.url).hostname.replace(/^www\./,'')});
  }}
  await Promise.all(Array.from({length:12},worker));
- results.sort((a,b)=>((b.image?2:0)+(b.priceNum?2:0)+(b.sqmNum?1:0)+(b.roomsNum?1:0))-((a.image?2:0)+(a.priceNum?2:0)+(a.sqmNum?1:0)+(a.roomsNum?1:0)));
- const prices=results.map(r=>r.priceNum).filter(x=>x>0).sort((a,b)=>a-b),emq=results.map(r=>r.eurMq).filter(x=>x>300&&x<30000).sort((a,b)=>a-b);
+ // Se la zona è scelta e ci sono abbastanza annunci di quella zona, mostra solo quelli; altrimenti tutti, con quelli di zona prima.
+ let final=results;
+ if(zone){const zm=results.filter(r=>r.zoneMatched);if(zm.length>=5)final=zm;}
+ final.sort((a,b)=>(((b.zoneMatched?3:0)+(b.image?2:0)+(b.priceNum?2:0)+(b.sqmNum?1:0)+(b.roomsNum?1:0))-((a.zoneMatched?3:0)+(a.image?2:0)+(a.priceNum?2:0)+(a.sqmNum?1:0)+(a.roomsNum?1:0))));
  const med=a=>a.length?a[Math.floor(a.length/2)]:0;
- const out={city,country,count:results.length,sources:[...new Set(results.map(r=>r.source))],medianPrice:med(prices),medianEurMq:med(emq),results,updated:new Date().toISOString()};
+ // Mediana solo nella valuta dominante: mai sommare euro, dollari e pesos.
+ const byCur={};final.forEach(r=>{if(r.priceNum&&r.currency)(byCur[r.currency]=byCur[r.currency]||[]).push(r.priceNum)});
+ const domCur=Object.keys(byCur).sort((a,b)=>byCur[b].length-byCur[a].length)[0]||'';
+ const prices=(byCur[domCur]||[]).sort((a,b)=>a-b);
+ const emq=final.map(r=>r.eurMq).filter(x=>x>300&&x<30000).sort((a,b)=>a-b);
+ const out={city,zone,country,count:final.length,sources:[...new Set(final.map(r=>r.source))],currency:domCur,medianPrice:med(prices),medianEurMq:med(emq),results:final,updated:new Date().toISOString()};
  cache.set(key,{t:Date.now(),v:out});return out;
 }
+// Zone suggerite per città (tendina in ricerca e valutazione).
+const ZONES={
+ milano:['Centro / Duomo','Brera','Navigli','Isola','Porta Romana','Porta Venezia','CityLife','San Siro','Bicocca / Niguarda','Lambrate','NoLo','Porta Nuova'],
+ roma:['Centro Storico','Trastevere','Prati','EUR','San Giovanni','Monteverde','Parioli','Ostiense','Testaccio','Flaminio','Appio Latino','Tiburtina'],
+ napoli:['Centro Storico','Chiaia','Vomero','Posillipo','Fuorigrotta','Mergellina','Arenella','Sanità'],
+ torino:['Centro','Crocetta','San Salvario','Vanchiglia','Aurora','Santa Rita','Mirafiori','Borgo Po'],
+ firenze:['Centro Storico','Oltrarno','Campo di Marte','Novoli','Isolotto','San Frediano'],
+ venezia:['San Marco','Cannaregio','Dorsoduro','Castello','Santa Croce','Lido','Mestre'],
+ bologna:['Centro','Santo Stefano','Saragozza','San Donato','Bolognina','Murri'],
+ genova:['Centro','Carignano','Albaro','Foce','Sampierdarena','Nervi'],
+ palermo:['Centro','Politeama','Mondello','Borgo Vecchio','Uditore'],
+ bari:['Centro / Murat','Poggiofranco','San Pasquale','Japigia','Torre a Mare','Palese'],
+ catania:['Centro','Borgo','Ognina','San Giovanni Galermo'],
+ verona:['Centro Storico','Borgo Trento','Borgo Roma','San Zeno','Veronetta'],
+ padova:['Centro','Arcella','Guizza','Forcellini'],
+ trieste:['Centro','Barcola','San Giovanni','Opicina'],
+ brescia:['Centro','San Polo','Mompiano','Brescia Due'],
+ parma:['Centro','Oltretorrente','Cittadella'],
+ modena:['Centro','Buon Pastore','San Faustino'],
+ perugia:['Centro','Elce','San Sisto'],
+ cagliari:['Centro','Poetto','Pirri','Is Mirrionis'],
+ rimini:['Centro','Marina Centro','Viserbella','Rivabella'],
+ salerno:['Centro','Pastena','Torrione'],
+ sassari:['Centro','Latte Dolce','Li Punti'],
+ latina:['Centro','Latina Scalo','Borgo Piave'],
+ monza:['Centro','San Fruttuoso','Triante'],
+ siracusa:['Ortigia','Centro','Tiche'],
+ pescara:['Centro','Portanuova','Colli'],
+ bergamo:['Città Alta','Città Bassa','Redona'],
+ trento:['Centro','Cristo Re','Povo'],
+ vicenza:['Centro','Laghetto','Pomari'],
+ bolzano:['Centro','Gries','Oltrisarco'],
+ novara:['Centro','Sant\'Agabio','Veveri'],
+ ancona:['Centro','Posatora','Torrette'],
+ arezzo:['Centro','Saione','Olmo'],
+ udine:['Centro','San Gottardo','Cussignacco'],
+ lecce:['Centro Storico','Santa Rosa','Leuca'],
+ pesaro:['Centro','Baia Flaminia','Villa Fastiggi'],
+ alessandria:['Centro','Cristo','Spinetta'],
+ pisa:['Centro','Porta a Lucca','Cisanello'],
+ catanzaro:['Centro','Lido','Sala'],
+ pistoia:['Centro','Bottegone','Sant\'Agostino'],
+ lucca:['Centro Storico','San Concordio','Sant\'Anna'],
+ brindisi:['Centro','Casale','Commenda'],
+ treviso:['Centro','San Paolo','Fiera'],
+ como:['Centro','Camerlata','Breccia'],
+ varese:['Centro','Biumo','Sant\'Ambrogio'],
+ molfetta:['Centro','Lungomare','Madonna dei Martiri','Zona Industriale'],
+ bisceglie:['Centro','Lungomare','Sant\'Andrea'],
+ bitonto:['Centro Storico','Palombaio','Mariotto'],
+ trani:['Centro','Lungomare','Colonna'],
+ giovinazzo:['Centro','Lungomare','Terza Cala'],
+ terlizzi:['Centro','Zona Industriale'],
+ ruvo:['Centro Storico','Zona Industriale'],
+ corato:['Centro','Zona Industriale'],
+ londra:['Central London','Kensington','Chelsea','Notting Hill','Camden','Islington','Hackney','Greenwich','Richmond','Hampstead','Fulham','Clapham'],
+ london:['Central London','Kensington','Chelsea','Notting Hill','Camden','Islington','Hackney','Greenwich','Richmond','Hampstead','Fulham','Clapham'],
+ parigi:['Le Marais','Saint-Germain','Montmartre','Bastille','Latin Quarter','Canal Saint-Martin','Batignolles','Belleville'],
+ paris:['Le Marais','Saint-Germain','Montmartre','Bastille','Latin Quarter','Canal Saint-Martin','Batignolles','Belleville'],
+ berlino:['Mitte','Kreuzberg','Prenzlauer Berg','Charlottenburg','Friedrichshain','Neukölln','Schöneberg'],
+ berlin:['Mitte','Kreuzberg','Prenzlauer Berg','Charlottenburg','Friedrichshain','Neukölln','Schöneberg'],
+ madrid:['Centro','Salamanca','Chamberí','Malasaña','Chueca','Retiro','Arganzuela','Tetuán'],
+ barcellona:['Eixample','Gràcia','Gothic Quarter','El Born','Sants','Les Corts','Sarrià','Poblenou'],
+ barcelona:['Eixample','Gràcia','Gothic Quarter','El Born','Sants','Les Corts','Sarrià','Poblenou'],
+ lisbona:['Baixa','Chiado','Alfama','Príncipe Real','Campo de Ourique','Avenidas Novas','Parque das Nações'],
+ amsterdam:['Centrum','Jordaan','De Pijp','Oud-West','Oost','Noord','Zuid'],
+ bruxelles:['Centre','Ixelles','Saint-Gilles','Etterbeek','Uccle','Schaerbeek'],
+ vienna:['Innere Stadt','Leopoldstadt','Landstraße','Wieden','Neubau','Josefstadt','Döbling'],
+ zurigo:['Altstadt','Enge','Wiedikon','Hottingen','Oerlikon','Seefeld'],
+ ginevra:['Eaux-Vives','Plainpalais','Champel','Carouge','Pâquis'],
+ praga:['Staré Město','Vinohrady','Žižkov','Holešovice','Smíchov','Dejvice'],
+ varsavia:['Śródmieście','Mokotów','Wola','Praga-Południe','Żoliborz','Ursynów'],
+ budapest:['Belváros','Terézváros','Erzsébetváros','Józsefváros','Buda Castle','Újbuda'],
+ atene:['Plaka','Kolonaki','Koukaki','Exarcheia','Pangrati','Glyfada'],
+ istanbul:['Beyoğlu','Beşiktaş','Kadıköy','Üsküdar','Şişli','Fatih','Bakırköy'],
+ mosca:['Central','Arbat','Tverskoy','Zamoskvorechye','Khamovniki','Presnensky','Yakimanka'],
+ moscow:['Central','Arbat','Tverskoy','Zamoskvorechye','Khamovniki','Presnensky','Yakimanka'],
+ dubai:['Downtown Dubai','Dubai Marina','Jumeirah Lake Towers','Business Bay','Palm Jumeirah','Jumeirah Village Circle','Arabian Ranches','Dubai Hills','Jumeirah','Deira'],
+ 'abu dhabi':['Corniche','Al Reem Island','Saadiyat Island','Yas Island','Khalifa City','Al Raha Beach'],
+ doha:['West Bay','The Pearl','Lusail','Al Sadd','Msheireb'],
+ riyadh:['Al Olaya','Al Malaz','Hittin','Al Nakheel','Diplomatic Quarter'],
+ 'il cairo':['Zamalek','Maadi','New Cairo','Heliopolis','Garden City','Nasr City'],
+ marrakech:['Medina','Guéliz','Hivernage','Palmeraie','Agdal'],
+ tokyo:['Shinjuku','Shibuya','Minato','Chiyoda','Setagaya','Meguro','Nakano','Toshima','Chuo','Koto'],
+ tokio:['Shinjuku','Shibuya','Minato','Chiyoda','Setagaya','Meguro','Nakano','Toshima','Chuo','Koto'],
+ osaka:['Kita','Chuo','Nishi','Tennoji','Yodogawa','Abeno'],
+ kyoto:['Nakagyo','Higashiyama','Sakyo','Kita','Ukyo'],
+ seul:['Gangnam','Mapo','Jongno','Jung','Yongsan','Seongdong','Songpa'],
+ seoul:['Gangnam','Mapo','Jongno','Jung','Yongsan','Seongdong','Songpa'],
+ pechino:['Dongcheng','Xicheng','Chaoyang','Haidian','Fengtai','Shijingshan'],
+ shanghai:['Huangpu','Jing\'an','Xuhui','Pudong','Changning','Yangpu'],
+ bangkok:['Sukhumvit','Silom','Sathorn','Thonglor','Ari','Chatuchak'],
+ singapore:['Orchard','Marina Bay','Tiong Bahru','Holland Village','Tampines','Woodlands'],
+ 'kuala lumpur':['KLCC','Bangsar','Mont Kiara','Damansara','Cheras','Ampang'],
+ manila:['Makati','Bonifacio Global City','Quezon City','Pasig','Mandaluyong'],
+ giakarta:['Central Jakarta','South Jakarta','Kemang','Menteng','Kelapa Gading'],
+ jakarta:['Central Jakarta','South Jakarta','Kemang','Menteng','Kelapa Gading'],
+ mumbai:['Bandra','Andheri','Powai','Lower Parel','Juhu','Colaba','Malad'],
+ delhi:['South Delhi','Connaught Place','Karol Bagh','Dwarka','Rohini','Saket'],
+ bangalore:['Koramangala','Indiranagar','Whitefield','HSR Layout','Jayanagar','Hebbal'],
+ sydney:['CBD','Surry Hills','Bondi','Manly','Newtown','Chatswood','Parramatta'],
+ melbourne:['CBD','Fitzroy','Richmond','South Yarra','Brunswick','St Kilda','Footscray'],
+ auckland:['CBD','Ponsonby','Parnell','Newmarket','Takapuna','Mount Eden'],
+ 'new york':['Manhattan','Brooklyn','Queens','Bronx','Staten Island','Upper West Side','Upper East Side','Williamsburg','Astoria','Harlem'],
+ 'los angeles':['Downtown','Santa Monica','Venice','Silver Lake','West Hollywood','Beverly Hills','Pasadena','Long Beach'],
+ chicago:['Loop','Lincoln Park','Logan Square','Hyde Park','Wicker Park','River North'],
+ miami:['Brickell','Miami Beach','Wynwood','Coral Gables','Coconut Grove','Little Havana'],
+ houston:['Downtown','Montrose','The Heights','Midtown','River Oaks','Katy'],
+ toronto:['Downtown','Yorkville','Liberty Village','Leslieville','The Beaches','North York','Etobicoke','Scarborough'],
+ vancouver:['Downtown','Kitsilano','Mount Pleasant','Commercial Drive','West End','Yaletown'],
+ montreal:['Downtown','Plateau Mont-Royal','Mile End','Griffintown','Verdun','Outremont'],
+ 'citta del messico':['Condesa','Roma Norte','Polanco','Coyoacán','Narvarte','Del Valle','Santa Fe','Centro Histórico'],
+ 'mexico city':['Condesa','Roma Norte','Polanco','Coyoacán','Narvarte','Del Valle','Santa Fe','Centro Histórico'],
+ 'san paolo':['Pinheiros','Vila Madalena','Moema','Itaim Bibi','Jardins','Perdizes','Santana','Mooca'],
+ 'sao paulo':['Pinheiros','Vila Madalena','Moema','Itaim Bibi','Jardins','Perdizes','Santana','Mooca'],
+ 'rio de janeiro':['Copacabana','Ipanema','Leblon','Botafogo','Flamengo','Barra da Tijuca','Tijuca'],
+ 'buenos aires':['Palermo','Recoleta','Belgrano','San Telmo','Caballito','Puerto Madero','Núñez'],
+ santiago:['Providencia','Las Condes','Vitacura','Ñuñoa','Santiago Centro','La Reina'],
+ lima:['Miraflores','San Isidro','Barranco','Surco','La Molina','San Borja'],
+ bogota:['Chapinero','Usaquén','Zona Rosa','Chicó','La Candelaria','Suba','Engativá'],
+ cali:['San Fernando','Granada','Ciudad Jardín','El Peñón','Normandía','Valle del Lili','Pance','San Antonio','Versalles','Tequendama'],
+ medellin:['El Poblado','Laureles','Envigado','Belén','Sabaneta','Robledo'],
+ barranquilla:['Riomar','Alto Prado','Villa Country','El Golf','Ciudad Jardín'],
+ cartagena:['Bocagrande','Castillogrande','Manga','Centro Histórico','Crespo','Zona Norte'],
+ quito:['La Carolina','González Suárez','Cumbayá','Centro Histórico','La Mariscal','Valle de los Chillos'],
+ caracas:['Altamira','Las Mercedes','Chacao','El Hatillo','La Castellana'],
+ montevideo:['Pocitos','Punta Gorda','Carrasco','Ciudad Vieja','Cordón','Malvín'],
+ 'citta del capo':['City Bowl','Sea Point','Camps Bay','Constantia','Claremont','Observatory','Woodstock'],
+ 'cape town':['City Bowl','Sea Point','Camps Bay','Constantia','Claremont','Observatory','Woodstock'],
+ johannesburg:['Sandton','Rosebank','Melville','Parkhurst','Fourways','Randburg','Soweto'],
+ nairobi:['Westlands','Kilimani','Karen','Lavington','Runda','Upper Hill'],
+ lagos:['Lekki','Ikoyi','Victoria Island','Ikeja','Ajah','Surulere'],
+};
+const GENERIC_ZONES=['Centro','Periferia','Zona residenziale','Zona nord','Zona sud','Zona est','Zona ovest'];
+function zonesFor(city){return ZONES[norm(city)]||GENERIC_ZONES}
+if(require.main===module){
 http.createServer(async(req,res)=>{
  const u=new URL(req.url,'http://x');
- if(u.pathname==='/api/health'){res.writeHead(200,{'content-type':'application/json'});res.end(JSON.stringify({ok:true,om:'home'}));return}
- if(u.pathname==='/api/search'){try{const j=await search(u.searchParams);res.writeHead(200,{'content-type':'application/json','cache-control':'public,max-age=300'});res.end(JSON.stringify(j))}catch(e){res.writeHead(500,{'content-type':'application/json'});res.end(JSON.stringify({error:String(e),results:[]}))}return}
+ const json=(code,obj)=>{res.writeHead(code,{'content-type':'application/json','cache-control':'public,max-age=300','x-content-type-options':'nosniff'});res.end(JSON.stringify(obj))};
+ if(u.pathname==='/api/health'){json(200,{ok:true,om:'home'});return}
+ if(u.pathname==='/api/zones'){const city=(u.searchParams.get('city')||'').slice(0,80);json(200,{city,country:CITY_COUNTRY[norm(city)]||'',zones:zonesFor(city),generic:!ZONES[norm(city)]});return}
+ if(u.pathname==='/api/search'){try{json(200,await search(u.searchParams))}catch(e){json(500,{error:String(e),results:[]})}return}
  const f=u.pathname==='/'?'index.html':u.pathname.slice(1);
  if(!/^[\w.-]+$/.test(f)||!fs.existsSync(path.join(__dirname,f))){res.writeHead(404);res.end('not found');return}
  const ct=f.endsWith('.js')?'text/javascript':f.endsWith('.xml')?'application/xml':f.endsWith('.jpg')||f.endsWith('.jpeg')?'image/jpeg':f.endsWith('.png')?'image/png':f.endsWith('.txt')?'text/plain':'text/html; charset=utf-8';
- res.writeHead(200,{'content-type':ct,'cache-control':f==='index.html'?'no-cache':'public,max-age=86400'});
+ res.writeHead(200,{'content-type':ct,'cache-control':f==='index.html'?'no-cache':'public,max-age=86400','x-content-type-options':'nosniff'});
  fs.createReadStream(path.join(__dirname,f)).pipe(res);
 }).listen(process.env.PORT||3000);
+}
+module.exports={norm,wordIn,priceNum,currencyOf,sqmNum,roomsNum,isListing,zonesFor,CITY_COUNTRY,ALIAS,PORTALS_BY_COUNTRY};
