@@ -1841,6 +1841,30 @@ const server=http.createServer(async(req,res)=>{
    lastExternalDiagnostics:lastExternalDiagnostics||null,
    caches:{searchEntries:cache.size,stayEntries:stayCache.size},
    note:'Nessuna chiave o credenziale esposta: solo stati, HTTP e conteggi.'});return}
+
+ if(u.pathname==='/api/analytics/pageview'&&req.method==='POST'){
+  if(searchRateLimited(req)){json(429,{error:'Troppe richieste'});return}
+  let raw='';for await(const c of req){raw+=c;if(raw.length>4096)break}
+  let b={};try{b=JSON.parse(raw||'{}')}catch(e){}
+  json(202,{ok:true,...APP.recordAnalytics(req,b)});return;
+ }
+ if(u.pathname==='/api/admin/analytics'){
+  if(!APP.isAdminReq(req)){json(401,{error:'Token admin richiesto.'});return}
+  json(200,APP.analyticsReport(u.searchParams.get('days')||30));return;
+ }
+ if(u.pathname==='/admin/analytics'){
+  const nonce=crypto.randomBytes(16).toString('base64');
+  res.writeHead(200,{'content-type':'text/html; charset=utf-8','cache-control':'private,no-store','x-robots-tag':'noindex,nofollow',...secH(req,nonce)});
+  res.end(`<!doctype html><html lang="it"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="robots" content="noindex,nofollow"><title>OM Analytics privato</title><style nonce="${nonce}">body{font-family:Arial,sans-serif;margin:0;background:#07111f;color:#fff}main{max-width:1100px;margin:auto;padding:24px}.card{background:#fff;color:#111;border-radius:18px;padding:18px;margin:14px 0}input,button,select{font-size:16px;padding:12px;border-radius:10px}button{background:#d90429;color:#fff;border:0;font-weight:700}.grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(240px,1fr));gap:14px}li{display:flex;justify-content:space-between;border-bottom:1px solid #ddd;padding:7px 0}small{color:#cbd8e8}</style></head><body><main><h1>OM Analytics privato</h1><p><small>Solo per Paolo. Il token resta nella sessione del browser e non viene mostrato.</small></p><div class="card"><label>Token admin OM <input id="t" type="password" autocomplete="current-password"></label> <select id="d"><option value="7">7 giorni</option><option value="30" selected>30 giorni</option><option value="90">90 giorni</option><option value="180">180 giorni</option></select> <button id="b">Apri statistiche</button><p id="msg"></p></div><section id="out"></section></main><script nonce="${nonce}">
+const $=id=>document.getElementById(id);$('t').value=sessionStorage.getItem('omAdminToken')||'';
+const list=(title,a)=>'<div class="card"><h2>'+title+'</h2><ul>'+(a.length?a.map(x=>'<li><span></span><b>'+x.count+'</b></li>').join(''):'<li>Nessun dato</li>')+'</ul></div>';
+async function load(){const token=$('t').value.trim();if(!token){$('msg').textContent='Inserisci il token admin OM.';return}sessionStorage.setItem('omAdminToken',token);$('msg').textContent='Carico...';
+const r=await fetch('/api/admin/analytics?days='+$('d').value,{headers:{'x-om-admin':token}});const j=await r.json();if(!r.ok){$('msg').textContent=j.error||'Accesso negato';return}$('msg').textContent='';
+$('out').innerHTML='<div class="grid"><div class="card"><h2>Visite pagina</h2><strong style="font-size:42px">'+j.totals.views+'</strong></div><div class="card"><h2>Visitatori stimati</h2><strong style="font-size:42px">'+j.totals.visitors+'</strong></div></div><div class="card"><h2>Andamento giornaliero</h2><ul>'+j.daily.map(x=>'<li><span>'+x.day+'</span><b>'+x.views+' visite · '+x.visitors+' visitatori</b></li>').join('')+'</ul></div><div class="grid">'+list('Pagine/sezioni',j.pages)+list('Paesi',j.countries)+list('Città approssimative',j.cities)+list('Dispositivi',j.devices)+list('Browser',j.browsers)+list('Provenienza',j.referrers)+list('Lingue',j.languages)+'</div><p><small>'+j.privacy+'</small></p>';
+const groups=[$('out').querySelectorAll('.grid .card ul')];let gi=0;[j.pages,j.countries,j.cities,j.devices,j.browsers,j.referrers,j.languages].forEach(a=>{const ul=document.querySelectorAll('#out .grid .card ul')[gi+2];if(ul)a.forEach((x,i)=>{if(ul.children[i])ul.children[i].firstChild.textContent=x.name});gi++});}
+$('b').onclick=load;if($('t').value)load();
+</script></body></html>`);return;
+ }
  if(u.pathname==='/api/health'){json(200,healthDiagnostics());return}
  if(u.pathname==='/api/zones'){const city=(u.searchParams.get('city')||'').slice(0,80);json(200,{city,country:CITY_COUNTRY[norm(city)]||'',zones:zonesFor(city),generic:!ZONES[norm(city)]});return}
  if(u.pathname==='/api/ai-parse'){const q=u.searchParams.get('q')||'';let prev=null;try{prev=JSON.parse((u.searchParams.get('prev')||'').slice(0,2000)||'null')}catch(e){}

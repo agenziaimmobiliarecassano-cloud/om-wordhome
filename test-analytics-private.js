@@ -1,0 +1,12 @@
+const assert=require('assert');process.env.OM_ADMIN_TOKEN='test-token-analytics';
+const APP=require('./app.js');APP._reset();
+const req={headers:{'x-forwarded-for':'203.0.113.9','user-agent':'Mozilla/5.0 (iPhone) AppleWebKit Safari/605','cf-ipcountry':'IT','cf-ipcity':'Molfetta'},socket:{}};
+assert.equal(APP.recordAnalytics(req,{page:'/#soggiorni',referrer:'https://www.google.com/',language:'it-IT',width:390}).recorded,true);
+APP.recordAnalytics(req,{page:'/#market',language:'it-IT',width:390});
+const r=APP.analyticsReport(30);
+assert.equal(r.totals.views,2);assert.equal(r.totals.visitors,1);
+assert.equal(r.countries[0].name,'IT');assert.equal(r.cities[0].name,'Molfetta');
+assert.equal(r.devices[0].name,'Mobile');assert.equal(r.browsers[0].name,'Safari');
+assert(!JSON.stringify(APP._store().analytics).includes('203.0.113.9'));
+assert.equal(APP.recordAnalytics({headers:{dnt:'1'},socket:{}},{}).recorded,false);
+console.log('analytics-private OK');

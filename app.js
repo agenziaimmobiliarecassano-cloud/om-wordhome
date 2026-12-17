@@ -343,7 +343,7 @@ async function sendResetEmail(u) {
   return sendEmail(u.email, t.resetSubject, t.reset(u.name, publicBase() + '/?reset=' + raw));
 }
 
-function emptyStore() { return { _v: 0, users: [], sessions: {}, listings: [], profiles: [], notifications: [], bookings: [], serviceRequests: [], contacts: [], favorites: [], reviews: [], messages: [], myHomes: [], reportLog: [], visits: [], teamInvites: [], events: [], blockedUsers: [], hostTaskState: [], professionals: [], marketListings: [], marketOrders: [], quoteRequests: [], onboardingDrafts: [] }; }
+function emptyStore() { return { _v: 0, users: [], sessions: {}, listings: [], profiles: [], notifications: [], bookings: [], serviceRequests: [], contacts: [], favorites: [], reviews: [], messages: [], myHomes: [], reportLog: [], visits: [], teamInvites: [], events: [], blockedUsers: [], hostTaskState: [], professionals: [], marketListings: [], marketOrders: [], quoteRequests: [], onboardingDrafts: [], analytics: { days: {} } }; }
 let store = emptyStore();
 const DATA_FILE = process.env.OM_DATA_FILE || '';
 if (DATA_FILE) { try { store = Object.assign(emptyStore(), JSON.parse(fs.readFileSync(DATA_FILE, 'utf8'))); } catch (e) { /* primo avvio */ } }
@@ -437,6 +437,49 @@ function save() {
   });
 }
 const flushSave = async () => { while (saveWaiters.length || savePending) await Promise.all([saveQueue, new Promise(r => setTimeout(r, 60))]); };
+
+// Analytics privato aggregato: nessun IP in chiaro, nessun cookie analytics.
+function analyticsClean(v,max=80){return String(v||'').replace(/[<>"'\\]/g,'').trim().slice(0,max)||'Sconosciuto'}
+function analyticsDevice(ua,width){ua=String(ua||'');if(/ipad|tablet/i.test(ua)||(width>=768&&width<1024&&/android/i.test(ua)))return'Tablet';if(/mobi|iphone|android/i.test(ua)||width<768)return'Mobile';return'Desktop'}
+function analyticsBrowser(ua){ua=String(ua||'');if(/edg\//i.test(ua))return'Edge';if(/opr\/|opera/i.test(ua))return'Opera';if(/firefox\//i.test(ua))return'Firefox';if(/chrome\/|crios\//i.test(ua))return'Chrome';if(/safari\//i.test(ua))return'Safari';return'Altro'}
+function analyticsBump(obj,key){key=analyticsClean(key);obj[key]=(obj[key]||0)+1}
+function recordAnalytics(req,b={}){
+ if(String(req.headers.dnt||'')==='1')return{recorded:false,reason:'dnt'};
+ if(!store.analytics||typeof store.analytics!=='object')store.analytics={days:{}};
+ if(!store.analytics.days)store.analytics.days={};
+ const day=new Date().toISOString().slice(0,10);
+ const cutoff=new Date(Date.now()-180*86400000).toISOString().slice(0,10);
+ for(const d of Object.keys(store.analytics.days))if(d<cutoff)delete store.analytics.days[d];
+ const d=store.analytics.days[day]||(store.analytics.days[day]={views:0,visitors:{},pages:{},countries:{},cities:{},devices:{},browsers:{},referrers:{},languages:{}});
+ const ip=String(req.headers['x-forwarded-for']||req.socket?.remoteAddress||'').split(',')[0].trim();
+ const ua=String(req.headers['user-agent']||'').slice(0,300);
+ const pepper=process.env.OM_ADMIN_TOKEN||'om-analytics-local';
+ const visitor=crypto.createHmac('sha256',pepper).update(day+'|'+ip+'|'+ua).digest('hex').slice(0,24);
+ d.views++;d.visitors[visitor]=1;
+ let page=analyticsClean(b.page,120);if(!page.startsWith('/'))page='/'+page;page=page.split('?')[0];
+ analyticsBump(d.pages,page);
+ const country=analyticsClean(req.headers['cf-ipcountry']||req.headers['x-country-code']||req.headers['x-geo-country']||'Sconosciuto',60);
+ const cityRaw=req.headers['cf-ipcity']||req.headers['x-geo-city']||'';
+ let city='Sconosciuta';try{city=analyticsClean(decodeURIComponent(String(cityRaw)),80)}catch(e){city=analyticsClean(cityRaw,80)}
+ analyticsBump(d.countries,country);analyticsBump(d.cities,city);
+ analyticsBump(d.devices,analyticsDevice(ua,Number(b.width)||0));
+ analyticsBump(d.browsers,analyticsBrowser(ua));
+ let ref='Diretto';try{if(b.referrer)ref=new URL(String(b.referrer)).hostname||'Diretto'}catch(e){}
+ analyticsBump(d.referrers,ref);
+ analyticsBump(d.languages,analyticsClean(b.language,20));
+ save();return{recorded:true};
+}
+function analyticsReport(days=30){
+ const n=Math.min(180,Math.max(1,Number(days)||30));
+ const since=new Date(Date.now()-(n-1)*86400000).toISOString().slice(0,10);
+ const all=(store.analytics&&store.analytics.days)||{};
+ const out={generatedAt:now(),days:n,totals:{views:0,visitors:0},daily:[],pages:{},countries:{},cities:{},devices:{},browsers:{},referrers:{},languages:{},privacy:'Aggregato, IP non salvato in chiaro, visitatori stimati con hash giornaliero, retention 180 giorni.'};
+ for(const day of Object.keys(all).sort()){if(day<since)continue;const d=all[day];const visitors=Object.keys(d.visitors||{}).length;out.totals.views+=d.views||0;out.totals.visitors+=visitors;out.daily.push({day,views:d.views||0,visitors});
+  for(const k of['pages','countries','cities','devices','browsers','referrers','languages'])for(const [name,count] of Object.entries(d[k]||{}))out[k][name]=(out[k][name]||0)+count;}
+ for(const k of['pages','countries','cities','devices','browsers','referrers','languages'])out[k]=Object.entries(out[k]).sort((a,b)=>b[1]-a[1]).slice(0,30).map(([name,count])=>({name,count}));
+ return out;
+}
+
 function storeDiagnostics() {
   return { version: store._v || 0, baseVersion, queuePending: savePending,
     persistent: SB_ON && sbLoaded, supabaseConfigured: SB_ON, dataFile: !!DATA_FILE,
@@ -2558,4 +2601,4 @@ async function handle(req, res, u) {
   return false;
 }
 
-module.exports = { M14, validDataMedia, stripImageMetadata, cleanImage, purgeRetention, PRIVACY_VERSION, TERMS_VERSION, RETENTION, authContext, csrfOk, isAdminReq, parseItalianAmount, PUBLISHER_TYPES, PUBLISHER_LABELS, LISTING_TTL_DAYS, MAX_PHOTOS, searchListings, similarListings, logEvent, isLiveListing, effectiveStatus, publishedAtOf, expiresAtOf, priceHistoryOf, floorNumberOf, energyClassOf, canonicalStayType, STAY_TYPES, STAY_TYPE_LABELS, publicListing, listingRating, teamAccess, publicVisit, publicInvite, TEAM_ROLES, parseIcsDates, parseCsv, parseXmlListings, QUICK_REPLIES, emailConfig, sendEmail, init, persistent: () => SB_ON && sbLoaded, persistenceError: () => sbError, handle, register, login, validateListing, validateProfile, matchReasons, runMatchesForListing, runMatchesForProfile, alertDue, createBooking, createServiceRequest, createContact, EMAIL_TEMPLATES, pickLang, SERVICES, stayQuote, stayAvailable, CANCELLATION_POLICIES, REVIEW_CATEGORIES, REVIEW_CATEGORY_LABELS, BOOKING_PENDING_HOURS, cancellationPolicyOf, cancellationTerms, cancellationOutcome, stripeStatus, emailStatus, PROFESSIONAL_CATEGORIES: ['agenzia-immobiliare','agente-immobiliare','architetto','ingegnere','avvocato','commercialista','impresa-edile','artigiano','pulizie','fotografo','trasporti','consulente','altro'], MARKET_CATEGORIES: ['arredamento','elettrodomestici','materiali-edili','attrezzi','giardino','illuminazione','servizi-casa','altro'], storeDiagnostics, backupExport, logStructured, flushSave, save, expirePendingBookings, bookingExpiresAt, isBlocked, publicReview, hostRevenue, hostTasks, dashboardSeries, funnelFrom, toCsv, _store: () => store, _reset: () => { store = emptyStore(); baseVersion = 0; saveConflict = null; lastSaveError = ''; }, _recentLogs: () => recentLogs };
+module.exports = { M14, validDataMedia, stripImageMetadata, cleanImage, purgeRetention, PRIVACY_VERSION, TERMS_VERSION, RETENTION, authContext, csrfOk, isAdminReq, parseItalianAmount, PUBLISHER_TYPES, PUBLISHER_LABELS, LISTING_TTL_DAYS, MAX_PHOTOS, searchListings, similarListings, logEvent, isLiveListing, effectiveStatus, publishedAtOf, expiresAtOf, priceHistoryOf, floorNumberOf, energyClassOf, canonicalStayType, STAY_TYPES, STAY_TYPE_LABELS, publicListing, listingRating, teamAccess, publicVisit, publicInvite, TEAM_ROLES, parseIcsDates, parseCsv, parseXmlListings, QUICK_REPLIES, emailConfig, sendEmail, init, persistent: () => SB_ON && sbLoaded, persistenceError: () => sbError, handle, register, login, validateListing, validateProfile, matchReasons, runMatchesForListing, runMatchesForProfile, alertDue, createBooking, createServiceRequest, createContact, EMAIL_TEMPLATES, pickLang, SERVICES, stayQuote, stayAvailable, CANCELLATION_POLICIES, REVIEW_CATEGORIES, REVIEW_CATEGORY_LABELS, BOOKING_PENDING_HOURS, cancellationPolicyOf, cancellationTerms, cancellationOutcome, stripeStatus, emailStatus, PROFESSIONAL_CATEGORIES: ['agenzia-immobiliare','agente-immobiliare','architetto','ingegnere','avvocato','commercialista','impresa-edile','artigiano','pulizie','fotografo','trasporti','consulente','altro'], MARKET_CATEGORIES: ['arredamento','elettrodomestici','materiali-edili','attrezzi','giardino','illuminazione','servizi-casa','altro'], storeDiagnostics, backupExport, recordAnalytics, analyticsReport, logStructured, flushSave, save, expirePendingBookings, bookingExpiresAt, isBlocked, publicReview, hostRevenue, hostTasks, dashboardSeries, funnelFrom, toCsv, _store: () => store, _reset: () => { store = emptyStore(); baseVersion = 0; saveConflict = null; lastSaveError = ''; }, _recentLogs: () => recentLogs };
