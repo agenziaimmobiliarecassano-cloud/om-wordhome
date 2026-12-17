@@ -16,6 +16,15 @@ const singles=[
  ['London','Regno Unito',{title:'2 bedroom flat for sale in London - Camden Road',url:'https://www.rightmove.co.uk/properties/123456790',description:'2 bedroom flat London £650,000'}],
  ['Roma','Italia',{title:'Trilocale in vendita a Roma - Via Tuscolana 100',url:'https://www.immobiliare.it/annunci/87654321/',description:'Trilocale Roma 90 mq 350.000 €'}],
  ['Parigi','Francia',{title:'Appartement a vendre a Paris - Rue de Rivoli 10, 3 pieces',url:'https://www.seloger.com/annonces/12345678.htm',description:'Appartement Paris 80 mq 900.000 €'}],
+ // Titoli UK tipici reali (Londra live 0 dopo d012e60): vie col nome di
+ // altre città, singolo Zoopla "property", titolo solo-indirizzo.
+ ['Londra','Regno Unito',{title:'3 bedroom terraced house for sale in Liverpool Road, Islington, London N1',url:'https://www.rightmove.co.uk/properties/123456790',description:'3 bedroom house £1,250,000 London'}],
+ ['Londra','Regno Unito',{title:'1 bedroom apartment for sale in Manchester Road, Isle of Dogs, London E14',url:'https://www.rightmove.co.uk/properties/123456791',description:'1 bedroom apartment £425,000 London'}],
+ ['Londra','Regno Unito',{title:'3 bed terraced house for sale in Birmingham Road, London',url:'https://www.zoopla.co.uk/for-sale/details/65432102/',description:'3 bed house £800,000 London'}],
+ ['Londra','Regno Unito',{title:'2 bed property for sale in Islington, London N1',url:'https://www.zoopla.co.uk/for-sale/details/65432103/',description:'2 bed property £700,000 London'}],
+ ['Londra','Regno Unito',{title:'2 bedroom flat for sale in Fulham Road, London SW6',url:'https://www.onthemarket.com/details/12345678/',description:'2 bedroom flat £750,000 London'}],
+ ['Londra','Regno Unito',{title:'2 bedroom apartment for sale in Greenwich, London SE10',url:'https://www.primelocation.com/for-sale/details/65432104/',description:'2 bedroom apartment £550,000 London'}],
+ ['Londra','Regno Unito',{title:'Camden Road, London NW1 9AA',url:'https://www.rightmove.co.uk/properties/123456794',description:'2 bedroom flat £650,000. 1,000 properties for sale in London'}],
 ];
 for(const [c,co,x] of singles)t('singolo resta '+x.title,S.isListing(x,c,co,{})===true);
 t('London non mismatch per Londra',S.cityMismatch(singles[3][2],'Londra')===false);
@@ -28,6 +37,9 @@ const aggregates=[
  ['Londra','Regno Unito',{title:'Properties for sale in London - Rightmove',url:'https://www.rightmove.co.uk/property-for-sale/in-London.html',description:'Properties London'}],
  ['Milano','Italia',{title:'Trilocale in vendita a Monza - Via Roma 10',url:'https://www.immobiliare.it/annunci/11111111/',description:'Trilocale Monza 90 mq 300.000 €'}],
  ['Verona','Italia',{title:'Trilocale in vendita a Isola della Scala - Via Roma 10',url:'https://www.immobiliare.it/annunci/22222222/',description:'Trilocale Isola della Scala 90 mq 180.000 €'}],
+ ['Londra','Regno Unito',{title:'Property for sale in London',url:'https://www.zoopla.co.uk/for-sale/property/london/',description:'Property London'}],
+ ['Londra','Regno Unito',{title:'Properties for sale in London',url:'https://www.onthemarket.com/for-sale/property/london/',description:'Properties London'}],
+ ['Londra','Regno Unito',{title:'2 bedroom flat for sale in Liverpool',url:'https://www.rightmove.co.uk/properties/123456795',description:'2 bedroom flat Liverpool £250,000'}],
 ];
 for(const [c,co,x] of aggregates)t('aggregato/fuori resta fuori '+x.title,S.isListing(x,c,co,{})===false);
 
@@ -59,9 +71,17 @@ for(const [c,co,x] of aggregates)t('aggregato/fuori resta fuori '+x.title,S.isLi
  t('Exa tutte 8 query Italia',calls.length===8);
  const mi2=await S.search(new URLSearchParams({city:'Milano',country:'Italia',mode:'sale'}));
  t('cache hit valida',mi2.cache==='hit'&&mi2.count===mi.count);
+ t('GBP £650,000',S.priceInfo('£650,000',{}).n===650000&&S.priceInfo('£650,000',{}).currency==='GBP');
+ t('GBP guide price',S.priceInfo('Guide price £1,250,000',{}).n===1250000);
+ const before=calls.length;
  const lo=await S.search(new URLSearchParams({city:'Londra',country:'Regno Unito',mode:'sale'}));
+ const loCalls=calls.slice(before);
  t('search Londra >0',lo.count>=1&&lo.results.some(r=>/Camden/.test(r.title)));
  t('search Londra aggregato fuori',!lo.results.some(r=>/^Flats for sale/.test(r.title)));
+ t('query Londra specifiche bedroom',loCalls.length===8&&loCalls.every(c=>/bedroom|house|apartment/.test(c.query)));
+ t('query Londra niente generica property listing',loCalls.every(c=>!/property listing/.test(c.query)));
+ t('query Londra niente spagnolo',loCalls.every(c=>!/inmueble/.test(c.query)));
+ t('Exa includeDomains UK',['rightmove.co.uk','zoopla.co.uk','onthemarket.com','primelocation.com'].every(d=>loCalls.some(c=>(c.includeDomains||[]).includes(d))));
  t('cache negativa corta 60s',S.NEGATIVE_CACHE_SHORT_MS===60000&&S.NEGATIVE_CACHE_MS===300000);
  console.log(`\n${pass} passati, ${fail} falliti`);
  process.exit(fail?1:0);

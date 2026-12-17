@@ -593,8 +593,10 @@ function extractGeo(html){
 // ne "for sale in London -": sono titoli di schede singole dei portali
 // ("Trilocale in vendita a Milano - Via Rasori 12"). Le categorie plurali
 // ("Appartamenti in vendita a Milano", "Flats for sale in London") le
-// scarta isCategoryPage.
-const BAD=/(\/news|\/blog|\/valutazione|\/agenzia\b|vendita-case\/|vendita\/residenziale|\/categorie|[?&]pag=|property-for-sale|realestateandhomes-search|\/prezzi\b|guida|come acquistare|investire a|comprare casa a|piu costoso|area guide|\/agent\b|real estate agent|\/s\/properties|apartments for sale in|homes for sale in|properties for sale in|case in vendita a|appartamenti in vendita a|immobili in vendita a|appartamenti costosi|servizi immobiliari|agenzia immobiliare|annunci immobiliari \||real estate for sale in|property for sale in|casas en venta en|inmuebles en venta en|imoveis a venda em|immobilier a vendre a|immobilien in .* kaufen)/i;
+// scarta isCategoryPage. Idem "property for sale in": singolo Zoopla
+// "2 bed property for sale in Islington, London" restare; la categoria
+// "Property for sale in London" la scarta isCategoryPage.
+const BAD=/(\/news|\/blog|\/valutazione|\/agenzia\b|vendita-case\/|vendita\/residenziale|\/categorie|[?&]pag=|property-for-sale|realestateandhomes-search|\/prezzi\b|guida|come acquistare|investire a|comprare casa a|piu costoso|area guide|\/agent\b|real estate agent|\/s\/properties|apartments for sale in|homes for sale in|properties for sale in|case in vendita a|appartamenti in vendita a|immobili in vendita a|appartamenti costosi|servizi immobiliari|agenzia immobiliare|annunci immobiliari \||real estate for sale in|casas en venta en|inmuebles en venta en|imoveis a venda em|immobilier a vendre a|immobilien in .* kaufen)/i;
 // Pagine categoria/lista dei portali (live Milano: "Quadrilocali in vendita
 // a Milano", "Monolocali...", "Appartamenti in vendita a Milano" da Exa):
 // mai schede singole, anche se la descrizione cita mq/locali/prezzi medi.
@@ -614,7 +616,12 @@ function isCategoryPage(x,city){
  const path=u?norm(u.pathname):norm(x.url||'');
  const title=normCategoryText(x.title||'').replace(/\s*[-|]\s*(immobiliare\.it|idealista(\.it|\.com)?|casa\.it|wikicasa\.it|tecnocasa\.it|gabetti\.it|rightmove|zoopla|zillow|realtor\.com|fotocasa|bayut|propertyfinder).*$/,'').trim();
  const singleUrl=/\/(annunci|annuncio|immobile|listing|listings|inmueble|imovel|objekt|expose|homedetails|properties|property)\/[^/]*\d{4,}/.test(path)||/\/\d{6,}(\/|$|\.html)/.test(path)||/details-\d{4,}/.test(path);
- const hasAddress=/\b(via|corso|viale|piazza|strada|lungomare|contrada|street|road|avenue|calle|carrera|avenida|rua|strasse|platz)\b\s+[a-z]/.test(title);
+ // Indirizzo EN suffisso ("Camden Road, London NW1 9AA"): il pattern
+ // prefisso via/street+nome non lo vedeva e il titolo solo-indirizzo
+ // cadeva come aggregato se la descrizione citava conteggi portale.
+ const hasAddress=/\b(via|corso|viale|piazza|strada|lungomare|contrada|street|road|avenue|calle|carrera|avenida|rua|strasse|platz)\b\s+[a-z]/.test(title)
+  ||/\b[a-z]{3,}\s+(road|street|avenue|square|lane|drive|place|hill|grove|crescent|terrace|close|court|walk|row|gardens|broadway|embankment)\b/.test(title)
+  ||/\b[a-z]{1,2}\d[a-z\d]?\s+\d[a-z]{2}\b/.test(title);
  const desc=normCategoryText(x.description||'');
  // Aggregato vistocasa residuo live f312111/8df950d: titolo solo
  // "Molfetta", descrizione "80 risultat i Vendita / Affitto Molfetta
@@ -737,6 +744,10 @@ function cityMismatch(x,city){
   // Nome via, non comune: "via Roma 10 a Verona" resta Verona.
   if(new RegExp('\\b(via|corso|viale|piazza|strada|lungomare|contrada)\\s+'+escRe(k)+'\\b').test(title)
      &&!new RegExp('\\b(a|in|comune di)\\s+'+escRe(k)+'\\b').test(title))continue;
+  // Via EN col nome di un'altra città: "Liverpool Road, Islington,
+  // London", "Manchester Road", "Birmingham Road" sono vie londinesi,
+  // non annunci di Liverpool/Manchester/Birmingham (Londra live 0).
+  if(new RegExp('\\b'+escRe(k)+'\\s+(road|street|avenue|square|lane|drive|place|hill|grove|crescent|terrace|close|court|walk|row|gardens|broadway|embankment)\\b').test(title))continue;
   // Il comune diverso è nel titolo: la città cercata vale solo se è
   // anch'essa luogo esplicito nel titolo (non provincia/vicino/zona).
   const otherExplicit=new RegExp('(^|[^a-z0-9])(a|in|di|comune di)?\\s*'+escRe(k)+'([^a-z0-9]|$)').test(title);
@@ -1082,7 +1093,6 @@ async function search(q){
  const countryEn=COUNTRY_EN[norm(country)]||country;
  const isItaly=norm(country)==='italia'||norm(country)==='italy';
  const cityEn=ALIAS[norm(city)]||city;
- const where=[cityEn,zone,countryEn].filter(Boolean).join(' ');
  const tp=type?(' '+type):'';
  const saleRent=rent?'rent':'sale';
  let queries;
@@ -1100,13 +1110,18 @@ async function search(q){
   ];
  }else{
   const portals=PORTALS_BY_COUNTRY[norm(country)]||[];
+  // Query specifiche per tipologia come quelle italiane (trilocale/via):
+  // la generica "property listing for sale" su Rightmove/Zoopla/
+  // OnTheMarket restituiva solo pagine categoria -> Londra live 0.
+  const typologies=['2 bedroom flat apartment','3 bedroom house','1 bedroom apartment flat','4 bedroom house apartment'];
+  const hispanic=['spagna','messico','argentina','cile','peru','ecuador','venezuela','uruguay','paraguay','bolivia','costa rica','panama','cuba','colombia'].includes(norm(country));
   queries=[
-   ...portals.slice(0,4).map(d=>`${where} property listing for ${saleRent}${tp} price bedrooms site:${d}`),
-   `${where} property for ${saleRent}${tp} price`,
-   `${where} apartment house for ${saleRent} price bedrooms`,
-   `${where} villa penthouse for ${saleRent} price`,
-   `${where} ${saleRent} apartment sqm price -news -blog`,
-   `${city} ${zone} inmueble casa apartamento en ${rent?'alquiler':'venta'} precio ${countryEn}`,
+   ...portals.slice(0,4).map((d,i)=>`${cityEn} ${zone} ${typologies[i]} for ${saleRent}${tp} price address ${countryEn} site:${d}`),
+   `${cityEn} ${zone} 2 bedroom flat for ${saleRent}${tp} price address ${countryEn}`,
+   `${cityEn} ${zone} house apartment for ${saleRent} price bedrooms address ${countryEn}`,
+   `${cityEn} ${zone} villa penthouse apartment for ${saleRent} price ${countryEn}`,
+   `${cityEn} ${zone} ${saleRent} apartment house sqm price -news -blog ${countryEn}`,
+   ...(hispanic?[`${city} ${zone} inmueble casa apartamento en ${rent?'alquiler':'venta'} precio ${countryEn}`]:[]),
   ];
  }
  // Escludi gli omonimi già nella query.
