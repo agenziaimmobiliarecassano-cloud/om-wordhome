@@ -269,13 +269,17 @@
   async function loadMy() {
     if (!token) return;
     try {
-      const [mine, bk, fav] = await Promise.all([api('/api/my/listings'), api('/api/bookings'), api('/api/favorites').catch(() => ({ favorites: [] }))]);
+      const [mine, bk, fav, msgs] = await Promise.all([api('/api/my/listings'), api('/api/bookings'), api('/api/favorites').catch(() => ({ favorites: [] })), api('/api/messages').catch(() => ({ received: [], sent: [] }))]);
       $('omMyBox').innerHTML =
         '<h3>I tuoi annunci (' + mine.listings.length + ')</h3>' + (mine.listings.map(L =>
           '<div class="notif"><b>' + esc(L.title) + '</b> · ' + esc(L.city) + ' · ' + money(L.price, L.currency) + ' · ' + esc(L.status) + ' · ' + (L.views || 0) + ' visite' +
           ' <a href="/annuncio/' + L.id + '" target="_blank" rel="noopener"><b>Pagina pubblica</b></a>' +
           ' <button class="btn" type="button" data-pause="' + L.id + '" data-status="' + L.status + '">' + (L.status === 'pausa' ? 'Riattiva' : 'Pausa') + '</button>' +
-          ' <button class="btn" type="button" data-del="' + L.id + '" style="background:#101826">Elimina</button></div>').join('') || '<p class="lead">Nessun annuncio pubblicato.</p>') +
+          ' <button class="btn" type="button" data-del="' + L.id + '" style="background:#101826">Elimina</button>' +
+          (L.operation === 'soggiorno' ? ' <a class="btn" href="/api/listings/' + L.id + '/calendar.ics">📅 Calendario iCal</a>' : '') + '</div>').join('') || '<p class="lead">Nessun annuncio pubblicato.</p>') +
+        '<h3>Messaggi tramite OM (' + msgs.received.length + ' ricevuti · ' + msgs.sent.length + ' inviati)</h3>' +
+        (msgs.received.map(m => '<div class="notif"><b>' + esc(m.listingTitle) + '</b> · ' + esc(m.fromName) + '<br>' + esc(m.text) + '<br><small>' + new Date(m.createdAt).toLocaleString('it-IT') + '</small></div>').join('') || '<p class="lead">Nessun messaggio ricevuto.</p>') +
+        '<p><button class="btn" type="button" id="omExport" style="background:#101826">⬇️ Esporta i miei dati OM (GDPR)</button></p>' +
         '<h3>Preferiti (' + fav.favorites.length + ')</h3>' + (fav.favorites.map(f =>
           '<div class="notif"><a href="' + esc(f.url) + '" target="_blank" rel="noopener"><b>' + esc(f.title) + '</b></a>' + (f.city ? ' · ' + esc(f.city) : '') +
           ' <button class="btn" type="button" data-favdel="' + f.id + '" style="background:#101826">Rimuovi</button></div>').join('') || '<p class="lead">Nessun preferito salvato.</p>') +
@@ -283,7 +287,8 @@
         bk.received.map(b => '<div class="notif"><b>' + esc(b.listingTitle) + '</b> · ' + esc(b.name) + ' · ' + b.checkIn + ' → ' + b.checkOut +
           ' · ' + b.guests + ' ospiti · ' + money(b.quote.total, b.quote.currency) + ' · ' + esc(b.email) + ' · ' + esc(b.status) +
           (b.status === 'richiesta inviata' ? ' <button class="btn" type="button" data-bk="' + b.id + '" data-bkstatus="confermata">Conferma</button> <button class="btn" type="button" data-bk="' + b.id + '" data-bkstatus="rifiutata" style="background:#101826">Rifiuta</button>' : '') + '</div>').join('') +
-        bk.sent.map(b => '<div class="notif read"><b>' + esc(b.listingTitle) + '</b> · ' + b.checkIn + ' → ' + b.checkOut + ' · ' + esc(b.status) + '</div>').join('');
+        bk.sent.map(b => '<div class="notif read"><b>' + esc(b.listingTitle) + '</b> · ' + b.checkIn + ' → ' + b.checkOut + ' · ' + esc(b.status) +
+          (b.status === 'confermata' ? ' <button class="btn" type="button" data-review="' + b.id + '">⭐ Recensisci soggiorno</button><span id="rev-' + b.id + '"></span>' : '') + '</div>').join('');
       document.querySelectorAll('[data-pause]').forEach(btn => btn.onclick = async () => {
         await api('/api/listings/' + btn.dataset.pause, { method: 'PATCH', body: { status: btn.dataset.status === 'pausa' ? 'pubblicato' : 'pausa' } });
         loadMy(); loadListings(); loadStays();
@@ -295,6 +300,21 @@
         try { await api('/api/bookings/' + btn.dataset.bk, { method: 'PATCH', body: { status: btn.dataset.bkstatus } }); }
         catch (e) { alert(e.message); }
         loadMy();
+      });
+      const ex = $('omExport'); if (ex) ex.onclick = async () => {
+        const d = await api('/api/me/export');
+        const a = document.createElement('a');
+        a.href = URL.createObjectURL(new Blob([JSON.stringify(d, null, 2)], { type: 'application/json' }));
+        a.download = 'om-i-miei-dati.json'; a.click(); URL.revokeObjectURL(a.href);
+      };
+      document.querySelectorAll('[data-review]').forEach(btn => btn.onclick = () => {
+        const box = $('rev-' + btn.dataset.review); if (!box) return;
+        box.innerHTML = ' <select class="revStars"><option value="5">⭐⭐⭐⭐⭐</option><option value="4">⭐⭐⭐⭐</option><option value="3">⭐⭐⭐</option><option value="2">⭐⭐</option><option value="1">⭐</option></select>' +
+          ' <input class="revText" placeholder="Com’è andato il soggiorno?" maxlength="1000"> <button class="btn" type="button" class="revGo">Invia recensione</button> <span class="revOut"></span>';
+        box.querySelector('button').onclick = async () => {
+          try { await api('/api/reviews', { method: 'POST', body: { bookingId: btn.dataset.review, stars: box.querySelector('.revStars').value, text: box.querySelector('.revText').value } }); box.innerHTML = ' <b>✅ Recensione pubblicata, grazie.</b>'; loadListings(); }
+          catch (e) { box.querySelector('.revOut').textContent = e.message; }
+        };
       });
       document.querySelectorAll('[data-del]').forEach(btn => btn.onclick = async () => {
         if (!confirm('Eliminare questo annuncio da OM?')) return;
@@ -310,7 +330,8 @@
     try {
       const r = await api('/api/search-profiles', { method: 'POST', body: {
         operation: $('prOp').value, city: $('prCity').value, zone: $('prZone').value, type: $('prType').value,
-        budgetMax: $('prBudget').value, roomsMin: $('prRooms').value, sqmMin: $('prSqm').value,
+        budgetMax: $('prBudget').value, budgetMin: $('prBudgetMin') ? $('prBudgetMin').value : '', roomsMin: $('prRooms').value, sqmMin: $('prSqm').value,
+        bathroomsMin: $('prBaths') ? $('prBaths').value : '', freeText: $('prFree') ? $('prFree').value : '', frequency: $('prFreq') ? $('prFreq').value : 'subito',
         features: $('prFeatures').value.split(',').map(s => s.trim()).filter(Boolean),
         channel: $('prChannel').value, consent: $('prConsent').checked } });
       out.innerHTML = '<b>Scheda attiva.</b> Immobili già su OM adatti a te: <b>' + r.matchesFound + '</b> (vedi notifiche). ' +
@@ -437,17 +458,33 @@
       (L.bedrooms ? '<span class="badge">🛏️ ' + L.bedrooms + ' camere</span>' : '') + (L.bathrooms ? '<span class="badge">🚿 ' + L.bathrooms + ' bagni</span>' : '') +
       (L.maxGuests ? '<span class="badge">👥 max ' + L.maxGuests + ' ospiti</span>' : '') + (L.energyClass ? '<span class="badge">⚡ ' + esc(L.energyClass) + '</span>' : '') +
       (L.features || []).map(f => '<span class="badge">' + esc(f) + '</span>').join('') + '</div>' +
-      (L.cin ? '<p class="src">CIN: ' + esc(L.cin) + '</p>' : '') + total + videoEmbed(L) +
+      (L.cin ? '<p class="src">CIN: ' + esc(L.cin) + '</p>' : '') +
+      (L.reviewsCount ? '<p class="src">⭐ ' + String(L.ratingAvg).replace('.', ',') + '/5 · ' + L.reviewsCount + ' recensioni verificate OM</p>' : '') + total + videoEmbed(L) +
       '<p class="acts" style="margin-top:10px">' +
       '<a href="' + esc(L.mapUrl) + '" target="_blank" rel="noopener">🗺️ Posizione</a>' +
       ((L.floorplan || L.floorplanUrl) ? '<a href="' + esc(L.floorplan || L.floorplanUrl) + '" target="_blank" rel="noopener">📐 Planimetria</a>' : '') +
       (wa ? '<a href="https://wa.me/' + wa + '?text=' + encodeURIComponent('Ciao, ho visto su OM: ' + L.title) + '" target="_blank" rel="noopener">💬 WhatsApp</a>' : '') +
       (L.contactEmail ? '<a href="mailto:' + esc(L.contactEmail) + '?subject=' + encodeURIComponent('OM: ' + L.title) + '">✉️ Email</a>' : '<a href="#richiesta-servizio">✉️ Richiesta a OM</a>') + '</p>' +
+      '<button class="btn" type="button" data-msg="' + L.id + '" style="background:#101826">✉️ Messaggio tramite OM</button><div id="msg-' + L.id + '"></div> ' +
+      '<a class="btn" href="https://wa.me/?text=' + encodeURIComponent('Guarda su OM: ' + L.title + ' ' + location.origin + '/annuncio/' + L.id) + '" target="_blank" rel="noopener">💬 Condividi</a> ' +
       (L.operation === 'soggiorno' ? '<button class="btn" type="button" data-book="' + L.id + '">Richiedi prenotazione</button><div id="book-' + L.id + '"></div>' : '') +
       '<p class="src">Pubblicato su OM da ' + esc(L.ownerName) + ' · ' + esc(L.moderation) +
       ' · <a href="#" data-report="' + L.id + '">Segnala annuncio</a></p></div></article>';
   }
   function bindCards(root) {
+    root.querySelectorAll('[data-msg]').forEach(btn => btn.onclick = () => {
+      const box = $('msg-' + btn.dataset.msg); if (!box) return;
+      if (!token) { box.innerHTML = '<p class="lead">Accedi o crea un account gratis per scrivere tramite OM.</p>'; if (window.omOpenAuth) window.omOpenAuth('register'); return; }
+      box.innerHTML = '<form class="omform" style="grid-template-columns:1fr;box-shadow:none;padding:10px 0">' +
+        '<div class="field"><label>Messaggio all’inserzionista (tramite OM)</label><textarea class="msgText" rows="3" maxlength="2000" placeholder="Buongiorno, l’immobile è ancora disponibile? Vorrei informazioni su…"></textarea></div>' +
+        '<button class="go" type="submit" style="padding:13px">Invia tramite OM</button><div class="msgOut" aria-live="polite"></div></form>';
+      box.querySelector('form').onsubmit = async e => {
+        e.preventDefault();
+        const out = box.querySelector('.msgOut'); out.textContent = 'Invio…';
+        try { const r = await api('/api/messages', { method: 'POST', body: { listingId: btn.dataset.msg, text: box.querySelector('.msgText').value } }); out.innerHTML = '<b>✅ ' + esc(r.note) + '</b>'; }
+        catch (err) { out.textContent = err.message; }
+      };
+    });
     root.querySelectorAll('[data-report]').forEach(a => a.onclick = async e => {
       e.preventDefault();
       try { const r = await api('/api/listings/' + a.dataset.report + '/report', { method: 'POST' }); a.textContent = r.message; } catch (err) { a.textContent = err.message; }
@@ -619,6 +656,16 @@
       if (!$('stOut').value || $('stOut').value <= $('stIn').value) $('stOut').value = iso(new Date(Date.parse($('stIn').value) + 2 * 86400000));
     };
   })();
-  renderAccount(); loadListings(); loadStays();
+  async function loadAgencies() {
+    const box = $('omAgencies'); if (!box) return;
+    try {
+      const d = await api('/api/agencies');
+      box.innerHTML = d.agencies.length ? d.agencies.map(g =>
+        '<div class="notif"><b>' + esc(g.agencyName) + '</b> · ' + esc([g.city, g.country].filter(Boolean).join(', ')) +
+        ' · ' + g.listings + ' annunci su OM (' + g.operations.map(esc).join(', ') + ')</div>').join('')
+        : '<p class="lead">Ancora nessuna agenzia con annunci pubblicati su OM: la prima può essere la tua.</p>';
+    } catch (e) { box.innerHTML = ''; }
+  }
+  renderAccount(); loadListings(); loadStays(); loadAgencies();
   if (token) api('/api/me').then(r => { user = r.user; localStorage.setItem('omUser', JSON.stringify(user)); renderAccount(); }).catch(() => { saveSellDraft(); setAuth('', null); if (sellFlow.sellOpen || sellFlow.pending) { pendingSell = true; sellFlow.sellOpen = false; saveSellFlow(); openAuth('register', { forSell: true }); } });
 })();

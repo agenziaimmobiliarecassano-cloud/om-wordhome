@@ -100,15 +100,38 @@ function priceInfo(s,opts){
   if(/^\s*(\/|a|per)\s*(notte|night)\b/i.test(c.after))return false;
   if(!rent&&/^\s*(\/|al|per|a)?\s*(mese|mensil\w*|month|monthly)\b/i.test(c.after))return false;
   if(/(spese|condominial\w*|rata|mutuo|caparra|cauzione|deposito|agenzia|notaio|tasse|imposte|sconto|ribasso|al mq|per mq|prezzo al|costo al)[^€$£¥₽\d]{0,25}$/i.test(c.before))return false;
+  if(/(per sq\.?\s?ft|sq\.?\s?ft|price per|rate per|aed\/sq\.?\s?ft)\s*[:=]?\s*$/i.test(c.before))return false;
   if(/^\s*(di\s+)?(sconto|ribasso)\b/i.test(c.after))return false;
   return true;
  }).map(c=>({...c,score:(/\b(prezzo|price|vendita|affitto|sale|rent|venta|alquiler)\b[^€$£¥₽\d]{0,30}$/i.test(c.before)?2:0)-(/\b(da|a partire da|from|starting at)\s*$/i.test(c.before)?1:0)}));
- // Tetto plausibilita per singolo annuncio, per valuta: una pagina agenzia
- // con "AED 500.000.000" non deve diventare il prezzo di una scheda.
+ // Tetto e pavimento plausibilita per singolo annuncio, per valuta: una
+ // pagina agenzia con "AED 500.000.000" non deve diventare il prezzo di una
+ // scheda, e un valore al mq/al piede non deve diventare prezzo vendita
+ // (live Dubai 2026-12-17: villa "Garden Homes Frond L" AED 10.853,
+ // AED 22/mq, mentre la descrizione diceva 58,000,000).
  const CAP={EUR:1e8,USD:1.5e8,GBP:1e8,CHF:1e8,AED:2.5e8,JPY:2e10,RUB:1e10,COP:1e11};
- const plausible=cands.filter(c=>rent?(c.n>=50&&c.n<=100000):(c.n>=10000&&c.n<=(CAP[c.currency]||1e8)));
+ const FLOOR={EUR:10000,USD:20000,GBP:20000,CHF:20000,AED:100000,JPY:1000000,RUB:300000,COP:20000000};
+ const plausible=cands.filter(c=>rent?(c.n>=50&&c.n<=100000):(c.n>=(FLOOR[c.currency]||10000)&&c.n<=(CAP[c.currency]||1e8)));
  plausible.sort((a,b)=>b.score-a.score||a.index-b.index);
- return plausible[0]?{n:plausible[0].n,currency:plausible[0].currency}:{n:0,currency:''};
+ if(plausible[0])return{n:plausible[0].n,currency:plausible[0].currency};
+ if(rent)return{n:0,currency:''};
+ // Importo grande senza valuta accanto ("58,000,000 - Property Finder"):
+ // vale solo se nel testo c'e una valuta di contesto e l'importo e da
+ // prezzo vendita (separatori migliaia, sopra il pavimento di quella
+ // valuta, non mq/locali/anno). Altrimenti prezzo assente, mai inventato.
+ const ctxCur=(opts&&opts.currency)||currencyOf(s);
+ if(!ctxCur)return{n:0,currency:''};
+ const bare=[];const bre=/(?<![\d.,])(\d{1,3}(?:[.,\s]\d{3}){1,3})(?![\d.,])/g;let bm;
+ while((bm=bre.exec(s))){
+  const n=parseAmountToken(bm[1]);if(!n)continue;
+  const before=s.slice(Math.max(0,bm.index-50),bm.index),after=s.slice(bm.index+bm[0].length,bm.index+bm[0].length+35);
+  if(/^\s*(mq|m²|m2|sqm|sq\.?\s?ft|ft2|ft²|locali|camere|bedrooms?|bagni|bathrooms?|ospiti|guests)\b/i.test(after))continue;
+  if(/(mq|m²|sq\.?\s?ft|superficie|area|plot|locali|camere|bedrooms?|anno|year|telefono|phone|tel\.?|id|ref|codice)[^€$£¥₽\d]{0,20}$/i.test(before))continue;
+  if(n<(FLOOR[ctxCur]||10000)||n>(CAP[ctxCur]||1e8))continue;
+  bare.push({n,index:bm.index,score:/\b(prezzo|price|vendita|sale|venta|aed|eur|usd|dirham)\b[^€$£¥₽\d]{0,40}$/i.test(before)?2:0});
+ }
+ bare.sort((a,b)=>b.score-a.score||b.n-a.n);
+ return bare[0]?{n:bare[0].n,currency:ctxCur}:{n:0,currency:''};
 }
 function priceNum(s,opts){return priceInfo(s,opts).n}
 const priceFmt=(n,cur)=>n?((cur?cur+' ':'')+Math.round(n).toLocaleString('it-IT')):'';
@@ -376,10 +399,12 @@ async function search(q){
   if(needFetch)try{const r=await fetch(it.url,{headers:{'user-agent':'Mozilla/5.0'},signal:AbortSignal.timeout(4000)});const h=(await r.text()).slice(0,400000);const metas=[...h.matchAll(/<meta[^>]+>/gi)].map(m=>m[0]);const meta=k=>{const m=metas.find(x=>new RegExp('(property|name)=["\']'+k+'["\']','i').test(x));return m?dec((m.match(/content=["\']([^"\']+)/i)||[])[1]||''):''};const ogImg=meta('og:image')||meta('twitter:image')||'';if(ogImg&&!/logo|footer|icon|sprite|avatar/i.test(ogImg))image=ogImg;ogDesc=meta('og:description')||'';if(!image){const ims=[...h.matchAll(/https?:\/\/[^"' ]+\.(?:jpg|jpeg|png|webp)(?:\?[^"' ]*)?/gi)].map(m=>m[0]).filter(u=>!/logo|footer|icon|sprite|avatar/i.test(u));image=ims.sort((a,b)=>b.length-a.length)[0]||''}}catch(e){}
   const all=it.title+' '+ogDesc+' '+desc,pi=priceInfo(all,{rent}),pn=pi.n,sn=sqmNum(all),rn=roomsNum(all),cur=pi.currency||currencyOf(all)||(isItaly?'EUR':'');
   desc=ogDesc&&ogDesc.length>desc.length?ogDesc:desc;
-  // €/mq solo se coerente: in vendita EUR fuori 300-30.000 (es. 311 da mq
-  // concatenati) si omette invece di mostrarlo come dato vero.
+  // Prezzo/mq solo se coerente per valuta: fuori range (es. EUR 311 da mq
+  // concatenati, AED 22 da prezzo al piede preso come prezzo villa) si
+  // omette invece di mostrarlo come dato vero.
   let pps=(pn&&sn)?Math.round(pn/sn):0;
-  if(!rent&&cur==='EUR'&&(pps<=300||pps>=30000))pps=0;
+  const PPS={EUR:[300,30000],USD:[300,60000],GBP:[300,60000],CHF:[300,60000],AED:[1000,200000],JPY:[50000,10000000],RUB:[10000,3000000],COP:[500000,50000000]};
+  if(!rent&&PPS[cur]&&(pps<=PPS[cur][0]||pps>=PPS[cur][1]))pps=0;
   results.push({title:it.title,url:it.url,description:desc.slice(0,420),image,price:pn?priceFmt(pn,cur):'',priceNum:pn,currency:cur,sqm:sn?sn+' mq':'',sqmNum:sn,rooms:rn?rn+' locali':'',roomsNum:rn,eurMq:(cur==='EUR')?pps:0,pricePerSqm:pps,zoneMatched:zone?wordIn(all,zone):false,source:new URL(it.url).hostname.replace(/^www\./,'')});
  }}
  await Promise.all(Array.from({length:12},worker));
@@ -732,6 +757,12 @@ const server=http.createServer(async(req,res)=>{
  if(u.pathname==='/api/stays'){try{const out=await searchStays(u.searchParams);json(out.error?400:200,out)}catch(e){json(500,{error:'Servizio temporaneamente non disponibile',results:[]})}return}
  if(u.pathname==='/api/search'){try{json(200,await search(u.searchParams))}catch(e){json(500,{error:'Servizio temporaneamente non disponibile',results:[]})}return}
 
+ if(u.pathname==='/sitemap.xml'){
+  const urls=['https://om-wordhome.onrender.com/'].concat((APP._store().listings||[]).filter(x=>x.status==='pubblicato').slice(0,5000).map(x=>'https://om-wordhome.onrender.com/annuncio/'+x.id));
+  res.writeHead(200,{'content-type':'application/xml; charset=utf-8','cache-control':'public,max-age=3600','x-content-type-options':'nosniff'});
+  res.end('<?xml version="1.0" encoding="UTF-8"?><urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">'+urls.map(x=>'<url><loc>'+x+'</loc></url>').join('')+'</urlset>');
+  return;
+ }
  if(u.pathname.startsWith('/annuncio/')){
   const lid=decodeURIComponent(u.pathname.slice(10)).slice(0,60);
   const L=(APP._store().listings||[]).find(x=>x.id===lid&&x.status==='pubblicato');
@@ -743,7 +774,7 @@ const server=http.createServer(async(req,res)=>{
   const img=L.photos&&L.photos[0]&&!String(L.photos[0]).startsWith('data:')?hesc(L.photos[0]):'';
   const ld=JSON.stringify({'@context':'https://schema.org','@type':'RealEstateListing',name:L.title,description:(L.description||'').slice(0,500),url:'https://om-wordhome.onrender.com/annuncio/'+L.id,offers:{'@type':'Offer',price:L.price,priceCurrency:L.currency},address:{'@type':'PostalAddress',addressLocality:L.city,addressCountry:L.country}});
   const photos=(L.photos||[]).map(ph=>'<img src="'+hesc(ph)+'" alt="'+hesc(L.title)+'" style="width:100%;max-width:720px;border-radius:14px;margin:8px 0">').join('');
-  res.writeHead(200,{'content-type':'text/html; charset=utf-8','cache-control':'public,max-age=300','x-content-type-options':'nosniff'});
+  res.writeHead(200,{'content-type':'text/html; charset=utf-8','cache-control':'public,max-age=300','x-content-type-options':'nosniff','x-frame-options':'SAMEORIGIN','referrer-policy':'strict-origin-when-cross-origin'});
   res.end('<!doctype html><html lang="it"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>'+hesc(L.title)+' — '+hesc(L.city)+' | OM</title><meta name="description" content="'+desc+'"><meta property="og:title" content="'+hesc(L.title)+'"><meta property="og:description" content="'+desc+'">'+(img?'<meta property="og:image" content="'+img+'">':'')+'<link rel="canonical" href="https://om-wordhome.onrender.com/annuncio/'+hesc(L.id)+'"><script type="application/ld+json">'+ld.replace(/</g,'\\u003c')+'</script></head><body style="font-family:Lexend,Arial,sans-serif;margin:0;padding:20px;background:#F8F9FA;color:#111"><a href="/" style="color:#D90429;font-weight:800;text-decoration:none">OM — si pronuncia home</a><h1>'+hesc(L.title)+'</h1><p><b>'+hesc(L.currency)+' '+Number(L.price).toLocaleString('it-IT')+(L.operation==='soggiorno'?'/notte':'')+'</b> · '+hesc(L.operation)+' · '+hesc([L.zone,L.city,L.country].filter(Boolean).join(', '))+(L.sqm?' · '+L.sqm+' mq':'')+(L.rooms?' · '+L.rooms+' vani':'')+'</p>'+photos+'<p style="white-space:pre-wrap;max-width:720px">'+hesc(L.description)+'</p><p><a href="'+hesc(L.mapUrl||'#')+'" target="_blank" rel="noopener">Vedi zona sulla mappa</a> · <a href="/#annunci-om">Altri annunci su OM</a></p><p><small>Annuncio pubblicato direttamente su OM da '+(L.agencyName?hesc(L.agencyName):'privato/host')+'. Verifica sempre dati e disponibilità con l’inserzionista.</small></p></body></html>');
   return;
  }
@@ -751,7 +782,7 @@ const server=http.createServer(async(req,res)=>{
  const STATIC_OK=new Set(['index.html','om-app.js','ai.js','live-search.js','paolo.jpg','robots.txt','sitemap.xml']);
  if(!STATIC_OK.has(f)||!fs.existsSync(path.join(__dirname,f))){res.writeHead(404);res.end('not found');return}
  const ct=f.endsWith('.js')?'text/javascript':f.endsWith('.xml')?'application/xml':f.endsWith('.jpg')||f.endsWith('.jpeg')?'image/jpeg':f.endsWith('.png')?'image/png':f.endsWith('.txt')?'text/plain':'text/html; charset=utf-8';
- res.writeHead(200,{'content-type':ct,'cache-control':f==='index.html'?'no-cache':'public,max-age=86400','x-content-type-options':'nosniff'});
+ res.writeHead(200,{'content-type':ct,'cache-control':f==='index.html'?'no-cache':'public,max-age=86400','x-content-type-options':'nosniff','x-frame-options':'SAMEORIGIN','referrer-policy':'strict-origin-when-cross-origin'});
  const stream=fs.createReadStream(path.join(__dirname,f));stream.on('error',()=>{if(!res.headersSent)res.writeHead(500);res.end('error')});stream.pipe(res);
 });
 APP.init().then(r=>{console.log('OM store',JSON.stringify(r));if(r.failClosed){console.error('OM fail-closed: database configurato ma non caricato, server non avviato');process.exit(1)}server.listen(process.env.PORT||3000);});

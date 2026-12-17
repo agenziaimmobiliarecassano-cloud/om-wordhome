@@ -17,7 +17,7 @@ const ROLES = ['visitatore', 'privato', 'agenzia', 'host'];
 const OPS = ['vendita', 'affitto', 'soggiorno'];
 const EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/;
 
-function emptyStore() { return { users: [], sessions: {}, listings: [], profiles: [], notifications: [], bookings: [], serviceRequests: [], favorites: [] }; }
+function emptyStore() { return { users: [], sessions: {}, listings: [], profiles: [], notifications: [], bookings: [], serviceRequests: [], favorites: [], reviews: [], messages: [] }; }
 let store = emptyStore();
 const DATA_FILE = process.env.OM_DATA_FILE || '';
 if (DATA_FILE) { try { store = Object.assign(emptyStore(), JSON.parse(fs.readFileSync(DATA_FILE, 'utf8'))); } catch (e) { /* primo avvio */ } }
@@ -157,6 +157,22 @@ function validateListing(b, user) {
     if (norm(L.country) === 'italia' && !L.cin) return { error: 'Per i soggiorni in Italia il codice CIN è obbligatorio.' };
     if (!L.maxGuests) return { error: 'Indica quanti ospiti può accogliere.' };
   }
+  // Contatti nel testo pubblico rimossi (regole OM: richieste tramite OM,
+  // numero/email solo nei campi contatto scelti dall'inserzionista) e foto
+  // duplicate scartate; l'annuncio segnala cosa e stato ripulito.
+  L.warnings = [];
+  const stripContacts = t => t
+    .replace(/[\w.+-]+@[\w-]+\.[\w.]{2,}/g, '[contatto tramite OM]')
+    .replace(/(?:\+\d{1,3}[\s.-]?)?(?:\d[\s.-]?){8,}\d/g, m => (m.replace(/\D/g, '').length >= 9 ? '[contatto tramite OM]' : m));
+  const cleanTitle = stripContacts(L.title), cleanDesc = stripContacts(L.description);
+  if (cleanTitle !== L.title || cleanDesc !== L.description) L.warnings.push('Telefono/email rimossi dal testo: i contatti passano da OM.');
+  L.title = cleanTitle; L.description = cleanDesc;
+  const seenPhoto = new Set();
+  L.photos = L.photos.filter(p => { const h = crypto.createHash('sha256').update(p).digest('hex'); if (seenPhoto.has(h)) return false; seenPhoto.add(h); return true; });
+  if (L.price && L.sqm && L.operation === 'vendita' && L.currency === 'EUR') {
+    const eurMq = L.price / L.sqm;
+    if (eurMq < 200 || eurMq > 40000) L.warnings.push('Prezzo al mq insolito (' + Math.round(eurMq).toLocaleString('it-IT') + ' €/mq): controlla prezzo e superficie.');
+  }
   L.mapUrl = (L.lat != null && L.lng != null)
     ? 'https://www.openstreetmap.org/?mlat=' + L.lat + '&mlon=' + L.lng + '#map=16/' + L.lat + '/' + L.lng
     : 'https://www.openstreetmap.org/search?query=' + encodeURIComponent([L.address, L.zone, L.city, L.country].filter(Boolean).join(', '));
@@ -169,8 +185,9 @@ function validateProfile(b, user) {
     id: id('ric'), userId: user.id,
     operation: OPS.includes(b.operation) ? b.operation : 'vendita',
     city: str(b.city, 80), zone: str(b.zone, 80), country: str(b.country, 60),
-    type: str(b.type, 40), budgetMax: num(b.budgetMax, 1, 1e10),
-    roomsMin: int(b.roomsMin, 1, 100), sqmMin: int(b.sqmMin, 5, 100000),
+    type: str(b.type, 40), budgetMax: num(b.budgetMax, 1, 1e10), budgetMin: num(b.budgetMin, 1, 1e10),
+    roomsMin: int(b.roomsMin, 1, 100), sqmMin: int(b.sqmMin, 5, 100000), bathroomsMin: int(b.bathroomsMin, 1, 100),
+    freeText: str(b.freeText, 500), frequency: ['subito', 'giornaliera', 'settimanale'].includes(b.frequency) ? b.frequency : 'subito',
     features: Array.isArray(b.features) ? b.features.map(f => str(f, 40)).filter(Boolean).slice(0, 20) : [],
     channel: ['app', 'email', 'whatsapp'].includes(b.channel) ? b.channel : 'app',
     active: true, createdAt: now(),
@@ -186,6 +203,8 @@ function matchReasons(P, L) {
   if (P.zone) { if (!norm(L.zone).includes(norm(P.zone)) && !norm(L.address + ' ' + L.description).includes(norm(P.zone))) return null; r.push('zona ' + P.zone); }
   if (P.type && norm(P.type) !== norm(L.type)) return null;
   if (P.budgetMax && L.price > P.budgetMax) return null;
+  if (P.budgetMin && L.price < P.budgetMin) return null;
+  if (P.bathroomsMin && !(L.bathrooms >= P.bathroomsMin)) return null;
   if (P.budgetMax) r.push('nel budget');
   if (P.roomsMin && !(L.rooms >= P.roomsMin)) return null;
   if (P.sqmMin && !(L.sqm >= P.sqmMin)) return null;
@@ -218,6 +237,7 @@ function runMatchesForListing(L) {
     if (!P.active || P.userId === L.ownerId) continue;
     const reasons = matchReasons(P, L);
     if (!reasons) continue;
+    if (store.notifications.some(n => n.userId === P.userId && n.listingId === L.id && n.kind === 'match')) continue;
     notify(P.userId, 'match', 'Nuovo immobile per te su OM: ' + L.title,
       L.city + (L.zone ? ' · ' + L.zone : '') + ' · ' + L.currency + ' ' + L.price.toLocaleString('it-IT') +
       (L.operation === 'soggiorno' ? '/notte' : '') + ' · Perché ti avvisiamo: ' + reasons.join(', ') + '. Apri OM, sezione Annunci OM.',
@@ -331,7 +351,8 @@ function readBody(req) {
     req.on('error', reject);
   });
 }
-const publicListing = L => { const { ownerId, reports, address, lat, lng, ...pub } = L; return { ...pub, lat: lat ? Math.round(lat * 100) / 100 : null, lng: lng ? Math.round(lng * 100) / 100 : null }; }; // whitelist: niente ownerId/segnalazioni/indirizzo esatto; posizione approssimata
+const listingRating = listingId => { const rs = (store.reviews || []).filter(r => r.listingId === listingId); return rs.length ? { ratingAvg: Math.round(rs.reduce((a, r) => a + r.stars, 0) / rs.length * 10) / 10, reviewsCount: rs.length } : { ratingAvg: 0, reviewsCount: 0 }; };
+const publicListing = L => { const { ownerId, reports, address, lat, lng, ...pub } = L; return { ...pub, ...listingRating(L.id), lat: lat ? Math.round(lat * 100) / 100 : null, lng: lng ? Math.round(lng * 100) / 100 : null }; }; // whitelist: niente ownerId/segnalazioni/indirizzo esatto; posizione approssimata
 
 async function handle(req, res, u) {
   const p = u.pathname;
@@ -529,8 +550,114 @@ async function handle(req, res, u) {
       store.profiles = store.profiles.filter(x => x.userId !== user.id);
       store.notifications = store.notifications.filter(x => x.userId !== user.id);
       store.favorites = (store.favorites || []).filter(x => x.userId !== user.id);
+      store.reviews = (store.reviews || []).filter(x => x.guestId !== user.id);
+      store.messages = (store.messages || []).filter(x => x.fromId !== user.id && x.toId !== user.id);
       Object.keys(store.sessions).forEach(t => { if (store.sessions[t].userId === user.id) delete store.sessions[t]; });
       save(); json(200, { ok: true, note: 'Account e dati collegati cancellati da OM.' }); return true;
+    }
+
+    // Passaggio consegne 2026-12-17: agenzie pubbliche, recensioni verificate,
+    // messaggi interni, export GDPR, calendario iCal host, moderazione admin.
+    if (p === '/api/agencies' && req.method === 'GET') {
+      const byAgency = {};
+      for (const L of store.listings.filter(x => x.status === 'pubblicato' && x.agencyName)) {
+        const k = norm(L.agencyName);
+        byAgency[k] = byAgency[k] || { agencyName: L.agencyName, city: L.city, country: L.country, listings: 0, operations: [] };
+        byAgency[k].listings++;
+        if (!byAgency[k].operations.includes(L.operation)) byAgency[k].operations.push(L.operation);
+      }
+      json(200, { agencies: Object.values(byAgency).sort((a, b) => b.listings - a.listings) }); return true;
+    }
+    if (p === '/api/reviews' && req.method === 'GET') {
+      const lid = u.searchParams.get('listingId') || '';
+      const list = (store.reviews || []).filter(r => !lid || r.listingId === lid)
+        .map(r => ({ id: r.id, listingId: r.listingId, stars: r.stars, text: r.text, guestName: r.guestName, createdAt: r.createdAt }));
+      json(200, { reviews: list, ...listingRating(lid) }); return true;
+    }
+    if (p === '/api/reviews' && req.method === 'POST') {
+      const user = needAuth(); if (!user) return true;
+      const b = await readBody(req);
+      const bk = store.bookings.find(x => x.id === b.bookingId && x.guestId === user.id);
+      if (!bk) { json(404, { error: 'Prenotazione non trovata: recensioni solo da ospiti con soggiorno confermato.' }); return true; }
+      if (bk.status !== 'confermata') { json(400, { error: 'Puoi recensire solo dopo una prenotazione confermata dall’host.' }); return true; }
+      const stars = int(b.stars, 1, 5), text = str(b.text, 1000);
+      if (!stars || text.length < 10) { json(400, { error: 'Servono stelle (1-5) e una recensione di almeno 10 caratteri.' }); return true; }
+      store.reviews = store.reviews || [];
+      if (store.reviews.some(r => r.bookingId === bk.id)) { json(409, { error: 'Hai già recensito questo soggiorno.' }); return true; }
+      const r = { id: id('rev'), bookingId: bk.id, listingId: bk.listingId, guestId: user.id, guestName: user.name, stars, text, createdAt: now() };
+      store.reviews.unshift(r);
+      const L = store.listings.find(x => x.id === bk.listingId);
+      if (L) notify(L.ownerId, 'recensione', 'Nuova recensione ' + stars + '/5: ' + bk.listingTitle, text.slice(0, 200), bk.listingId, 'app');
+      save(); json(201, { review: { id: r.id, listingId: r.listingId, stars, text, guestName: r.guestName, createdAt: r.createdAt } }); return true;
+    }
+    if (p === '/api/messages' && req.method === 'POST') {
+      const user = needAuth(); if (!user) return true;
+      if (rateLimited(req, 'message', 30)) { json(429, { error: 'Troppi messaggi in poco tempo.' }); return true; }
+      const b = await readBody(req);
+      const L = store.listings.find(x => x.id === b.listingId && x.status === 'pubblicato');
+      if (!L) { json(404, { error: 'Annuncio non trovato.' }); return true; }
+      if (L.ownerId === user.id) { json(400, { error: 'È il tuo annuncio.' }); return true; }
+      const text = str(b.text, 2000);
+      if (text.length < 10) { json(400, { error: 'Scrivi un messaggio di almeno 10 caratteri.' }); return true; }
+      store.messages = store.messages || [];
+      const m = { id: id('msg'), listingId: L.id, listingTitle: L.title, fromId: user.id, fromName: user.name, toId: L.ownerId, text, read: false, createdAt: now() };
+      store.messages.unshift(m);
+      notify(L.ownerId, 'messaggio', 'Messaggio su OM per: ' + L.title, user.name + ': ' + text.slice(0, 200), L.id, 'app');
+      save(); json(201, { message: { id: m.id, listingId: m.listingId, createdAt: m.createdAt }, note: 'Messaggio inviato tramite OM: l’inserzionista lo vede nella sua area OM.' }); return true;
+    }
+    if (p === '/api/messages' && req.method === 'GET') {
+      const user = needAuth(); if (!user) return true;
+      json(200, {
+        received: (store.messages || []).filter(m => m.toId === user.id),
+        sent: (store.messages || []).filter(m => m.fromId === user.id).map(m => ({ id: m.id, listingId: m.listingId, listingTitle: m.listingTitle, text: m.text, createdAt: m.createdAt })),
+      }); return true;
+    }
+    if (p === '/api/me/export' && req.method === 'GET') {
+      const user = needAuth(); if (!user) return true;
+      json(200, {
+        exportedAt: now(), user: publicUser(user),
+        listings: store.listings.filter(L => L.ownerId === user.id),
+        searchProfiles: store.profiles.filter(x => x.userId === user.id),
+        favorites: (store.favorites || []).filter(f => f.userId === user.id),
+        notifications: store.notifications.filter(n => n.userId === user.id),
+        bookingsSent: store.bookings.filter(b => b.guestId === user.id),
+        bookingsReceived: store.bookings.filter(b => b.hostId === user.id),
+        serviceRequests: store.serviceRequests.filter(x => x.userId === user.id),
+        reviews: (store.reviews || []).filter(r => r.guestId === user.id),
+        messagesSent: (store.messages || []).filter(m => m.fromId === user.id).length,
+        messagesReceived: (store.messages || []).filter(m => m.toId === user.id).length,
+      }); return true;
+    }
+    const ics = p.match(/^\/api\/listings\/([\w-]+)\/calendar\.ics$/);
+    if (ics && req.method === 'GET') {
+      const L = store.listings.find(x => x.id === ics[1] && x.operation === 'soggiorno');
+      if (!L) { json(404, { error: 'Soggiorno non trovato.' }); return true; }
+      const escIcs = t => String(t || '').replace(/\\/g, '\\\\').replace(/;/g, '\\;').replace(/,/g, '\\,').replace(/\n/g, '\\n');
+      const dt = d => d.replace(/-/g, '');
+      const events = [];
+      (L.blockedDates || []).forEach((d, i) => events.push(['BEGIN:VEVENT', 'UID:om-block-' + L.id + '-' + i + '@om-wordhome', 'DTSTART;VALUE=DATE:' + dt(d.from), 'DTEND;VALUE=DATE:' + dt(d.to), 'SUMMARY:' + escIcs('Non disponibile — ' + L.title), 'END:VEVENT'].join('\r\n')));
+      store.bookings.filter(b => b.listingId === L.id && b.status === 'confermata')
+        .forEach(b => events.push(['BEGIN:VEVENT', 'UID:om-booking-' + b.id + '@om-wordhome', 'DTSTART;VALUE=DATE:' + dt(b.checkIn), 'DTEND;VALUE=DATE:' + dt(b.checkOut), 'SUMMARY:' + escIcs('Prenotato OM — ' + L.title), 'END:VEVENT'].join('\r\n')));
+      res.writeHead(200, { 'content-type': 'text/calendar; charset=utf-8', 'content-disposition': 'attachment; filename="om-calendario.ics"', 'cache-control': 'no-store' });
+      res.end(['BEGIN:VCALENDAR', 'VERSION:2.0', 'PRODID:-//OM si pronuncia home//IT', ...events, 'END:VCALENDAR'].join('\r\n'));
+      return true;
+    }
+    if (p === '/api/admin/moderation' && req.method === 'GET') {
+      if (!process.env.OM_ADMIN_TOKEN || req.headers['x-om-admin'] !== process.env.OM_ADMIN_TOKEN) { json(401, { error: 'Accesso moderazione non autorizzato.' }); return true; }
+      json(200, { queue: store.listings.filter(L => (L.reports || 0) > 0 || /segnalato|verifica/.test(L.moderation || ''))
+        .map(L => ({ id: L.id, title: L.title, city: L.city, status: L.status, reports: L.reports || 0, moderation: L.moderation, createdAt: L.createdAt })) });
+      return true;
+    }
+    const modOne = p.match(/^\/api\/admin\/listings\/([\w-]+)$/);
+    if (modOne && req.method === 'PATCH') {
+      if (!process.env.OM_ADMIN_TOKEN || req.headers['x-om-admin'] !== process.env.OM_ADMIN_TOKEN) { json(401, { error: 'Accesso moderazione non autorizzato.' }); return true; }
+      const L = store.listings.find(x => x.id === modOne[1]);
+      if (!L) { json(404, { error: 'Annuncio non trovato.' }); return true; }
+      const b = await readBody(req);
+      if (!['pubblicato', 'pausa'].includes(b.status)) { json(400, { error: 'Stato non valido.' }); return true; }
+      L.status = b.status; L.moderation = b.status === 'pausa' ? 'sospeso da OM dopo verifica' : 'verificato da OM';
+      notify(L.ownerId, 'moderazione', 'Annuncio ' + (b.status === 'pausa' ? 'sospeso' : 'riattivato') + ' da OM: ' + L.title, L.moderation + '.', L.id, 'app');
+      save(); json(200, { ok: true, id: L.id, status: L.status, moderation: L.moderation }); return true;
     }
   } catch (e) {
     json(e.message === 'too-large' ? 413 : 400, { error: e.message === 'too-large' ? 'File troppo pesanti: riduci foto/video.' : 'Dati non validi.' });
@@ -539,4 +666,4 @@ async function handle(req, res, u) {
   return false;
 }
 
-module.exports = { publicListing, init, persistent: () => SB_ON && sbLoaded, persistenceError: () => sbError, handle, register, login, validateListing, validateProfile, matchReasons, runMatchesForListing, runMatchesForProfile, createBooking, createServiceRequest, SERVICES, stayQuote, stayAvailable, _store: () => store, _reset: () => { store = emptyStore(); } };
+module.exports = { publicListing, listingRating, init, persistent: () => SB_ON && sbLoaded, persistenceError: () => sbError, handle, register, login, validateListing, validateProfile, matchReasons, runMatchesForListing, runMatchesForProfile, createBooking, createServiceRequest, SERVICES, stayQuote, stayAvailable, _store: () => store, _reset: () => { store = emptyStore(); } };
