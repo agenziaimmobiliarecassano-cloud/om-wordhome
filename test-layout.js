@@ -13,7 +13,7 @@ ok('Accedi apre login', html.includes("window.omOpenAuth?window.omOpenAuth('logi
 ok('Pubblica annuncio in header', /class="pub"[^>]*data-open-publish/.test(html));
 ok('social Instagram+Facebook in header', (html.match(/class="soc"/g) || []).length === 2);
 for (const t of ['Compra', 'Affitta', 'Pubblica', 'Prenota B&amp;B', 'Investi', 'Valutazione OM', 'Mutuo', 'Servizi', 'Contatta OM'])
-  ok('voce nav: ' + t, new RegExp('<nav id="mainNav">[\\s\\S]*?>' + t.replace('&amp;', '&amp;') + '<').test(html));
+  ok('voce nav: ' + t, new RegExp('<nav id="mainNav"[^>]*>[\\s\\S]*?>' + t.replace('&amp;', '&amp;') + '<').test(html));
 for (const t of ['🏠 Compra', '🔑 Affitta', '📣 Pubblica', '🛏️ Prenota B&amp;B', '📈 Investi', '📊 Valutazione OM', '🏦 Mutuo'])
   ok('tab presente: ' + t, html.includes(t));
 

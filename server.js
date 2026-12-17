@@ -1082,14 +1082,30 @@ async function searchStays(q,deps){
     source:new URL(it.url).hostname.replace(/^www\./,'')});
   }}
   await Promise.all(Array.from({length:10},worker));
-  external=enriched
+  // Filtri esterni: dato noto contrario = fuori; dato ignoto = resta,
+  // dichiarato in unknownFilters e ordinato dopo i match noti. Le schede
+  // esterne spesso non espongono servizi/camere: escludere gli ignoti
+  // azzerava risultati reali e rendeva il messaggio vuoto fuorviante.
+  const bedroomsOf=r=>{const m=(r.title+' '+r.description).match(/(\d{1,2})\s*(camere|bedrooms?|stanze da letto)/i);return m?parseInt(m[1],10):0};
+  external=enriched.map(r=>{
+   const text=r.title+' '+r.description,unknown=[],known=[];
+   const bed=bedroomsOf(r);r.bedrooms=bed||null;
+   if(bedroomsMin){if(bed&&bed<bedroomsMin)return null; if(bed)known.push('camere');else unknown.push('camere min '+bedroomsMin);}
+   const checks=[];
+   if(pets)checks.push(['animali ammessi','animali ammessi']);
+   if(freeCancellation)checks.push(['cancellazione gratuita','cancellazione gratuita']);
+   if(accessibility)checks.push(['accessibilita','accessibilità']);
+   amenities.forEach(a=>{if(!checks.some(c=>norm(c[0])===norm(a)))checks.push([a,a])});
+   for(const [key,label] of checks){if(hasAmenities(text,[key]))known.push(label);else unknown.push(label);}
+   if(budgetMax&&!r.pricePerNight)unknown.push('prezzo a notte');
+   if(guests&&!r.maxGuests)unknown.push('capienza ospiti');
+   r.knownFilters=[...new Set(known)];r.unknownFilters=[...new Set(unknown)];
+   r.filterNote=unknown.length?'Da verificare sul sito originale: '+r.unknownFilters.join(', ')+'.':'Filtri richiesti indicati nella scheda esterna.';
+   return r;
+  }).filter(Boolean)
    .filter(r=>!guests||!r.maxGuests||r.maxGuests>=guests)
    .filter(r=>!budgetMax||!r.pricePerNight||r.pricePerNight<=budgetMax)
-   .filter(r=>!bedroomsMin||hasAmenities(r.title+' '+r.description,['camere'])&&new RegExp(bedroomsMin+'\\s*(camere|bedrooms?)','i').test(r.title+' '+r.description))
-   .filter(r=>!pets||hasAmenities(r.title+' '+r.description,['animali ammessi']))
-   .filter(r=>!freeCancellation||hasAmenities(r.title+' '+r.description,['cancellazione gratuita']))
-   .filter(r=>!accessibility||hasAmenities(r.title+' '+r.description,['accessibilita']))
-   .filter(r=>hasAmenities(r.title+' '+r.description,amenities));
+   .sort((a,b)=>(a.unknownFilters.length-b.unknownFilters.length));
  }
  let results=[...om,...external];
  const score=r=>(r.kind==='om'?4:0)+((r.image||(r.listing&&r.listing.photos&&r.listing.photos[0]))?2:0)+(r.pricePerNight?2:0)+(r.rating?1:0);
@@ -1097,11 +1113,11 @@ async function searchStays(q,deps){
  else if(sort==='price-desc')results.sort((a,b)=>(b.pricePerNight||0)-(a.pricePerNight||0));
  else results.sort((a,b)=>score(b)-score(a)||(a.pricePerNight||1e12)-(b.pricePerNight||1e12));
  results=results.slice(0,60);
- return{city,country,type,checkIn,checkOut,guests,nights,budgetMax:budgetMax||null,bedroomsMin:bedroomsMin||null,pets,freeCancellation,accessibility,
+ return{city,country,type,checkIn,checkOut,guests,nights,budgetMax:budgetMax||null,bedroomsMin:bedroomsMin||null,amenities,pets,freeCancellation,accessibility,filterStats:{externalUnknownKept:external.filter(r=>r.unknownFilters&&r.unknownFilters.length).length,externalKnownMatch:external.filter(r=>r.knownFilters&&r.knownFilters.length).length,rule:'dato noto contrario escluso; dato ignoto mantenuto e dichiarato da verificare'},
   count:results.length,omCount:om.length,externalCount:external.length,
   sources:[...new Set(results.map(r=>r.source))],results,
   portalLinks:portalSearchLinks(city,checkIn,checkOut,guests),
-  externalSource:externalSourceState(),note:city?((external.length?'':' '+externalNote()+(amenities.length&&!external.length?' Nessun soggiorno con tutti i servizi richiesti: togli qualche servizio e riprova.':'')).trim()||'Soggiorni OM: totale vero e richiesta all’host dentro OM. Risultati esterni: prezzo e disponibilità da verificare sul sito originale (date e ospiti già passati al portale).'):'Scegli una destinazione: OM cerca B&B e case vacanza reali su Airbnb, Booking, Vrbo e altri portali, più i soggiorni pubblicati su OM.',
+  externalSource:externalSourceState(),note:city?((external.length?'':' '+externalNote()+(amenities.length&&!external.length?' Le fonti esterne non hanno restituito schede utilizzabili per questa destinazione: non significa che non esistano soggiorni; prova i portali qui sopra o un’altra destinazione.':'')).trim()||'Soggiorni OM: totale vero e richiesta all’host dentro OM. Risultati esterni: prezzo e disponibilità da verificare sul sito originale (date e ospiti già passati al portale).'):'Scegli una destinazione: OM cerca B&B e case vacanza reali su Airbnb, Booking, Vrbo e altri portali, più i soggiorni pubblicati su OM.',
   updated:new Date().toISOString()};
 }
 
@@ -1121,9 +1137,21 @@ const server=http.createServer(async(req,res)=>{
  if(u.pathname==='/api/search'){try{json(200,await search(u.searchParams))}catch(e){json(500,{error:'Servizio temporaneamente non disponibile',results:[]})}return}
 
  if(u.pathname==='/sitemap.xml'){
-  const urls=['https://om-wordhome.onrender.com/'].concat((APP._store().listings||[]).filter(x=>x.status==='pubblicato').slice(0,5000).map(x=>'https://om-wordhome.onrender.com/annuncio/'+x.id));
+  const urls=['https://om-wordhome.onrender.com/','https://om-wordhome.onrender.com/citta/milano','https://om-wordhome.onrender.com/citta/roma','https://om-wordhome.onrender.com/citta/molfetta','https://om-wordhome.onrender.com/citta/dubai','https://om-wordhome.onrender.com/citta/londra'].concat((APP._store().listings||[]).filter(x=>x.status==='pubblicato').slice(0,5000).map(x=>'https://om-wordhome.onrender.com/annuncio/'+x.id));
   res.writeHead(200,{'content-type':'application/xml; charset=utf-8','cache-control':'public,max-age=3600','x-content-type-options':'nosniff'});
   res.end('<?xml version="1.0" encoding="UTF-8"?><urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">'+urls.map(x=>'<url><loc>'+x+'</loc></url>').join('')+'</urlset>');
+  return;
+ }
+
+ if(u.pathname.startsWith('/citta/')){
+  const slug=decodeURIComponent(u.pathname.slice(7)).toLowerCase().replace(/[^a-z-]/g,'').slice(0,40);
+  const cities={milano:['Milano','Italia'],'roma':['Roma','Italia'],molfetta:['Molfetta','Italia'],dubai:['Dubai','Emirati Arabi Uniti'],londra:['Londra','Regno Unito'],torino:['Torino','Italia'],napoli:['Napoli','Italia']};
+  const c=cities[slug];
+  const hesc2=v=>String(v==null?'':v).replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;');
+  if(!c){res.writeHead(404,{'content-type':'text/html; charset=utf-8'});res.end('<!doctype html><html lang="it"><title>Città non trovata — OM</title><body style="font-family:sans-serif;padding:24px"><h1>Città non trovata</h1><p><a href="/">Cerca qualsiasi città su OM</a></p></body></html>');return}
+  const city=c[0],country=c[1],img=['milano','roma','molfetta','dubai','londra'].includes(slug)?'/city-'+slug+'.svg':'/om-services.svg';
+  res.writeHead(200,{'content-type':'text/html; charset=utf-8','cache-control':'public,max-age=3600','x-content-type-options':'nosniff','x-frame-options':'SAMEORIGIN','referrer-policy':'strict-origin-when-cross-origin'});
+  res.end('<!doctype html><html lang="it"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Case in vendita e affitto a '+hesc2(city)+' | OM</title><meta name="description" content="Cerca case in vendita, affitto e soggiorni a '+hesc2(city)+' su OM: annunci reali da più portali, foto, prezzo e fonte."><link rel="canonical" href="https://om-wordhome.onrender.com/citta/'+slug+'"><meta property="og:type" content="website"><meta property="og:title" content="Case a '+hesc2(city)+' | OM"><meta property="og:description" content="Una ricerca OM per '+hesc2(city)+', '+hesc2(country)+'."><meta property="og:image" content="https://om-wordhome.onrender.com'+img+'"><link rel="manifest" href="/manifest.webmanifest"><script type="application/ld+json">'+JSON.stringify({'@context':'https://schema.org','@type':'WebPage',name:'Case a '+city+' | OM',url:'https://om-wordhome.onrender.com/citta/'+slug,about:{'@type':'City',name:city,address:{'@type':'PostalAddress',addressCountry:country}}}).replace(/</g,'\\u003c')+'</script></head><body style="font-family:Lexend,Arial,sans-serif;margin:0;background:#F8F9FA;color:#111"><main style="max-width:900px;margin:auto;padding:28px 18px"><a href="/" style="color:#D90429;font-weight:900;text-decoration:none">OM — si pronuncia home</a><h1>Case in vendita e affitto a '+hesc2(city)+'</h1><p>OM confronta annunci reali di portali e agenzie per '+hesc2(city)+', '+hesc2(country)+', in una semplice ricerca. Prezzi e disponibilità degli annunci esterni vanno verificati sulla fonte originale.</p><p><a href="/?city='+encodeURIComponent(city)+'" style="display:inline-block;background:#D90429;color:#fff;padding:14px 22px;border-radius:999px;font-weight:900;text-decoration:none">Cerca casa a '+hesc2(city)+' su OM</a> <a href="/#soggiorni" style="display:inline-block;background:#111;color:#fff;padding:14px 22px;border-radius:999px;font-weight:900;text-decoration:none">Soggiorni e B&amp;B</a></p><p><a href="/citta/milano">Milano</a> · <a href="/citta/roma">Roma</a> · <a href="/citta/molfetta">Molfetta</a> · <a href="/citta/dubai">Dubai</a> · <a href="/citta/londra">Londra</a></p></main></body></html>');
   return;
  }
  if(u.pathname.startsWith('/annuncio/')){
@@ -1142,10 +1170,10 @@ const server=http.createServer(async(req,res)=>{
   return;
  }
  const f=u.pathname==='/'?'index.html':u.pathname.slice(1);
- const STATIC_OK=new Set(['index.html','om-app.js','ai.js','live-search.js','paolo.jpg','robots.txt','sitemap.xml']);
+ const STATIC_OK=new Set(['index.html','om-app.js','ai.js','live-search.js','paolo.jpg','robots.txt','sitemap.xml','manifest.webmanifest','sw.js','icon-192.png','icon-512.png','hero-om.svg','city-milano.svg','city-roma.svg','city-dubai.svg','city-londra.svg','om-services.svg','city-molfetta.svg']);
  if(!STATIC_OK.has(f)||!fs.existsSync(path.join(__dirname,f))){res.writeHead(404);res.end('not found');return}
- const ct=f.endsWith('.js')?'text/javascript':f.endsWith('.xml')?'application/xml':f.endsWith('.jpg')||f.endsWith('.jpeg')?'image/jpeg':f.endsWith('.png')?'image/png':f.endsWith('.txt')?'text/plain':'text/html; charset=utf-8';
- res.writeHead(200,{'content-type':ct,'cache-control':(f==='index.html'||f==='om-app.js')?'no-cache':'public,max-age=86400','x-content-type-options':'nosniff','x-frame-options':'SAMEORIGIN','referrer-policy':'strict-origin-when-cross-origin'});
+ const ct=f.endsWith('.webmanifest')?'application/manifest+json':f.endsWith('.svg')?'image/svg+xml':f.endsWith('.js')?'text/javascript':f.endsWith('.xml')?'application/xml':f.endsWith('.jpg')||f.endsWith('.jpeg')?'image/jpeg':f.endsWith('.png')?'image/png':f.endsWith('.txt')?'text/plain':'text/html; charset=utf-8';
+ res.writeHead(200,{'content-type':ct,'cache-control':(f==='index.html'||f==='om-app.js'||f==='sw.js'||f==='manifest.webmanifest')?'no-cache':'public,max-age=86400','x-content-type-options':'nosniff','x-frame-options':'SAMEORIGIN','referrer-policy':'strict-origin-when-cross-origin'});
  const stream=fs.createReadStream(path.join(__dirname,f));stream.on('error',()=>{if(!res.headersSent)res.writeHead(500);res.end('error')});stream.pipe(res);
 });
 APP.init().then(r=>{console.log('OM store',JSON.stringify(r));if(r.failClosed){console.error('OM fail-closed: database configurato ma non caricato, server non avviato');process.exit(1)}server.listen(process.env.PORT||3000);});

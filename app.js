@@ -61,20 +61,28 @@ function findUserByToken(kind, raw) {
   if (!u || !u[kind + 'TokenExp'] || u[kind + 'TokenExp'] < Date.now()) return null;
   return u;
 }
+
+const LANGS = ['it','en','es','fr','de','pt'];
+const pickLang = v => LANGS.includes(norm(v)) ? norm(v) : 'it';
+const EMAIL_TEMPLATES = {
+  it:{verifySubject:'Verifica la tua email su OM',verify:(name,url)=>'Ciao '+name+',\n\nconferma la tua email OM aprendo questo link (valido 48 ore):\n'+url+'\n\nSe non ti sei registrato su OM, ignora questa email.\nOM — si pronuncia home',resetSubject:'Reimposta la password OM',reset:(name,url)=>'Ciao '+name+',\n\nhai chiesto di reimpostare la password OM. Apri questo link (valido 1 ora):\n'+url+'\n\nSe non sei stato tu, ignora questa email: la password resta quella attuale.\nOM — si pronuncia home',contactSubject:code=>'OM: messaggio '+code+' ricevuto',contact:(name,code)=>'Ciao '+name+',\n\nabbiamo ricevuto il tuo messaggio OM '+code+'. OM ti ricontatta a questo indirizzo.\n\nOM — si pronuncia home'},
+  en:{verifySubject:'Verify your email on OM',verify:(name,url)=>'Hello '+name+',\n\nconfirm your OM email by opening this link (valid for 48 hours):\n'+url+'\n\nIf you did not register on OM, ignore this email.\nOM — pronounced home',resetSubject:'Reset your OM password',reset:(name,url)=>'Hello '+name+',\n\nyou asked to reset your OM password. Open this link (valid for 1 hour):\n'+url+'\n\nIf this was not you, ignore this email: your password remains unchanged.\nOM — pronounced home',contactSubject:code=>'OM: message '+code+' received',contact:(name,code)=>'Hello '+name+',\n\nwe received your OM message '+code+'. OM will reply to this address.\n\nOM — pronounced home'},
+  es:{verifySubject:'Verifica tu email en OM',verify:(name,url)=>'Hola '+name+',\n\nconfirma tu email de OM abriendo este enlace (válido 48 horas):\n'+url+'\n\nSi no te registraste en OM, ignora este email.\nOM — se pronuncia home',resetSubject:'Restablece tu contraseña OM',reset:(name,url)=>'Hola '+name+',\n\nhas pedido restablecer tu contraseña OM. Abre este enlace (válido 1 hora):\n'+url+'\n\nSi no fuiste tú, ignora este email: tu contraseña no cambia.\nOM — se pronuncia home',contactSubject:code=>'OM: mensaje '+code+' recibido',contact:(name,code)=>'Hola '+name+',\n\nhemos recibido tu mensaje OM '+code+'. OM te responderá a esta dirección.\n\nOM — se pronuncia home'},
+  fr:{verifySubject:'Vérifiez votre e-mail sur OM',verify:(name,url)=>'Bonjour '+name+',\n\nconfirmez votre e-mail OM en ouvrant ce lien (valable 48 heures) :\n'+url+'\n\nSi vous ne vous êtes pas inscrit sur OM, ignorez cet e-mail.\nOM — se prononce home',resetSubject:'Réinitialisez votre mot de passe OM',reset:(name,url)=>'Bonjour '+name+',\n\nvous avez demandé à réinitialiser votre mot de passe OM. Ouvrez ce lien (valable 1 heure) :\n'+url+'\n\nSi ce n’était pas vous, ignorez cet e-mail : votre mot de passe reste inchangé.\nOM — se prononce home',contactSubject:code=>'OM : message '+code+' reçu',contact:(name,code)=>'Bonjour '+name+',\n\nnous avons reçu votre message OM '+code+'. OM vous répondra à cette adresse.\n\nOM — se prononce home'},
+  de:{verifySubject:'Bestätigen Sie Ihre E-Mail bei OM',verify:(name,url)=>'Hallo '+name+',\n\nbestätigen Sie Ihre OM-E-Mail über diesen Link (48 Stunden gültig):\n'+url+'\n\nWenn Sie sich nicht bei OM registriert haben, ignorieren Sie diese E-Mail.\nOM — ausgesprochen home',resetSubject:'OM-Passwort zurücksetzen',reset:(name,url)=>'Hallo '+name+',\n\nSie haben das Zurücksetzen Ihres OM-Passworts angefordert. Öffnen Sie diesen Link (1 Stunde gültig):\n'+url+'\n\nWenn Sie das nicht waren, ignorieren Sie diese E-Mail: Ihr Passwort bleibt unverändert.\nOM — ausgesprochen home',contactSubject:code=>'OM: Nachricht '+code+' erhalten',contact:(name,code)=>'Hallo '+name+',\n\nwir haben Ihre OM-Nachricht '+code+' erhalten. OM antwortet an diese Adresse.\n\nOM — ausgesprochen home'},
+  pt:{verifySubject:'Verifique o seu email na OM',verify:(name,url)=>'Olá '+name+',\n\nconfirme o seu email OM abrindo esta ligação (válida por 48 horas):\n'+url+'\n\nSe não se registou na OM, ignore este email.\nOM — pronuncia-se home',resetSubject:'Reponha a palavra-passe OM',reset:(name,url)=>'Olá '+name+',\n\npediu para repor a palavra-passe OM. Abra esta ligação (válida por 1 hora):\n'+url+'\n\nSe não foi você, ignore este email: a palavra-passe mantém-se.\nOM — pronuncia-se home',contactSubject:code=>'OM: mensagem '+code+' recebida',contact:(name,code)=>'Olá '+name+',\n\nrecebemos a sua mensagem OM '+code+'. A OM responderá para este endereço.\n\nOM — pronuncia-se home'},
+};
+const emailTemplate = lang => EMAIL_TEMPLATES[pickLang(lang)] || EMAIL_TEMPLATES.it;
 async function sendVerificationEmail(u) {
-  const raw = makeUserToken(u, 'verify', 48);
-  return sendEmail(u.email, 'Verifica la tua email su OM',
-    'Ciao ' + u.name + ',\n\nconferma la tua email OM aprendo questo link (valido 48 ore):\n' +
-    publicBase() + '/?verify=' + raw + '\n\nSe non ti sei registrato su OM, ignora questa email.\nOM — si pronuncia home');
+  const raw = makeUserToken(u, 'verify', 48), t = emailTemplate(u.lang);
+  return sendEmail(u.email, t.verifySubject, t.verify(u.name, publicBase() + '/?verify=' + raw));
 }
 async function sendResetEmail(u) {
-  const raw = makeUserToken(u, 'reset', 1);
-  return sendEmail(u.email, 'Reimposta la password OM',
-    'Ciao ' + u.name + ',\n\nhai chiesto di reimpostare la password OM. Apri questo link (valido 1 ora):\n' +
-    publicBase() + '/?reset=' + raw + '\n\nSe non sei stato tu, ignora questa email: la password resta quella attuale.\nOM — si pronuncia home');
+  const raw = makeUserToken(u, 'reset', 1), t = emailTemplate(u.lang);
+  return sendEmail(u.email, t.resetSubject, t.reset(u.name, publicBase() + '/?reset=' + raw));
 }
 
-function emptyStore() { return { users: [], sessions: {}, listings: [], profiles: [], notifications: [], bookings: [], serviceRequests: [], favorites: [], reviews: [], messages: [], myHomes: [], reportLog: [] }; }
+function emptyStore() { return { users: [], sessions: {}, listings: [], profiles: [], notifications: [], bookings: [], serviceRequests: [], contacts: [], favorites: [], reviews: [], messages: [], myHomes: [], reportLog: [] }; }
 let store = emptyStore();
 const DATA_FILE = process.env.OM_DATA_FILE || '';
 if (DATA_FILE) { try { store = Object.assign(emptyStore(), JSON.parse(fs.readFileSync(DATA_FILE, 'utf8'))); } catch (e) { /* primo avvio */ } }
@@ -120,7 +128,7 @@ async function init() {
 
 // ---------- account ----------
 function hashPw(pw, salt) { return crypto.scryptSync(pw, salt, 64).toString('hex'); }
-function publicUser(u) { return { id: u.id, name: u.name, email: u.email, role: u.role, phone: u.phone || '', agencyName: u.agencyName || '', createdAt: u.createdAt, emailVerified: u.emailVerified !== false, phoneVerified: u.phoneVerified === true, verified: u.emailVerified !== false && u.phoneVerified === true, emailConfigured: emailConfig().configured }; }
+function publicUser(u) { return { id: u.id, name: u.name, email: u.email, role: u.role, phone: u.phone || '', agencyName: u.agencyName || '', lang: pickLang(u.lang), createdAt: u.createdAt, emailVerified: u.emailVerified !== false, phoneVerified: u.phoneVerified === true, verified: u.emailVerified !== false && u.phoneVerified === true, emailConfigured: emailConfig().configured }; }
 async function register(b) {
   const name = str(b.name, 80), email = norm(b.email), pw = String(b.password || '');
   const role = ROLES.includes(b.role) ? b.role : 'visitatore';
@@ -131,7 +139,7 @@ async function register(b) {
   if (role === 'agenzia' && str(b.agencyName, 120).length < 2) return { error: 'Inserisci il nome dell’agenzia.' };
   if (store.users.some(u => u.email === email)) return { error: 'Email già registrata: accedi.' };
   const salt = crypto.randomBytes(16).toString('hex');
-  const u = { id: id('usr'), name, email, role, phone: str(b.phone, 30), agencyName: str(b.agencyName, 120), salt, pwHash: hashPw(pw, salt), emailVerified: false, createdAt: now() };
+  const u = { id: id('usr'), name, email, role, phone: str(b.phone, 30), agencyName: str(b.agencyName, 120), lang: pickLang(b.lang), salt, pwHash: hashPw(pw, salt), emailVerified: false, createdAt: now() };
   store.users.push(u); save();
   const emailDelivery = await sendVerificationEmail(u);
   return { user: publicUser(u), token: newSession(u), emailDelivery,
@@ -509,6 +517,31 @@ async function createServiceRequest(b, user) {
   return { request: r };
 }
 
+
+async function createContact(b, user) {
+  const name = str(b.name, 80) || (user ? user.name : ''), email = norm(b.email) || (user ? user.email : '');
+  const subject = str(b.subject, 160), message = str(b.message, 3000), lang = pickLang(b.lang || (user && user.lang));
+  if (name.length < 2) return { error: 'Inserisci il tuo nome.' };
+  if (!EMAIL_RE.test(email)) return { error: 'Email non valida.' };
+  if (subject.length < 3) return { error: 'Inserisci un oggetto.' };
+  if (message.length < 10) return { error: 'Scrivi un messaggio di almeno 10 caratteri.' };
+  if (b.consent !== true) return { error: 'Serve il consenso privacy per inviare il messaggio a OM.' };
+  const c = { id: id('cnt'), code: 'OM-C-' + crypto.randomBytes(3).toString('hex').toUpperCase(), userId: user ? user.id : '', name, email, subject, message, lang, status: 'ricevuto da OM', createdAt: now() };
+  if (!Array.isArray(store.contacts)) store.contacts = [];
+  store.contacts.unshift(c);
+  const cfg = emailConfig();
+  if (cfg.configured) {
+    const t = emailTemplate(lang);
+    const toOm = await sendEmail(EMAIL_FROM, 'OM contatto ' + c.code + ' · ' + subject, 'Nuovo messaggio OM ' + c.code + '\nNome: ' + name + '\nEmail: ' + email + '\nLingua: ' + lang + '\n\n' + message);
+    const toUser = await sendEmail(email, t.contactSubject(c.code), t.contact(name, c.code));
+    c.emailDelivery = (toOm.sent && toUser.sent) ? 'email inviata a OM e conferma inviata a ' + email : 'messaggio salvato su OM; invio email non riuscito, OM lo vede comunque in piattaforma';
+  } else {
+    c.emailDelivery = 'messaggio salvato su OM; invio email automatico non ancora attivo, nessuna email inviata';
+  }
+  c.note = 'Messaggio salvato su OM (' + c.emailDelivery + '). Conserva il codice.';
+  save();
+  return { contact: c };
+}
 // ---------- HTTP ----------
 const hits = new Map();
 function rateLimited(req, key, max) {
@@ -691,6 +724,11 @@ async function handle(req, res, u) {
       }); return true;
     }
 
+    if (p === '/api/contact' && req.method === 'POST') {
+      if (rateLimited(req, 'contact', 20)) { json(429, { error: 'Troppi messaggi in poco tempo.' }); return true; }
+      const r = await createContact(await readBody(req), authUser(req));
+      json(r.error ? 400 : 201, r); return true;
+    }
     if (p === '/api/service-requests' && req.method === 'POST') {
       if (rateLimited(req, 'service', 20)) { json(429, { error: 'Troppe richieste in poco tempo.' }); return true; }
       const r = await createServiceRequest(await readBody(req), authUser(req));
@@ -1099,4 +1137,4 @@ async function handle(req, res, u) {
   return false;
 }
 
-module.exports = { publicListing, listingRating, parseIcsDates, parseCsv, parseXmlListings, QUICK_REPLIES, emailConfig, sendEmail, init, persistent: () => SB_ON && sbLoaded, persistenceError: () => sbError, handle, register, login, validateListing, validateProfile, matchReasons, runMatchesForListing, runMatchesForProfile, alertDue, createBooking, createServiceRequest, SERVICES, stayQuote, stayAvailable, _store: () => store, _reset: () => { store = emptyStore(); } };
+module.exports = { publicListing, listingRating, parseIcsDates, parseCsv, parseXmlListings, QUICK_REPLIES, emailConfig, sendEmail, init, persistent: () => SB_ON && sbLoaded, persistenceError: () => sbError, handle, register, login, validateListing, validateProfile, matchReasons, runMatchesForListing, runMatchesForProfile, alertDue, createBooking, createServiceRequest, createContact, EMAIL_TEMPLATES, pickLang, SERVICES, stayQuote, stayAvailable, _store: () => store, _reset: () => { store = emptyStore(); } };

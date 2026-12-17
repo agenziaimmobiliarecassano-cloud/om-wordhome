@@ -34,7 +34,7 @@ function parseAI(text,cityCountry){
   const cities=[...Object.keys(cityCountry||{}),...Object.keys(CITY_ALIASES)].sort((a,b)=>b.length-a.length);
   for(const c of cities){ if(new RegExp('(^|[^a-z0-9])'+c.replace(/[.*+?^${}()|[\]\\]/g,'\\$&')+'([^a-z0-9]|$)').test(t)){out.city=CITY_ALIASES[c]?CITY_ALIASES[c][0]:c.replace(/\b\w/g,x=>x.toUpperCase());out.country=CITY_ALIASES[c]?CITY_ALIASES[c][1]:cityCountry[c];break;} }
   for(const [name,re] of TYPES) if(re.test(t)){out.type=name;break;}
-  for(const [w,n] of Object.entries(ROOMWORDS)) if(t.includes(w))out.roomsMin=n;
+  let roomWord='';for(const [w,n] of Object.entries(ROOMWORDS)) if(t.includes(w)){out.roomsMin=n;roomWord=w;}
   const rm=t.match(/\b(\d{1,2})\s*(?:locali|camere|bedrooms?|beds?|habitaciones|quartos|zimmer|pieces|stanze)\b/);
   if(rm)out.roomsMin=Math.max(out.roomsMin,parseInt(rm[1]));
   const sm=t.match(/\b(\d{2,4})\s*(?:mq|m²|sqm|metros|metres|square|quadratmeter|m2)\b/);
@@ -45,7 +45,7 @@ function parseAI(text,cityCountry){
   if(out.city)out.understood.push('Città: '+out.city+(out.country?' ('+out.country+')':''));
   out.understood.push(out.mode==='rent'?'Affitto':'Acquisto');
   if(out.type)out.understood.push('Tipo: '+out.type);
-  if(out.roomsMin)out.understood.push('Vani min: '+out.roomsMin);
+  if(out.roomsMin)out.understood.push(roomWord?('Vani min: '+out.roomsMin+' ('+roomWord+' = almeno '+out.roomsMin+' vani, correggibile nei filtri)'):'Vani min: '+out.roomsMin);
   if(out.sqmMin)out.understood.push('Mq min: '+out.sqmMin);
   if(out.bathsMin)out.understood.push('Bagni min: '+out.bathsMin);
   if(out.budgetMax)out.understood.push('Budget max: '+out.budgetMax.toLocaleString('it-IT'));
@@ -82,11 +82,11 @@ function assistantReply(text){
   if(/valut|vale|worth|cuanto vale/.test(t))return {reply:'Usa la Valutazione OM: città, zona a tendina e mq. Ottieni minimo, valore stimato e massimo dai comparabili reali. Non è una perizia.',action:'#valutazione'};
   if(/affitt|rent|alquiler/.test(t))return {reply:'Tocca Affitta, scrivi città e zona: OM confronta i portali. Oppure descrivi la casa nella Ricerca AI.',action:'#ricerca'};
   if(/compr|buy|comprar|cerca|cerco|looking/.test(t))return {reply:'Descrivi la casa nella Ricerca AI (es. "Trilocale a Molfetta vicino al mare, massimo 180.000, con terrazzo") oppure usa i filtri classici.',action:'#ricerca'};
-  if(/persona|umano|parlare|telefono|chiam/.test(t))return {reply:'Puoi parlare con una persona: usa i pulsanti Chiama, WhatsApp o Email nella sezione Contatta OM.',action:'#contatti'};
+  if(/persona|umano|parlare|telefono|chiam/.test(t))return {reply:'Puoi parlare con una persona: usa il modulo nella sezione Contatti oppure scrivi a agenziaimmobiliarecassano@gmail.com.',action:'#contatti'};
   return {reply:'Sono l\'assistente AI di OM. Posso aiutarti a cercare casa, vendere, valutare o spiegarti termini come preliminare, rogito, cedolare. Per il resto ti passo a una persona di OM.',action:'#contatti'};
 }
 function mortgage({amount,annualRatePct,years,fees=0}){
-  amount=+amount;annualRatePct=+annualRatePct;years=+years;fees=+fees||0;
+  const numIt=v=>parseFloat(String(v==null?'':v).replace(/\s/g,'').replace(',','.'));amount=numIt(amount);annualRatePct=numIt(annualRatePct);years=numIt(years);fees=numIt(fees)||0;
   if(!(amount>0&&amount<1e8&&annualRatePct>=0&&annualRatePct<30&&years>=1&&years<=40))return {error:'Dati non validi'};
   const n=Math.round(years*12), r=annualRatePct/100/12;
   const pay=r?amount*r/(1-Math.pow(1+r,-n)):amount/n;

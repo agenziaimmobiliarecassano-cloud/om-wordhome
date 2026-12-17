@@ -140,7 +140,7 @@
     $('modalRegisterForm').onsubmit = async e => {
       e.preventDefault(); saveAuthDraft(); $('mRgOut').textContent = 'Creo l’account…';
       try {
-        const r = await api('/api/auth/register', { method: 'POST', body: { name: $('mRgName').value, email: $('mRgEmail').value, password: $('mRgPw').value, role: $('mRgRole').value, agencyName: $('mRgAgency').value, phone: $('mRgPhone').value, consent: $('mRgConsent').checked } });
+        const r = await api('/api/auth/register', { method: 'POST', body: { name: $('mRgName').value, email: $('mRgEmail').value, password: $('mRgPw').value, role: $('mRgRole').value, agencyName: $('mRgAgency').value, phone: $('mRgPhone').value, consent: $('mRgConsent').checked, lang: localStorage.getItem('omLang') || 'it' } });
         setAuth(r.token, r.user); afterAuth();
       } catch (err) { $('mRgOut').textContent = err.message; }
     };
@@ -812,7 +812,7 @@
   }
   function externalStayCard(r, ctx) {
     const price = r.pricePerNight ? '<div class="price">' + money(r.pricePerNight, r.currency) + ' / notte</div>'
-      : '<div class="price">Prezzo sul sito originale</div>';
+      : '<div class="price">Prezzo non indicato nella fonte</div><p class="src">Verifica prezzo e disponibilità sul sito originale.</p>';
     const total = (ctx.nights > 0 && r.totalEstimate)
       ? '<p><b>Totale stimato ' + ctx.nights + ' notti: ' + money(r.totalEstimate, r.currency) + '</b>' +
         '<br><small>pulizie, tasse e disponibilità da verificare sul sito originale</small></p>' : '';
@@ -820,7 +820,7 @@
       (r.image ? '<img class="ph" src="' + esc(r.image) + '" alt="' + esc(r.title) + '" loading="lazy" onerror="this.outerHTML=\'<div class=&quot;phPlaceholder&quot;><b>O<span>M</span></b><small>Foto nell’annuncio originale</small></div>\'">' : '<div class="phPlaceholder"><b>O<span>M</span></b><small>Foto nell’annuncio originale</small></div>') +
       '<div class="bd"><span class="badge">🌍 ' + esc(r.source) + '</span>' +
       (r.rating ? '<span class="badge">⭐ ' + String(r.rating).replace('.', ',') + '</span>' : '') +
-      (r.maxGuests ? '<span class="badge">👥 max ' + r.maxGuests + ' ospiti</span>' : '') +
+      (r.maxGuests ? '<span class="badge">👥 max ' + r.maxGuests + ' ospiti</span>' : '') + (r.bedrooms ? '<span class="badge">🛏️ ' + r.bedrooms + ' camere</span>' : '') + ((r.unknownFilters && r.unknownFilters.length) ? '<span class="badge">⚠️ Da verificare: ' + esc(r.unknownFilters.join(', ')) + '</span>' : '') +
       price + '<h3>' + esc(r.title) + '</h3>' +
       (r.description ? '<p>' + esc(r.description) + '</p>' : '') + total +
       '<p class="acts" style="margin-top:10px"><a class="btn" href="' + esc(r.url) + '" target="_blank" rel="noopener">Vedi e prenota su ' + esc(r.source) + '</a> ' +
@@ -860,7 +860,7 @@
       box.innerHTML = d.results.length ? d.results.map(r => r.kind === 'om'
         ? card(r.listing, nights > 0 ? { nights, guests, checkIn: d.checkIn } : null)
         : externalStayCard(r, { nights, guests })).join('')
-        : (city ? '<p class="lead">' + esc(d.note && /non disponibile|non configurata/.test(d.note) ? d.note : 'Nessun soggiorno trovato con questi criteri per ' + city + ': prova senza budget, con altre date, o cerca direttamente sui portali qui sopra.') + ' Sei un host? <a href="#" onclick="return window.omOpenPublish?window.omOpenPublish(\'soggiorno\',{role:\'host\'}):false"><b>Pubblica il tuo B&amp;B gratis su OM.</b></a></p>' : '');
+        : (city ? '<p class="lead">' + esc(d.note || ('Nessuna scheda soggiorno utilizzabile restituita dalle fonti per ' + city + ': non significa che non esistano soggiorni; prova i portali qui sopra o un’altra destinazione.')) + ' Sei un host? <a href="#" onclick="return window.omOpenPublish?window.omOpenPublish(\'soggiorno\',{role:\'host\'}):false"><b>Pubblica il tuo B&amp;B gratis su OM.</b></a></p>' : '');
       bindCards(box);
     } catch (e) {
       if (head) head.innerHTML = '';

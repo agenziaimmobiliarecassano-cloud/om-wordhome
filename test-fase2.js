@@ -100,7 +100,7 @@ has('mutuo consulenza precompilata', index, 'mortAsk');
 has('prezzi zona', index, 'prZone2');
 has('prezzi data/numerosità', index, 'annunci raccolti');
 has('prezzi non OMI', index, 'non è un dato ufficiale OMI');
-has('valutazione OMI non integrata', index, 'Dati OMI Agenzia delle Entrate <b>non integrati</b>');
+has('valutazione OMI non integrata', index, 'Dati OMI Agenzia delle Entrate non integrati');
 hasNot('valutazione niente promessa OMI integrata', index, 'con controllo OMI Agenzia delle Entrate?');
 has('investi richiesta precompilata', index, 'invAsk');
 has('modulo obiettivo/dati', index, 'svDetails');
