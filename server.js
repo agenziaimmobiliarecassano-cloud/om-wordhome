@@ -1356,7 +1356,9 @@ function nightlyPrice(text){
   /(?:da|a partire da|from|starting at)\s*(\d[\d.,]*)\s*(?:€|EUR|US\$|\$|£|AED|CHF)/gi,
   /(\d[\d.,]*)\s*(?:euro|eur|€)\s*(?:\/|a|per)?\s*(?:notte|night)\b/gi,
   /(?:€|EUR|US\$|\$|£)\s?(\d[\d.,]*)\s*(?:nightly|per night|a notte|\/night|\/notte)\b/gi,
-  /(?:prezzo|price|tariffa|rate)\s*[:=]?\s*(?:€|EUR|US\$|\$|£)\s?(\d[\d.,]*)\s*(?:\/|a|per)?\s*(?:notte|night)?\b/gi];
+  /(?:prezzo|price|tariffa|rate)\s*[:=]?\s*(?:€|EUR|US\$|\$|£)\s?(\d[\d.,]*)\s*(?:\/|a|per)?\s*(?:notte|night)?\b/gi,
+  /(?:a notte|per notte|per night|nightly rate|tariffa notturna)\s*(?:da|from)?\s*[:=]?\s*(?:€|EUR|US\$|\$|£)\s?(\d[\d.,]*)/gi,
+  /(?:€|EUR|US\$|\$|£)\s?(\d[\d.,]*)\s*(?:euro)?\s*(?:la notte|each night|pro nacht)\b/gi];
  for(const re of pats){let m;while((m=re.exec(t))){
   const ctx=t.slice(Math.max(0,m.index-70),m.index+m[0].length+40);
   if(/extra|additional|linen|cleaning|pulizie|tourism|tassa|deposit|cauzione|fee|supplement/i.test(ctx))continue;
@@ -1438,6 +1440,7 @@ function isStayListing(x,city,country){
  if(/^(top|i|le|gli)?\s*\d+\s+(migliori|best|vacation|bed|b&b|hotel|soggiorni)/.test(titleN))return false;
  if(/\b(migliori|best|economici|cheapest|deals|offerte|vacation rentals|holiday rentals|affittacamere e|e affittacamere)\b/.test(titleN)&&!/\/rooms\/|\/hotel\//.test(u.pathname))return false;
  if(/^(bed and breakfast|b&b|bed & breakfast|case vacanza|vacation rentals?|soggiorni|hotel)\s+(a|in|near|vicino)\b/.test(titleN))return false;
+ if(/^(bed and breakfast|b&b|affittacamere|guest houses?|case vacanza|hotel|ostelli|agriturismi)(\s*,\s*|\s+e\s+|\s+and\s+)(bed and breakfast|b&b|affittacamere|guest houses?|case vacanza|hotel|ostelli|agriturismi)(\s*,\s*|\s+e\s+|\s+and\s+)?.*\b(a|in|near|vicino)\b/.test(titleN)&&!isSingleStayUrl(host,u.pathname))return false;
  if(/\b(vicino a|near)\b/.test(titleN)&&/(bed-and-breakfast|bedandbreakfast|kayak|cozycozy)/.test(host))return false;
  if(host.includes('bed-and-breakfast.it')&&!/\/it\/[a-z-]+\/[^/]+\/\d+\/?$/.test(u.pathname))return false;
  if(host.includes('bedandbreakfast.it')&&/\/vicino\//.test(u.pathname))return false;
@@ -1454,6 +1457,27 @@ function isStayListing(x,city,country){
  if(/all you must know|things to do|cosa fare|guida di viaggio|travel guide/i.test(x.title))return false;
  if(u.pathname==='/'||u.pathname.length<3)return false;
  return true;
+}
+
+function stayCoreTitle(r,city){
+ let t=norm(r.title||'').replace(/&/g,' and ');
+ t=t.replace(/\b(bed and breakfast|b and b|b b|affittacamere|guest house|casa vacanza|case vacanza|holiday home|vacation rental|booking com|airbnb|vrbo|expedia|tripadvisor)\b/g,' ');
+ const c=norm(city||''); if(c)t=t.replace(new RegExp('\\b'+c.replace(/[.*+?^${}()|[\]\\]/g,'\\$&')+'\\b','g'),' ');
+ return t.replace(/[^a-z0-9 ]/g,' ').replace(/\b(a|in|di|del|della|e|the|at|near|vicino)\b/g,' ').replace(/\s+/g,' ').trim();
+}
+function dedupeStayResults(results,city){
+ const out=[],by=new Map();
+ const score=r=>(r.pricePerNight?4:0)+(r.image?2:0)+(r.rating?1:0)+Math.min(1,(r.description||'').length/300);
+ for(const r of results||[]){
+  const core=stayCoreTitle(r,city);
+  const room=(core.match(/\b(camera|room|suite|appartamento|apartment|unita|unit)\s*(\d+|[a-z])\b/)||[])[0]||'';
+  const key=core.length>=5?'stay:'+core+'|'+room:'url:'+norm(r.url||'');
+  const hit=by.get(key);
+  if(!hit){const e={r,sources:[r.source].filter(Boolean)};by.set(key,e);out.push(e);continue}
+  if(r.source&&!hit.sources.includes(r.source))hit.sources.push(r.source);
+  if(score(r)>score(hit.r)){const sources=hit.sources;hit.r=r;hit.sources=sources}
+ }
+ return out.map(e=>({...e.r,alsoSources:e.sources.filter(x=>x!==e.r.source),duplicateSources:e.sources.length}));
 }
 // Tassonomia unica soggiorni: pubblicazione e ricerca parlano gli stessi tipi.
 const STAY_TYPES=['bnb','appartamento','casa','villa','hotel','residence','agriturismo','hostel','campeggio'];
@@ -1607,7 +1631,7 @@ async function searchStays(q,deps){
   .filter(r=>!ratingMin||!r.rating||r.rating>=ratingMin)
   .filter(r=>!distanceMaxKm||r.distanceKm==null||r.distanceKm<=distanceMaxKm);
  // 2) Soggiorni reali esterni (solo con destinazione: niente risultati a caso).
- let external=[];
+ let external=[],enrichedCount=0;
  const diag={rawCount:0,keptCount:0,sources:{},cache:'miss'};
  const fstats={duplicates:0,notStayListing:0,knownContrary:0};
  if(city){
@@ -1671,7 +1695,7 @@ async function searchStays(q,deps){
   // Filtri esterni: dato noto contrario = fuori; dato ignoto = resta,
   // dichiarato in unknownFilters. Escludere gli ignoti azzerava risultati veri.
   const bedroomsOf=r=>{const m=(r.title+' '+r.description).match(/(\d{1,2})\s*(camere|bedrooms?|stanze da letto)/i);return m?parseInt(m[1],10):0};
-  external=dedupeSearchResults(enriched).map(r=>{
+  enrichedCount=enriched.length;external=dedupeStayResults(enriched,city).map(r=>{
    const text=r.title+' '+r.description,unknown=[],known=[];
    const bed=bedroomsOf(r);r.bedrooms=bed||null;
    if(bedroomsMin){if(bed&&bed<bedroomsMin){fstats.knownContrary++;return null} if(bed)known.push('camere');else unknown.push('camere min '+bedroomsMin);}
@@ -1693,7 +1717,7 @@ async function searchStays(q,deps){
    .filter(r=>{const bad=(guests&&r.maxGuests&&r.maxGuests<guests)||(budgetMax&&r.pricePerNight&&r.pricePerNight>budgetMax)||(budgetMin&&r.pricePerNight&&r.pricePerNight<budgetMin);if(bad)fstats.knownContrary++;return !bad})
    .sort((a,b)=>(a.unknownFilters.length-b.unknownFilters.length));
  }
- diag.keptCount=external.length;
+ diag.keptCount=external.length;diag.pricedExternal=external.filter(r=>r.pricePerNight).length;diag.priceCoverage=external.length?Math.round(diag.pricedExternal/external.length*100):0;diag.duplicatesRemoved=Math.max(0,enrichedCount-external.length);
  let results=[...om,...external];
  const score=r=>(r.kind==='om'?4:0)+((r.image||(r.listing&&r.listing.photos&&r.listing.photos[0]))?2:0)+(r.pricePerNight?2:0)+(r.rating?1:0);
  // Ordinamenti: dato ignoto sempre in fondo e dichiarato, mai trattato come 0.
@@ -1712,11 +1736,11 @@ async function searchStays(q,deps){
   sortUnknown,rule:'dato noto contrario escluso; dato ignoto mantenuto, dichiarato da verificare e ordinato in fondo'};
  diag.filterStats=filterStats;
  const alternatives=results.length?[]:[
-  ...(checkIn?[{kind:'dates',label:'Prova date differenti',change:'Sposta check-in/check-out: la disponibilità esterna va verificata sul portale.'}]:[]),
-  {kind:'nearby',label:'Prova località vicine',change:'Allarga la destinazione a comuni o zone vicine a '+(city||'questa destinazione')+'.'},
-  ...(budgetMax?[{kind:'budget',label:'Aumenta il budget',change:'Budget max attuale '+budgetMax+' a notte: prova un tetto più alto.'}]:[{kind:'budget',label:'Imposta o modifica il budget',change:'Prova con un budget a notte diverso.'}]),
-  ...(type?[{kind:'type',label:'Altre tipologie',change:'Rimuovi il filtro tipo struttura ('+(STAY_TYPE_LABELS[type]||type)+').'}]:[]),
-  ...(amenities.length?[{kind:'services',label:'Riduci i servizi richiesti',change:'Togli uno o più servizi: '+amenities.join(', ')+'.'}]:[]),
+  ...(checkIn?[{kind:'dates',label:'Prova date differenti',action:'shift-dates-7',change:'Sposta check-in/check-out di 7 giorni: la disponibilità esterna va verificata sul portale.'}]:[]),
+  {kind:'nearby',label:'Prova località vicine',action:'edit-destination',change:'Allarga la destinazione a comuni o zone vicine a '+(city||'questa destinazione')+'.'},
+  ...(budgetMax?[{kind:'budget',label:'Aumenta il budget',action:'increase-budget',change:'Budget max attuale '+budgetMax+' a notte: prova un tetto più alto.'}]:[{kind:'budget',label:'Imposta o modifica il budget',action:'edit-budget',change:'Prova con un budget a notte diverso.'}]),
+  ...(type?[{kind:'type',label:'Altre tipologie',action:'clear-type',change:'Rimuovi il filtro tipo struttura ('+(STAY_TYPE_LABELS[type]||type)+').'}]:[]),
+  ...(amenities.length?[{kind:'services',label:'Riduci i servizi richiesti',action:'clear-services',change:'Togli uno o più servizi: '+amenities.join(', ')+'.'}]:[]),
  ];
  diag.summary={internalOm:om.length,externalKept:external.length,
   reason:!city?'destination-missing':results.length?'ok':(!om.length&&external.length===0?'no-internal-and-no-usable-external':'filtered-zero'),
@@ -1895,4 +1919,4 @@ const server=http.createServer(async(req,res)=>{
 });
 APP.init().then(r=>{console.log('OM store',JSON.stringify(r));if(r.failClosed){console.error('OM fail-closed: database configurato ma non caricato, server non avviato');process.exit(1)}server.listen(process.env.PORT||3000);});
 }
-module.exports={AI,APP,slugify,listingSlug,listingPath,cityInventory,sitemapXml,healthDiagnostics,breadcrumbLd,fetchExternalItems,fetchErrorState,externalDiagnostics,externalSourceState,externalNote,parseItalianAmount,isSingleStayUrl,isGenericZone,canonicalStayType,externalStayType,stayDistanceKm,STAY_TYPES,STAY_TYPE_LABELS,_stayCache:stayCache,_searchCache:cache,NEGATIVE_CACHE_MS,NEGATIVE_CACHE_SHORT_MS,SEARCH_CACHE_MS,getTavilyStatus:()=>tavilyStatus,getBraveStatus:()=>braveStatus,getExaStatus:()=>exaStatus,parseBraveResults,parseExaResults,norm,wordIn,priceNum,priceInfo,priceCandidates,currencyOf,sqmNum,roomsNum,roomsInfo,isListing,isCategoryPage,search,applySearchFilters,searchFiltersFromQuery,omSearchResults,energyClassOfText,conditionOfText,furnishedOfText,zonesFor,CITY_COUNTRY,ALIAS,PORTALS_BY_COUNTRY,searchStays,hasAmenities,amenityState,stayRatingInfo,isStayListing,nightlyPrice,stayGuestsOf,stayRatingOf,stayQueries,portalSearchLinks,withStayParams,cleanListingTitle,cleanListingText,truncateClean,cityMismatch,cityMatchState,dedupeSearchResults,pickImageUrl,extractPageImage,listingKind,rankSearchResults,priceFmt,currencySymbol,groupNum,priceStats,bathsNum,floorNum,filterSearchResults,haversineKm,listingsInArea,extractGeo};
+module.exports={AI,APP,slugify,listingSlug,listingPath,cityInventory,sitemapXml,healthDiagnostics,breadcrumbLd,fetchExternalItems,fetchErrorState,externalDiagnostics,externalSourceState,externalNote,parseItalianAmount,isSingleStayUrl,isGenericZone,canonicalStayType,externalStayType,stayDistanceKm,STAY_TYPES,STAY_TYPE_LABELS,_stayCache:stayCache,_searchCache:cache,NEGATIVE_CACHE_MS,NEGATIVE_CACHE_SHORT_MS,SEARCH_CACHE_MS,getTavilyStatus:()=>tavilyStatus,getBraveStatus:()=>braveStatus,getExaStatus:()=>exaStatus,parseBraveResults,parseExaResults,norm,wordIn,priceNum,priceInfo,priceCandidates,currencyOf,sqmNum,roomsNum,roomsInfo,isListing,isCategoryPage,search,applySearchFilters,searchFiltersFromQuery,omSearchResults,energyClassOfText,conditionOfText,furnishedOfText,zonesFor,CITY_COUNTRY,ALIAS,PORTALS_BY_COUNTRY,searchStays,hasAmenities,amenityState,stayRatingInfo,isStayListing,nightlyPrice,stayGuestsOf,stayRatingOf,stayQueries,portalSearchLinks,withStayParams,cleanListingTitle,cleanListingText,truncateClean,cityMismatch,cityMatchState,dedupeSearchResults,dedupeStayResults,stayCoreTitle,pickImageUrl,extractPageImage,listingKind,rankSearchResults,priceFmt,currencySymbol,groupNum,priceStats,bathsNum,floorNum,filterSearchResults,haversineKm,listingsInArea,extractGeo};

@@ -1303,7 +1303,18 @@
       (r.description ? '<p>' + esc(r.description) + '</p>' : '') + total +
       '<p class="acts" style="margin-top:10px"><a class="btn" href="' + esc(r.url) + '" target="_blank" rel="noopener">Vedi e prenota su ' + esc(r.source) + '</a> ' +
       '<a href="https://wa.me/?text=' + encodeURIComponent('Guarda questo soggiorno su OM: ' + r.title + ' ' + r.url) + '" target="_blank" rel="noopener">💬 Condividi</a></p>' +
-      '<p class="src">Annuncio esterno reale · fonte ' + esc(r.source) + ' · prezzo e disponibilità da verificare sul sito originale</p></div></article>';
+      '<p class="src">Annuncio esterno reale · fonte ' + esc(r.source) + ((r.alsoSources&&r.alsoSources.length)?' · stessa struttura anche su '+esc(r.alsoSources.join(', ')):'') + ' · prezzo e disponibilità da verificare sul sito originale</p></div></article>';
+  }
+
+  function applyStayAlternative(action){
+    const iso=d=>d.toISOString().slice(0,10);
+    if(action==='shift-dates-7'&&$('stIn').value&&$('stOut').value){$('stIn').value=iso(new Date(Date.parse($('stIn').value)+7*86400000));$('stOut').value=iso(new Date(Date.parse($('stOut').value)+7*86400000));}
+    else if(action==='edit-destination'){if($('stProvince'))$('stProvince').value='';if($('stRegion'))$('stRegion').value='';$('stCity').focus();$('stCity').select();return;}
+    else if(action==='increase-budget'){const n=parseItalianAmount($('stBudget').value);$('stBudget').value=n?String(Math.ceil(n*1.25)):'';}
+    else if(action==='edit-budget'){$('stBudget').focus();return;}
+    else if(action==='clear-type'){if($('stType'))$('stType').value='';}
+    else if(action==='clear-services'){document.querySelectorAll('#stAmenities input:checked').forEach(x=>x.checked=false);}
+    loadStays();
   }
   async function loadStays() {
     const box = $('omStays'), head = $('omStaysHead'); if (!box) return;
@@ -1346,7 +1357,8 @@
       box.innerHTML = d.results.length ? d.results.map(r => r.kind === 'om'
         ? card(r.listing, { nights, guests, checkIn: d.checkIn, stayTypeLabel: r.stayTypeLabel, rating: r.rating, distanceKm: r.distanceKm })
         : externalStayCard(r, { nights, guests })).join('')
-        : (city ? '<p class="lead">' + esc(d.note || ('Nessuna scheda soggiorno utilizzabile restituita dalle fonti per ' + city + ': non significa che non esistano soggiorni; prova i portali qui sopra o un’altra destinazione.')) + '</p>' + ((d.alternatives||[]).length ? '<div class="lead"><b>Alternative:</b><ul>' + d.alternatives.map(a=>'<li><b>'+esc(a.label)+'</b> — '+esc(a.change)+'</li>').join('') + '</ul></div>' : '') + '<p class="lead">Sei un host? <a href="#" onclick="return window.omOpenPublish?window.omOpenPublish(\'soggiorno\',{role:\'host\'}):false"><b>Pubblica il tuo B&amp;B gratis su OM.</b></a></p>' : '');
+        : (city ? '<p class="lead">' + esc(d.note || ('Nessuna scheda soggiorno utilizzabile restituita dalle fonti per ' + city + ': non significa che non esistano soggiorni; prova i portali qui sopra o un’altra destinazione.')) + '</p>' + ((d.alternatives||[]).length ? '<div class="lead"><b>Alternative applicabili:</b><p class="acts">' + d.alternatives.map(a=>'<button type="button" class="btn" data-stay-alt="'+esc(a.action||a.kind)+'" title="'+esc(a.change)+'">'+esc(a.label)+'</button>').join(' ') + '</p><ul>' + d.alternatives.map(a=>'<li><b>'+esc(a.label)+'</b> — '+esc(a.change)+'</li>').join('') + '</ul></div>' : '') + '<p class="lead">Sei un host? <a href="#" onclick="return window.omOpenPublish?window.omOpenPublish(\'soggiorno\',{role:\'host\'}):false"><b>Pubblica il tuo B&amp;B gratis su OM.</b></a></p>' : '');
+      box.querySelectorAll('[data-stay-alt]').forEach(b=>b.onclick=()=>applyStayAlternative(b.dataset.stayAlt));
       bindCards(box);
     } catch (e) {
       if (head) { head.innerHTML = '<p class="lead"><b>Ricerca soggiorni non riuscita:</b> ' + esc(e.message) + ' Riprova tra poco.</p>'; head.scrollIntoView({ behavior: 'smooth', block: 'start' }); }
