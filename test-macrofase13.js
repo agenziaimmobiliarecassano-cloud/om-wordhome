@@ -4,8 +4,8 @@ const fs = require('fs'), os = require('os'), path = require('path');
 let pass = 0, fail = 0;
 const ok = (n, c, x) => { if (c) { pass++; console.log('OK  ', n); } else { fail++; console.log('FAIL', n, x == null ? '' : JSON.stringify(x)); } };
 async function req(base, method, p, body, token, headers) {
-  const r = await fetch(base + p, { method, headers: { 'content-type': 'application/json', ...(token ? { authorization: 'Bearer ' + token } : {}), ...(headers || {}) }, body: body ? JSON.stringify(body) : undefined });
-  return { status: r.status, j: await r.json().catch(() => ({})) };
+  const r = await fetch(base + p, { method, headers: { 'content-type': 'application/json', ...(token ? { cookie: token, 'x-om-csrf': (String(token).match(/om_csrf=([^;]+)/)||[])[1]||'', host: '127.0.0.1' } : {}), ...(headers || {}) }, body: body ? JSON.stringify(body) : undefined });
+  const j=await r.json().catch(() => ({})); const sc=r.headers.get('set-cookie')||''; if(sc) j.__cookie=sc.split(/,(?=\s*om_)/).map(x=>x.trim().split(';')[0]).join('; '); return { status: r.status, j, headers:r.headers };
 }
 (async () => {
   const AI = require('./ai'), S = require('./server');
@@ -130,9 +130,9 @@ async function req(base, method, p, body, token, headers) {
   ok('fix4 popstate non tocca risultati reali', lrMsg.innerHTML === '<article>Risultato reale</article>', lrMsg.innerHTML);
   ok('fix4 tab inline messaggio specifico', indexHtml.includes("? 'in affitto' : 'in vendita'") || indexHtml.includes("?'in affitto':'in vendita'"));
   ok('fix3 sessionStorage solo filtri non sensibili', !/token|password|email/i.test(store.omSearchStateV1 || ''), store.omSearchStateV1);
-  ok('index macro13 versionato anti-cache budget4', indexHtml.includes('/macro13.js?v=20261217-budget4'));
+  ok('index macro13 versionato anti-cache chiusura1', indexHtml.includes('/macro13.js?v=20261217-masterfinal1'));
   const swJs = fs.readFileSync(path.join(__dirname, 'sw.js'), 'utf8');
-  ok('sw cache bump budget4 + js network-first', swJs.includes('om-v20261217-budget4') && swJs.includes("endsWith('.js')"));
+  ok('sw cache bump chiusura1 + js network-first', swJs.includes('om-v20261217-masterfinal1') && swJs.includes("endsWith('.js')"));
 
   const port = 3341, dataFile = path.join(os.tmpdir(), 'om-m13-' + Date.now() + '.json');
   const child = spawn(process.execPath, ['server.js'], { cwd: __dirname, env: { ...process.env, PORT: String(port), OM_DATA_FILE: dataFile, SUPABASE_URL: '', SUPABASE_SERVICE_KEY: '', BRAVE_API_KEY: '', TAVILY_API_KEY: '', EXA_API_KEY: '', OM_ADMIN_TOKEN: 'test-admin-only' }, stdio: ['ignore', 'pipe', 'pipe'] });
@@ -142,7 +142,7 @@ async function req(base, method, p, body, token, headers) {
     const home = await (await fetch(base + '/')).text();
     ok('home professional+market+ruoli', home.includes('id="professional"') && home.includes('id="market"') && home.includes('value="professionista"') && home.includes('value="venditore"'));
     ok('home terreno+scroll margin', home.includes('<option>Terreno</option>') && home.includes('scroll-margin-top'));
-    const js = await fetch(base + '/macro13.js?v=20261217-budget4'); ok('macro13.js servito no-cache', js.status === 200 && /no-cache/.test(js.headers.get('cache-control') || ''), js.headers.get('cache-control'));
+    const js = await fetch(base + '/macro13.js?v=20261217-masterfinal1'); ok('macro13.js servito no-cache', js.status === 200 && /no-cache/.test(js.headers.get('cache-control') || ''), js.headers.get('cache-control'));
     const nf = await fetch(base + '/pagina-inesistente'); ok('404 brandizzata', nf.status === 404 && (await nf.text()).includes('Pagina non trovata'));
 
     let r = await req(base, 'GET', '/api/professionals'); ok('directory vuota onesta', r.status === 200 && r.j.professionals.length === 0);
@@ -152,7 +152,7 @@ async function req(base, method, p, body, token, headers) {
     r = await req(base, 'GET', '/api/admin/overview'); ok('admin senza token 401', r.status === 401);
     r = await req(base, 'GET', '/api/admin/overview', null, null, { 'x-om-admin': 'test-admin-only' }); ok('admin con token', r.status === 200 && r.j.professionals === 0);
 
-    const reg = async (email, role) => (await req(base, 'POST', '/api/auth/register', { name: 'Utente Sintetico', email, password: 'password-sintetica-13', role, consent: true })).j.token;
+    const reg = async (email, role) => (await req(base, 'POST', '/api/auth/register', { name: 'Utente Sintetico', email, password: 'password-sintetica-13', role, consent: true })).j.__cookie;
     const proTok = await reg('pro13@example.it', 'professionista');
     const sellerTok = await reg('seller13@example.it', 'venditore');
     const buyerTok = await reg('buyer13@example.it', 'visitatore');
@@ -168,7 +168,7 @@ async function req(base, method, p, body, token, headers) {
     r = await req(base, 'POST', '/api/quote-requests', { professionalId: proId, text: 'Vorrei un preventivo sintetico per ristrutturazione.' }, buyerTok); ok('preventivo creato', r.status === 201, r);
     const quoteId = r.j.quoteRequest.id;
     r = await req(base, 'GET', '/api/quote-requests', null, proTok); ok('preventivo ricevuto dal pro', r.j.received.length === 1);
-    r = await req(base, 'PATCH', '/api/quote-requests/' + quoteId, { status: 'accettata' }, buyerTok); ok('IDOR preventivo bloccato', r.status === 404);
+    r = await req(base, 'PATCH', '/api/quote-requests/' + quoteId, { status: 'accettata' }, buyerTok); ok('IDOR/transizione preventivo bloccata', r.status === 409);
     r = await req(base, 'PATCH', '/api/quote-requests/' + quoteId, { status: 'accettata' }, proTok); ok('preventivo accettato dal pro', r.j.quoteRequest.status === 'accettata');
 
     const itemBody = { kind: 'prodotto', category: 'arredamento', title: 'Divano sintetico di prova', description: 'Descrizione sintetica abbastanza lunga per annuncio Market OM.', price: 300, stock: 2, city: 'Molfetta', condition: 'usato', variants: ['grigio'], photos: [], truthful: true, consent: true };

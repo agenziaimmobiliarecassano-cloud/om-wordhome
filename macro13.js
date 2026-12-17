@@ -6,12 +6,13 @@
   const $ = id => document.getElementById(id);
   const esc = s => String(s == null ? '' : s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
   const money = (n, cur) => (cur || 'EUR') + ' ' + Number(n || 0).toLocaleString('it-IT', { maximumFractionDigits: 2 });
-  const token = () => { try { return localStorage.getItem('omToken') || ''; } catch (e) { return ''; } };
+  const token = () => { try { return localStorage.getItem('omSession') === '1' ? 'cookie' : ''; } catch (e) { return ''; } }; const csrf = () => { try { const m = document.cookie.match(/(?:^|; )om_csrf=([^;]*)/); return m ? decodeURIComponent(m[1]) : (sessionStorage.getItem('omCsrf') || ''); } catch (e) { return ''; } };
   async function api(path, opts) {
     opts = opts || {};
+    const method = opts.method || 'GET';
     const r = await fetch(path, {
-      method: opts.method || 'GET',
-      headers: { 'content-type': 'application/json', ...(token() ? { authorization: 'Bearer ' + token() } : {}) },
+      method, credentials: 'same-origin',
+      headers: { 'content-type': 'application/json', ...(csrf() && !['GET','HEAD','OPTIONS'].includes(method) ? { 'x-om-csrf': csrf() } : {}) },
       body: opts.body ? JSON.stringify(opts.body) : undefined
     });
     const j = await r.json().catch(() => ({}));
@@ -219,20 +220,20 @@
 
   // ---------- OM MARKET ----------
   const cartKey = 'omMarketCart';
-  const cart = () => { try { return JSON.parse(localStorage.getItem(cartKey) || '[]'); } catch (e) { return []; } };
-  const saveCart = c => { try { localStorage.setItem(cartKey, JSON.stringify(c)); } catch (e) {} renderCart(); };
+  const cart = () => { try { return JSON.parse(sessionStorage.getItem(cartKey) || '[]'); } catch (e) { return []; } };
+  const saveCart = c => { try { sessionStorage.setItem(cartKey, JSON.stringify(c)); } catch (e) {} renderCart(); };
   function renderCart() {
     const box = $('marketCart'); if (!box) return;
     const c = cart();
     const total = c.reduce((a, x) => a + x.price * x.qty, 0);
     box.innerHTML = c.length
       ? '<h3>Carrello simulato</h3>' + c.map((x, i) =>
-          '<p><b>' + esc(x.title) + '</b> × ' + x.qty + ' · ' + esc(money(x.price * x.qty, x.currency)) +
+           '<p><b>' + esc(x.title) + '</b>' + (x.variant ? ' · ' + esc(x.variant) : '') + ' <label>Quantità <input type="number" min="1" max="' + x.stock + '" value="' + x.qty + '" data-cart-qty="' + i + '" style="width:70px"></label> · ' + esc(money(x.price * x.qty, x.currency)) +
           ' <button type="button" data-cart-del="' + i + '">Rimuovi</button></p>').join('') +
         '<p><b>Totale simulato: ' + esc(money(total, c[0].currency)) + '</b><br>Pagamenti reali disabilitati: nessun addebito e nessuna conferma commerciale.</p>' +
         '<button type="button" id="marketOrderBtn">Crea ordine di prova</button> <span id="marketOrderOut" aria-live="polite"></span>'
       : '<h3>Carrello simulato</h3><p class="lead">Carrello vuoto.</p>';
-    box.querySelectorAll('[data-cart-del]').forEach(b => b.onclick = () => { const c2 = cart(); c2.splice(+b.dataset.cartDel, 1); saveCart(c2); });
+    box.querySelectorAll('[data-cart-qty]').forEach(inp => inp.onchange = () => { const c2 = cart(); const line = c2[+inp.dataset.cartQty]; if (line) line.qty = Math.max(1, Math.min(line.stock || 1, parseInt(inp.value, 10) || 1)); saveCart(c2); }); box.querySelectorAll('[data-cart-del]').forEach(b => b.onclick = () => { const c2 = cart(); c2.splice(+b.dataset.cartDel, 1); saveCart(c2); });
     const btn = $('marketOrderBtn');
     if (btn) btn.onclick = async () => {
       if (!needAccount()) return;
@@ -258,13 +259,13 @@
         esc(x.city) + ' · venditore ' + esc(x.sellerName) + ' · disponibilità ' + x.stock + '</p><p>' + esc(x.description) + '</p>' +
         '<p class="src">Condizione: ' + esc(x.condition) + ((x.variants || []).length ? ' · Varianti: ' + esc(x.variants.join(', ')) : '') +
         (x.delivery ? '<br>Consegna dichiarata: ' + esc(x.delivery) : '') + (x.returns ? '<br>Resi dichiarati: ' + esc(x.returns) : '') + '</p>' +
-        '<button type="button" data-add-cart="' + esc(x.id) + '">Aggiungi al carrello simulato</button></div></article>'
+        ((x.variants || []).length ? '<label>Variante <select data-variant="' + esc(x.id) + '">' + x.variants.map(v => '<option>' + esc(v) + '</option>').join('') + '</select></label> ' : '') + '<button type="button" data-add-cart="' + esc(x.id) + '">Aggiungi al carrello simulato</button></div></article>'
       ).join('');
       box.querySelectorAll('[data-add-cart]').forEach(b => b.onclick = () => {
         const item = (d.items || []).find(x => x.id === b.dataset.addCart); if (!item) return;
-        const c = cart(); const line = c.find(x => x.id === item.id);
+        const variant = (box.querySelector('[data-variant="' + item.id + '"]') || {}).value || ''; const c = cart(); const line = c.find(x => x.id === item.id && (x.variant || '') === variant);
         if (line) line.qty = Math.min(item.stock, line.qty + 1);
-        else c.push({ id: item.id, title: item.title, price: item.price, currency: item.currency, qty: 1 });
+        else c.push({ id: item.id, title: item.title, price: item.price, currency: item.currency, qty: 1, stock: item.stock, variant });
         saveCart(c);
       });
     } catch (e) { box.innerHTML = '<p class="lead">Catalogo non disponibile: ' + esc(e.message) + '</p>'; }
@@ -289,4 +290,53 @@
   renderCart();
   if ($('proResults')) loadProfessionals();
   if ($('marketResults')) loadMarket();
+})();
+
+// Chiusura blocchi CSP: delega centrale data-om-action (nessun handler inline).
+(function(){
+  if(window.__omCspDelegation)return; window.__omCspDelegation=true;
+  document.addEventListener('click',function(e){
+    var el=e.target.closest&&e.target.closest('[data-om-action]'); if(!el)return;
+    var a=el.dataset.omAction, arg=el.dataset.omArg||'', role=el.dataset.omRole||'';
+    var handled=true, allow=el.dataset.omAllow==='1';
+    if(a==='show-bnb'){ if(window.omShowBnb)window.omShowBnb(); }
+    else if(a==='open-sell'){ if(window.omOpenSell)window.omOpenSell(); }
+    else if(a==='show-invest'){ if(window.omShowInvest)window.omShowInvest(); }
+    else if(a==='show-valuta'){ if(window.omShowValuta)window.omShowValuta(); }
+    else if(a==='show-mutuo'){ if(window.omShowMutuo)window.omShowMutuo(); }
+    else if(a==='open-auth'){ if(window.omOpenAuth)window.omOpenAuth(arg); }
+    else if(a==='open-publish'){ if(window.omOpenPublish)window.omOpenPublish(arg||'vendita',role?{role:role}:undefined); }
+    else if(a==='toggle-class-render'){ if(window.omToggleClassRender)window.omToggleClassRender(el); }
+    else if(a==='toggle-map'){ if(window.toggleOmMap)window.toggleOmMap(); }
+    else if(a==='save-search'){ if(window.omSaveSearch)window.omSaveSearch(); }
+    else if(a==='show-more'){ if(window.omShowMore)window.omShowMore(); }
+    else if(a==='clear-compare'){ if(window.omClearCompare)window.omClearCompare(); }
+    else if(a==='close-lightbox'){ if(window.omCloseLightbox)window.omCloseLightbox(); }
+    else if(a==='lightbox-prev'){ if(window.omOpenLightbox&&window.omGallery)window.omOpenLightbox(window.omGallery.idx-1); }
+    else if(a==='lightbox-next'){ if(window.omOpenLightbox&&window.omGallery)window.omOpenLightbox(window.omGallery.idx+1); }
+    else if(a==='lightbox-index'){ if(window.omOpenLightbox)window.omOpenLightbox(parseInt(arg,10)||0); }
+    else if(a==='mortgage-prefill'){ if(window.omMortgagePrefill)window.omMortgagePrefill(parseFloat(arg)||0); }
+    else if(a==='open-detail'){ if(window.omOpenDetail)window.omOpenDetail(arg); }
+    else if(a==='close-detail'){ if(window.omCloseDetail)window.omCloseDetail(); }
+    else if(a==='near-me'){ if(window.omNearMe)window.omNearMe(); }
+    else if(a==='clear-area'){ if(window.omClearArea)window.omClearArea(); }
+    else if(a==='thumb-swap'){ var card=el.closest('.omcard'); var ph=card&&card.querySelector('.ph'); if(ph)ph.src=el.src; }
+    else handled=false;
+    if(handled&&!allow)e.preventDefault();
+  });
+  document.addEventListener('change',function(e){
+    var el=e.target.closest&&e.target.closest('[data-om-change]'); if(!el)return;
+    if(el.dataset.omChange==='toggle-compare'&&window.toggleCompare)window.toggleCompare(el);
+    if(el.dataset.omChange==='render-reset'&&window.omShowReset)window.omShowReset();
+  });
+  document.addEventListener('error',function(e){
+    var el=e.target; if(!el||!el.dataset||!el.dataset.omImgError)return;
+    if(el.dataset.omImgError==='remove'){el.remove();return;}
+    if(el.dataset.omImgError==='placeholder'){
+      var d=document.createElement('div'); d.className='phPlaceholder';
+      var b=document.createElement('b'); b.innerHTML='O<span>M</span>';
+      var sm=document.createElement('small'); sm.textContent=el.dataset.omArg||'Foto non disponibile';
+      d.appendChild(b); d.appendChild(sm); el.replaceWith(d);
+    }
+  },true);
 })();

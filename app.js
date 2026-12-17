@@ -6,6 +6,7 @@
 // utile per test locali ma NON per utenti reali: Render gratuito azzera memoria e disco.
 const crypto = require('crypto');
 const fs = require('fs');
+const M14 = require('./macro14-core');
 
 const norm = s => (s || '').toString().toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/\s+/g, ' ').trim();
 const str = (v, max) => (v == null ? '' : String(v)).trim().slice(0, max || 300);
@@ -50,6 +51,10 @@ const PUBLISHER_TYPES = ['privato', 'agenzia', 'costruttore', 'host', 'investito
 const PUBLISHER_LABELS = { privato: 'Privato', agenzia: 'Agenzia', costruttore: 'Costruttore', host: 'Host', investitore: 'Investitore' };
 const LISTING_TTL_DAYS = 90;
 const MAX_PHOTOS = 30;
+// Chiusura blocchi pre-pubblicazione: versioni legali tecniche (revisione legale ancora richiesta).
+const PRIVACY_VERSION = '2026-12-17.1';
+const TERMS_VERSION = '2026-12-17.1';
+const RETENTION = { sessionIdleDays: 7, sessionMaxDays: 30, onboardingDraftDays: 90, notificationDays: 365, reportLogDays: 365, eventDays: 365 };
 const LISTING_STATUSES = ['bozza', 'pubblicato', 'pausa', 'scaduto'];
 // MASTER360 P4-6: policy cancellazione strutturata, scadenza richieste,
 // Stripe predisposto ma NON attivo, categorie recensioni.
@@ -146,7 +151,7 @@ function publicReview(r) {
     moderation: r.moderation || 'pubblicata', translation: r.translation || null,
     translationNote: r.translationNote || 'Traduzione automatica non attiva: testo originale mostrato.', createdAt: r.createdAt };
 }
-const csvCell = v => '"' + String(v == null ? '' : v).replace(/"/g, '""') + '"';
+const csvCell = v => {let x=String(v == null ? '' : v); if(/^[=+\-@\t\r]/.test(x))x="'"+x; return '"' + x.replace(/"/g, '""') + '"'};
 const toCsv = (head, rows) => [head.join(','), ...rows.map(r => r.map(csvCell).join(','))].join('\r\n') + '\r\n';
 function hostRevenue(user) {
   expirePendingBookings();
@@ -338,7 +343,7 @@ async function sendResetEmail(u) {
   return sendEmail(u.email, t.resetSubject, t.reset(u.name, publicBase() + '/?reset=' + raw));
 }
 
-function emptyStore() { return { _v: 0, users: [], sessions: {}, listings: [], profiles: [], notifications: [], bookings: [], serviceRequests: [], contacts: [], favorites: [], reviews: [], messages: [], myHomes: [], reportLog: [], visits: [], teamInvites: [], events: [], blockedUsers: [], hostTaskState: [], professionals: [], marketListings: [], marketOrders: [], quoteRequests: [] }; }
+function emptyStore() { return { _v: 0, users: [], sessions: {}, listings: [], profiles: [], notifications: [], bookings: [], serviceRequests: [], contacts: [], favorites: [], reviews: [], messages: [], myHomes: [], reportLog: [], visits: [], teamInvites: [], events: [], blockedUsers: [], hostTaskState: [], professionals: [], marketListings: [], marketOrders: [], quoteRequests: [], onboardingDrafts: [] }; }
 let store = emptyStore();
 const DATA_FILE = process.env.OM_DATA_FILE || '';
 if (DATA_FILE) { try { store = Object.assign(emptyStore(), JSON.parse(fs.readFileSync(DATA_FILE, 'utf8'))); } catch (e) { /* primo avvio */ } }
@@ -469,18 +474,21 @@ async function init() {
 
 // ---------- account ----------
 function hashPw(pw, salt) { return crypto.scryptSync(pw, salt, 64).toString('hex'); }
-function publicUser(u) { return { id: u.id, name: u.name, email: u.email, role: u.role, phone: u.phone || '', agencyName: u.agencyName || '', lang: pickLang(u.lang), createdAt: u.createdAt, emailVerified: u.emailVerified !== false, phoneVerified: u.phoneVerified === true, verified: u.emailVerified !== false && u.phoneVerified === true, emailConfigured: emailConfig().configured }; }
+function publicUser(u) { return { id: u.id, name: u.name, email: u.email, role: u.role, roles: Array.isArray(u.roles)&&u.roles.length?u.roles:[u.role], phone: u.phone || '', agencyName: u.agencyName || '', lang: pickLang(u.lang), createdAt: u.createdAt, consent: u.consent || null, emailVerified: u.emailVerified !== false, phoneVerified: u.phoneVerified === true, verified: u.emailVerified !== false && u.phoneVerified === true, emailConfigured: emailConfig().configured }; }
+const weakPassword=pw=>/^(password|12345678|qwerty123|omwordhome|letmein123)$/i.test(String(pw||''));
 async function register(b) {
   const name = str(b.name, 80), email = norm(b.email), pw = String(b.password || '');
   const role = ROLES.includes(b.role) ? b.role : 'visitatore';
   if (name.length < 2) return { error: 'Inserisci il tuo nome.' };
   if (!EMAIL_RE.test(email)) return { error: 'Email non valida.' };
-  if (pw.length < 8 || pw.length > 200) return { error: 'Password tra 8 e 200 caratteri.' };
+  if (pw.length < 8 || pw.length > 200 || weakPassword(pw)) return { error: 'Password tra 8 e 200 caratteri e non comune.' };
   if (b.consent !== true) return { error: 'Serve il consenso privacy per registrarsi.' };
+  if (b.privacyVersion && b.privacyVersion !== PRIVACY_VERSION) return { error: 'Informativa privacy aggiornata: ricarica la pagina e riprova.' };
+  if (b.termsVersion && b.termsVersion !== TERMS_VERSION) return { error: 'Termini aggiornati: ricarica la pagina e riprova.' };
   if (role === 'agenzia' && str(b.agencyName, 120).length < 2) return { error: 'Inserisci il nome dell’agenzia.' };
   if (store.users.some(u => u.email === email)) return { error: 'Email già registrata: accedi.' };
   const salt = crypto.randomBytes(16).toString('hex');
-  const u = { id: id('usr'), name, email, role, phone: str(b.phone, 30), agencyName: str(b.agencyName, 120), lang: pickLang(b.lang), salt, pwHash: hashPw(pw, salt), emailVerified: false, createdAt: now() };
+  const u = { id: id('usr'), name, email, role, phone: str(b.phone, 30), agencyName: str(b.agencyName, 120), lang: pickLang(b.lang), salt, pwHash: hashPw(pw, salt), emailVerified: false, createdAt: now(), consent: { privacyVersion: PRIVACY_VERSION, termsVersion: TERMS_VERSION, at: now(), source: 'register' } };
   store.users.push(u); save();
   const emailDelivery = await sendVerificationEmail(u);
   return { user: publicUser(u), token: newSession(u), emailDelivery,
@@ -490,7 +498,7 @@ async function register(b) {
 function newSession(u) {
   const t = crypto.randomBytes(32).toString('hex');
   // Nello store resta solo l'hash del token: un dump del database non dà sessioni valide.
-  store.sessions[tokenHash(t)] = { userId: u.id, exp: Date.now() + 30 * 24 * 3600 * 1000 };
+  store.sessions[tokenHash(t)] = { userId: u.id, createdAt: Date.now(), lastSeenAt: Date.now(), exp: Date.now() + 30 * 24 * 3600 * 1000 };
   save(); return t;
 }
 const pwMatches = (pw, u) => {
@@ -504,21 +512,115 @@ function login(b) {
   if (!pwMatches(b.password, u) || !u) return { error: 'Email o password non corrette.' };
   return { user: publicUser(u), token: newSession(u) };
 }
-function authUser(req) {
-  const t = (req.headers.authorization || '').replace(/^Bearer\s+/i, '');
+const parseCookies = req => Object.fromEntries(String(req.headers.cookie || '').split(';').map(x => x.trim()).filter(Boolean).map(x => { const i = x.indexOf('='); return i < 0 ? [x, ''] : [x.slice(0, i), (()=>{try{return decodeURIComponent(x.slice(i + 1))}catch(e){return x.slice(i + 1)}})()]; }));
+const timingEq = (a, b) => { const x = Buffer.from(String(a || '')), y = Buffer.from(String(b || '')); return x.length === y.length && x.length > 0 && crypto.timingSafeEqual(x, y); };
+const isAdminReq = req => !!process.env.OM_ADMIN_TOKEN && timingEq(req.headers['x-om-admin'], process.env.OM_ADMIN_TOKEN);
+function sessionCookies(req, token) {
+  const secure = req.headers['x-forwarded-proto'] === 'https' || process.env.NODE_ENV === 'production';
+  const csrf = crypto.randomBytes(32).toString('hex');
+  const base = '; Path=/; SameSite=Lax; Max-Age=' + (30 * 24 * 3600) + (secure ? '; Secure' : '');
+  return { csrf, headers: ['om_session=' + encodeURIComponent(token) + '; HttpOnly' + base, 'om_csrf=' + csrf + base] };
+}
+const clearSessionCookies = req => { const secure = req.headers['x-forwarded-proto'] === 'https' || process.env.NODE_ENV === 'production'; const base = '; Path=/; SameSite=Lax; Max-Age=0' + (secure ? '; Secure' : ''); return ['om_session=; HttpOnly' + base, 'om_csrf=' + base]; };
+function authContext(req) {
+  // Bearer legacy rimosso: sessione solo cookie HttpOnly (anti furto via XSS/JSON).
+  const t = parseCookies(req).om_session || '';
   if (!t) return null;
-  const key = store.sessions[tokenHash(t)] ? tokenHash(t) : t; // t: sessioni precedenti all'hash
-  const s = store.sessions[key];
-  if (!s) return null;
-  if (s.exp < Date.now()) { delete store.sessions[key]; save(); return null; }
-  return store.users.find(u => u.id === s.userId) || null;
+  const key = store.sessions[tokenHash(t)] ? tokenHash(t) : t;
+  const sess = store.sessions[key];
+  if (!sess) return null;
+  if (sess.exp < Date.now() || (sess.lastSeenAt && Date.now()-sess.lastSeenAt > 7*24*3600*1000)) { delete store.sessions[key]; save(); return null; }
+  if (!sess.lastSeenAt || Date.now()-sess.lastSeenAt > 3600000) { sess.lastSeenAt=Date.now(); save(); }
+  const user = store.users.find(u => u.id === sess.userId) || null;
+  return user ? { user, via: 'cookie', key, token: t } : null;
+}
+function authUser(req) { const c = authContext(req); return c ? c.user : null; }
+function csrfOk(req) {
+  const c = authContext(req);
+  if (!c || c.via !== 'cookie' || ['GET', 'HEAD', 'OPTIONS'].includes(req.method)) return true;
+  const cookies = parseCookies(req);
+  const origin = req.headers.origin || '';
+  let originOk = !origin;
+  if (origin) { try { originOk = new URL(origin).host === req.headers.host; } catch (e) { originOk = false; } }
+  return originOk && timingEq(req.headers['x-om-csrf'], cookies.om_csrf);
 }
 
 // ---------- annunci ----------
 const IMG_RE = /^data:image\/(jpeg|png|webp);base64,[A-Za-z0-9+/=]+$/;
 const DOC_RE = /^data:(image\/(jpeg|png|webp)|application\/pdf);base64,[A-Za-z0-9+/=]+$/;
 const VID_RE = /^data:video\/(mp4|webm);base64,[A-Za-z0-9+/=]+$/;
-const isHttps = s => /^https:\/\/[^\s]{4,500}$/.test(s || '');
+// Controllo firma binaria: il MIME dichiarato non basta. Non sostituisce
+// antivirus/quarantena, che restano blocco esterno prima di upload aperti.
+function validDataMedia(v) {
+  const m = String(v || '').match(/^data:([^;]+);base64,([A-Za-z0-9+/=]+)$/); if (!m) return false;
+  let b; try { b = Buffer.from(m[2].slice(0, 64), 'base64'); } catch (e) { return false; }
+  const hex = b.toString('hex');
+  if (m[1] === 'image/jpeg') return hex.startsWith('ffd8ff');
+  if (m[1] === 'image/png') return hex.startsWith('89504e470d0a1a0a');
+  if (m[1] === 'image/webp') return b.toString('ascii', 0, 4) === 'RIFF' && b.toString('ascii', 8, 12) === 'WEBP';
+  if (m[1] === 'application/pdf') return b.toString('ascii', 0, 5) === '%PDF-';
+  if (m[1] === 'video/mp4') return b.toString('ascii', 4, 8) === 'ftyp';
+  if (m[1] === 'video/webm') return hex.startsWith('1a45dfa3');
+  return false;
+}
+// Strip metadati immagini (EXIF/GPS/XMP/testo) prima di conservazione/pubblicazione.
+// Parse strutturale: se non garantito, ritorna null e upload viene bloccato.
+function stripImageMetadata(v) {
+  const m = String(v || '').match(/^data:(image\/(jpeg|png|webp));base64,([A-Za-z0-9+/=]+)$/); if (!m) return null;
+  let b; try { b = Buffer.from(m[3], 'base64'); } catch (e) { return null; }
+  try {
+    if (m[1] === 'image/jpeg') {
+      if (!(b[0] === 0xff && b[1] === 0xd8)) return null;
+      const out = [b.subarray(0, 2)]; let i = 2;
+      while (i < b.length) {
+        if (b[i] !== 0xff) return null;
+        let j = i + 1; while (j < b.length && b[j] === 0xff) j++;
+        if (j >= b.length) return null;
+        const marker = b[j];
+        if (marker === 0xda) { out.push(b.subarray(i)); i = b.length; break; } // SOS: dati scan intatti
+        if (marker === 0xd9) { out.push(b.subarray(i, j + 1)); i = j + 1; break; }
+        if (marker >= 0xd0 && marker <= 0xd7) { out.push(b.subarray(i, j + 1)); i = j + 1; continue; }
+        if (j + 2 >= b.length) return null;
+        const len = b.readUInt16BE(j + 1); if (len < 2 || j + 1 + len > b.length) return null;
+        const seg = b.subarray(i, j + 1 + len);
+        // Rimuovi APP1 (EXIF/XMP), APP12, APP13 (Photoshop/IPTC), COM.
+        if (![0xe1, 0xec, 0xed, 0xfe].includes(marker)) out.push(seg);
+        i = j + 1 + len;
+      }
+      b = Buffer.concat(out);
+    } else if (m[1] === 'image/png') {
+      const sig = Buffer.from([137,80,78,71,13,10,26,10]); if (!b.subarray(0,8).equals(sig)) return null;
+      const out = [sig]; let i = 8, seenIend = false;
+      while (i + 12 <= b.length) {
+        const len = b.readUInt32BE(i); const type = b.toString('ascii', i + 4, i + 8);
+        if (i + 12 + len > b.length) return null;
+        if (!['eXIf','tEXt','iTXt','zTXt','tIME'].includes(type)) out.push(b.subarray(i, i + 12 + len));
+        i += 12 + len; if (type === 'IEND') { seenIend = true; break; }
+      }
+      if (!seenIend) return null; b = Buffer.concat(out);
+    } else {
+      if (b.toString('ascii',0,4) !== 'RIFF' || b.toString('ascii',8,12) !== 'WEBP') return null;
+      const out = []; let i = 12;
+      while (i + 8 <= b.length) {
+        const type = b.toString('ascii', i, i + 4); const len = b.readUInt32LE(i + 4);
+        const total = 8 + len + (len % 2); if (i + total > b.length) return null;
+        if (type !== 'EXIF' && type !== 'XMP ') {
+          let chunk = Buffer.from(b.subarray(i, i + total));
+          if (type === 'VP8X' && len >= 1) chunk[8] &= ~0x0c; // clear EXIF/XMP flags
+          out.push(chunk);
+        }
+        i += total;
+      }
+      const body = Buffer.concat([Buffer.from('WEBP'), ...out]);
+      const head = Buffer.alloc(8); head.write('RIFF',0,'ascii'); head.writeUInt32LE(body.length,4);
+      b = Buffer.concat([head, body]);
+    }
+  } catch (e) { return null; }
+  const cleaned = 'data:' + m[1] + ';base64,' + b.toString('base64');
+  return validDataMedia(cleaned) ? cleaned : null;
+}
+const cleanImage = v => (typeof v === 'string' && IMG_RE.test(v) && validDataMedia(v)) ? stripImageMetadata(v) : null;
+const isHttps = s => { try{const u=new URL(String(s||''));return u.protocol==='https:'&&!!u.hostname&&!u.username&&!u.password&&String(s).length<=500}catch(e){return false} };
 
 function validateListing(b, user) {
   const L = {
@@ -572,19 +674,21 @@ function validateListing(b, user) {
   const photos = Array.isArray(b.photos) ? b.photos : [];
   if (photos.length > MAX_PHOTOS) return { error: 'Massimo ' + MAX_PHOTOS + ' foto.' };
   for (const p of photos) {
-    if (typeof p !== 'string' || !IMG_RE.test(p) || p.length > 1200000) return { error: 'Una foto non è valida o è troppo pesante: riprova, OM le riduce in automatico.' };
-    L.photos.push(p);
+    const cleanedPhoto = (typeof p === 'string' && p.length <= 1200000) ? cleanImage(p) : null;
+    if (!cleanedPhoto) return { error: 'Una foto non è valida, è troppo pesante o contiene metadati non rimovibili in sicurezza: riprova con un’altra foto.' };
+    L.photos.push(cleanedPhoto);
   }
   if (b.videoUrl) { if (!isHttps(str(b.videoUrl, 500))) return { error: 'Link video non valido (https).' }; L.videoUrl = str(b.videoUrl, 500); }
   if (b.videoData) {
-    if (typeof b.videoData !== 'string' || !VID_RE.test(b.videoData) || b.videoData.length > 6000000)
+    if (typeof b.videoData !== 'string' || !VID_RE.test(b.videoData) || !validDataMedia(b.videoData) || b.videoData.length > 6000000)
       return { error: 'Video caricato troppo pesante (max circa 4 MB): usa il link YouTube/Vimeo.' };
     L.videoData = b.videoData;
   }
   if (b.floorplan) {
-    if (typeof b.floorplan !== 'string' || !DOC_RE.test(b.floorplan) || b.floorplan.length > 2000000)
+    if (typeof b.floorplan !== 'string' || !DOC_RE.test(b.floorplan) || !validDataMedia(b.floorplan) || b.floorplan.length > 2000000)
       return { error: 'Planimetria non valida o troppo pesante (immagine o PDF, max circa 1,5 MB).' };
-    L.floorplan = b.floorplan;
+    if (b.floorplan.startsWith('data:image/')) { const cf = cleanImage(b.floorplan); if (!cf) return { error: 'Planimetria immagine con metadati non rimovibili in sicurezza: bloccata.' }; L.floorplan = cf; }
+    else L.floorplan = b.floorplan;
   }
   if (b.floorplanUrl) { if (!isHttps(str(b.floorplanUrl, 500))) return { error: 'Link planimetria non valido (https).' }; L.floorplanUrl = str(b.floorplanUrl, 500); }
   if (b.tour360Url) { if (!isHttps(str(b.tour360Url, 500))) return { error: 'Link tour virtuale 360 non valido: serve un link https fornito da te (Matterport, Kuula, Google Street View o simile). OM non inventa tour.' }; L.tour360Url = str(b.tour360Url, 500); }
@@ -822,6 +926,7 @@ function createBooking(b, user) {
   if (checkIn < new Date().toISOString().slice(0, 10)) return { error: 'Il check-in è nel passato.' };
   if (!guests || guests > (L.maxGuests || 1)) return { error: 'Ospiti oltre la capienza (' + (L.maxGuests || 1) + ').' };
   const nights = nightsBetween(checkIn, checkOut);
+  if (!Number.isFinite(nights) || nights > 365 || Date.parse(checkOut) > Date.now() + 2 * 365 * DAY) return { error: 'Soggiorno troppo lungo o troppo lontano: massimo 365 notti entro 2 anni.' };
   if (nights < (L.minNights || 1)) return { error: 'Soggiorno minimo ' + L.minNights + ' notti.' };
   if (!stayAvailable(L, checkIn, checkOut)) return { error: 'Date non disponibili per questo soggiorno.' };
   if (name.length < 2 || !EMAIL_RE.test(email)) return { error: 'Inserisci nome ed email per la richiesta.' };
@@ -1133,23 +1238,47 @@ const publicVisit = v => ({ id: v.id, code: v.code, listingId: v.listingId, list
 const publicInvite = t => ({ id: t.id, ownerId: t.ownerId, listingId: t.listingId || '', listingTitle: t.listingTitle || '', email: t.email,
   role: t.role, permissions: t.permissions, status: t.status, expiresAt: t.expiresAt, createdAt: t.createdAt, acceptedBy: t.acceptedBy || '' });
 
+function purgeRetention(at) {
+  const t = at || Date.now(); let changed = 0;
+  for (const [k, sess] of Object.entries(store.sessions || {})) {
+    if (!sess || sess.exp < t || (sess.lastSeenAt && t - sess.lastSeenAt > RETENTION.sessionIdleDays * 86400000)) { delete store.sessions[k]; changed++; }
+  }
+  const cutoff = (arr, days, field) => (arr || []).filter(x => { const d = Date.parse(x[field || 'createdAt'] || x.updatedAt || ''); const keep = !Number.isFinite(d) || t - d <= days * 86400000; if (!keep) changed++; return keep; });
+  store.onboardingDrafts = cutoff(store.onboardingDrafts, RETENTION.onboardingDraftDays, 'updatedAt');
+  store.notifications = cutoff(store.notifications, RETENTION.notificationDays);
+  store.reportLog = cutoff(store.reportLog, RETENTION.reportLogDays);
+  store.events = cutoff(store.events, RETENTION.eventDays);
+  for (const u of store.users || []) {
+    if (u.verifyTokenExp && u.verifyTokenExp < t) { delete u.verifyTokenHash; delete u.verifyTokenExp; changed++; }
+    if (u.resetTokenExp && u.resetTokenExp < t) { delete u.resetTokenHash; delete u.resetTokenExp; changed++; }
+  }
+  if (changed) save();
+  return changed;
+}
 async function handle(req, res, u) {
   const p = u.pathname;
   if (!p.startsWith('/api/')) return false;
-  const json = (code, obj) => { res.writeHead(code, { 'content-type': 'application/json', 'cache-control': 'no-store', 'x-content-type-options': 'nosniff' }); res.end(JSON.stringify(obj)); };
+  const json = (code, obj, extraHeaders) => { res.writeHead(code, { 'content-type': 'application/json', 'cache-control': 'no-store', 'x-content-type-options': 'nosniff', 'x-frame-options': 'SAMEORIGIN', 'referrer-policy': 'strict-origin-when-cross-origin', 'permissions-policy': 'camera=(), microphone=(), geolocation=(self)', 'cross-origin-opener-policy': 'same-origin', 'cross-origin-resource-policy': 'same-origin', 'content-security-policy': "default-src 'self'; base-uri 'self'; object-src 'none'; frame-ancestors 'self'; form-action 'self' https:; img-src 'self' data: https:; media-src 'self' data: https:; connect-src 'self' https:; script-src 'self'; style-src 'self' https:; style-src-attr 'unsafe-inline'; font-src 'self' data: https:", ...(req.headers['x-forwarded-proto']==='https'?{'strict-transport-security':'max-age=31536000; includeSubDomains'}:{}), ...(extraHeaders || {}) }); res.end(JSON.stringify(obj)); };
   const needAuth = () => { const user = authUser(req); if (!user) json(401, { error: 'Accedi o registrati prima (gratis).' }); return user; };
   try {
+    purgeRetention();
+    if (!['GET','HEAD','OPTIONS'].includes(req.method) && !String(req.headers['content-type']||'').toLowerCase().startsWith('application/json')) { json(415,{error:'Content-Type application/json richiesto.'}); return true; }
+    if (!csrfOk(req)) { json(403, { error: 'Controllo sicurezza CSRF non superato: ricarica la pagina e riprova.', code: 'CSRF' }); return true; }
     if (p === '/api/auth/register' && req.method === 'POST') {
       if (rateLimited(req, 'reg', 20)) { json(429, { error: 'Troppi tentativi, riprova più tardi.' }); return true; }
-      const r = await register(await readBody(req)); json(r.error ? 400 : 201, r); return true;
+      const r = await register(await readBody(req)); if (!r.error && r.token) { const sc = sessionCookies(req, r.token); const { token: _t, ...pub } = r; json(201, { ...pub, csrfToken: sc.csrf, sessionMode: 'httponly-cookie' }, { 'set-cookie': sc.headers }); } else json(r.error ? 400 : 201, r); return true;
     }
     if (p === '/api/auth/login' && req.method === 'POST') {
       if (rateLimited(req, 'login', 30)) { json(429, { error: 'Troppi tentativi, riprova più tardi.' }); return true; }
-      const r = login(await readBody(req)); json(r.error ? 401 : 200, r); return true;
+      const r = login(await readBody(req)); if (!r.error && r.token) { const sc = sessionCookies(req, r.token); const { token: _t, ...pub } = r; json(200, { ...pub, csrfToken: sc.csrf, sessionMode: 'httponly-cookie' }, { 'set-cookie': sc.headers }); } else json(r.error ? 401 : 200, r); return true;
+    }
+    if (p === '/api/auth/session-exchange' && req.method === 'POST') {
+      const c = authContext(req); if (!c) { json(401, { error: 'Sessione non valida: accedi di nuovo.' }); return true; }
+      const fresh = newSession(c.user); delete store.sessions[c.key]; delete store.sessions[c.token]; save(); const sc = sessionCookies(req, fresh); json(200, { ok: true, user: publicUser(c.user), csrfToken: sc.csrf, sessionMode: 'httponly-cookie', rotated: true }, { 'set-cookie': sc.headers }); return true;
     }
     if (p === '/api/auth/logout' && req.method === 'POST') {
-      const t = (req.headers.authorization || '').replace(/^Bearer\s+/i, '');
-      delete store.sessions[tokenHash(t)]; delete store.sessions[t]; save(); json(200, { ok: true }); return true;
+      const c = authContext(req); if (c) { delete store.sessions[c.key]; delete store.sessions[c.token]; }
+      save(); json(200, { ok: true }, { 'set-cookie': clearSessionCookies(req) }); return true;
     }
     if (p === '/api/auth/email-status' && req.method === 'GET') {
       const cfg = emailConfig();
@@ -1199,7 +1328,47 @@ async function handle(req, res, u) {
       Object.keys(store.sessions).forEach(t => { if (store.sessions[t].userId === u.id) delete store.sessions[t]; });
       save(); json(200, { ok: true, message: 'Password reimpostata: accedi con la nuova password.' }); return true;
     }
-    if (p === '/api/me' && req.method === 'GET') { const user = needAuth(); if (user) json(200, { user: publicUser(user) }); return true; }
+    if (p === '/api/macro14/readiness' && req.method === 'GET') { json(200, M14.readiness()); return true; }
+    if (p === '/api/master/readiness' && req.method === 'GET') { json(200, M14.masterReadiness({ users: store.users.length, listings: store.listings.length, professionals: (store.professionals || []).length, marketListings: (store.marketListings || []).length })); return true; }
+    if (p === '/api/onboarding/validate' && req.method === 'POST') {
+      if (rateLimited(req, 'onboarding-validate', 60)) { json(429, { error: 'Troppi controlli, riprova più tardi.' }); return true; }
+      const b = await readBody(req); const r = M14.validateRecord(b.kind, b.record || {});
+      json(r.ok ? 200 : 422, r); return true;
+    }
+    if (p === '/api/onboarding/drafts' && req.method === 'GET') { const user=needAuth(); if(!user)return true; json(200,{drafts:(store.onboardingDrafts||[]).filter(x=>x.ownerId===user.id)}); return true; }
+    if (p === '/api/onboarding/drafts' && req.method === 'POST') {
+      const user=needAuth(); if(!user)return true;
+      if(rateLimited(req,'onboarding-draft',60)){json(429,{error:'Troppi salvataggi, riprova più tardi.'});return true;}
+      const b=await readBody(req); const role=['proprietario','agenzia','struttura','professionista','venditore'].includes(b.role)?b.role:'';
+      if(!role){json(400,{error:'Ruolo onboarding non valido.'});return true;}
+      const kind={proprietario:'estate',agenzia:'estate',struttura:'stay',professionista:'professional',venditore:'seller'}[role];
+      const validation=M14.validateRecord(kind,b.record||{});
+      const key=M14.dedupeKey(kind,validation);
+      store.onboardingDrafts=store.onboardingDrafts||[];
+      if(store.onboardingDrafts.some(x=>x.ownerId===user.id&&x.dedupeKey===key&&x.status!=='archiviata')){json(409,{error:'Bozza onboarding duplicata: modifica quella esistente.'});return true;}
+      const draft={id:id('onb'),ownerId:user.id,role,kind,record:validation.value,validation:{ok:validation.ok,errors:validation.errors,warnings:validation.warnings,completeness:validation.completeness},dedupeKey:key,status:'bozza',createdAt:now(),updatedAt:now(),submittedAt:null,reviewNote:''};
+      store.onboardingDrafts.unshift(draft); save();
+      json(201,{draft,note:'Bozza salvata sul server OM: non pubblica e non contatta nessuno.'}); return true;
+    }
+    const onbOne=p.match(/^\/api\/onboarding\/drafts\/([\w-]+)(\/submit)?$/);
+    if(onbOne && ['PATCH','DELETE','POST'].includes(req.method)){
+      const user=needAuth(); if(!user)return true;
+      const d=(store.onboardingDrafts||[]).find(x=>x.id===onbOne[1]&&x.ownerId===user.id);
+      if(!d){json(404,{error:'Bozza onboarding non trovata o non tua.'});return true;}
+      if(req.method==='DELETE'){store.onboardingDrafts=store.onboardingDrafts.filter(x=>x.id!==d.id);save();json(200,{ok:true});return true;}
+      if(onbOne[2]){
+        const validation=M14.validateRecord(d.kind,d.record||{});
+        if(!validation.ok){json(422,{error:'Bozza incompleta: correggi prima di inviare a verifica.',validation});return true;}
+        d.status='in verifica';d.submittedAt=now();d.updatedAt=now();d.validation={ok:true,errors:[],warnings:validation.warnings,completeness:validation.completeness};save();
+        json(200,{draft:d,note:'Inviata a verifica OM: nessuna pubblicazione automatica.'});return true;
+      }
+      const b=await readBody(req); const validation=M14.validateRecord(d.kind,b.record||d.record||{});
+      d.record=validation.value; d.validation={ok:validation.ok,errors:validation.errors,warnings:validation.warnings,completeness:validation.completeness};
+      d.dedupeKey=M14.dedupeKey(d.kind,validation); d.status='bozza'; d.updatedAt=now(); save(); json(200,{draft:d}); return true;
+    }
+    if (p === '/api/uploads/status' && req.method === 'GET') { json(200,{publicUploadsEnabled:false,authenticatedMedia:'moderata',antivirusVerified:process.env.OM_ANTIVIRUS_VERIFIED==='1',note:'Upload pubblici anonimi disabilitati. Media autenticati solo con firma binaria, limiti e moderazione; antivirus reale non attivo.'}); return true; }
+    if (p === '/api/me' && req.method === 'GET') { const user = needAuth(); if (user) json(200, { user: publicUser(user), sessionMode: authContext(req).via === 'cookie' ? 'httponly-cookie' : 'bearer-compat' }); return true; }
+    if (p === '/api/me/roles' && req.method === 'POST') { const user = needAuth(); if (!user) return true; const b = await readBody(req); if (!ROLES.includes(b.role)) { json(400, { error: 'Ruolo non valido.' }); return true; } user.roles = [...new Set([...(Array.isArray(user.roles) ? user.roles : [user.role]), b.role])]; save(); json(200, { user: publicUser(user) }); return true; }
     // Stripe: predisposizione dichiarata, NON attiva. Nessun checkout simulato.
     if (p === '/api/payments/stripe/status' && req.method === 'GET') { json(200, stripeStatus()); return true; }
     if ((p === '/api/payments/stripe/checkout' || p === '/api/payments/checkout') && req.method === 'POST') {
@@ -1233,7 +1402,7 @@ async function handle(req, res, u) {
     if (del && req.method === 'DELETE') {
       const user = needAuth(); if (!user) return true;
       const i = store.listings.findIndex(L => L.id === del[1]);
-      const admin = process.env.OM_ADMIN_TOKEN && req.headers['x-om-admin'] === process.env.OM_ADMIN_TOKEN;
+      const admin = isAdminReq(req);
       if (i < 0 || (store.listings[i].ownerId !== user.id && !admin)) { json(404, { error: 'Annuncio non trovato o non tuo.' }); return true; }
       logEvent('eliminazione', store.listings[i], {}); store.listings.splice(i, 1); save(); json(200, { ok: true, note: 'Annuncio eliminato da OM.' }); return true;
     }
@@ -1345,7 +1514,7 @@ async function handle(req, res, u) {
     }
     if (p === '/api/my/listings' && req.method === 'GET') {
       const user = needAuth(); if (!user) return true;
-      json(200, { listings: store.listings.filter(L => L.ownerId === user.id).map(L => ({ ...L, status: effectiveStatus(L), publishedAt: publishedAtOf(L), expiresAt: expiresAtOf(L), priceHistory: priceHistoryOf(L) })), shared: store.listings.filter(L => L.ownerId !== user.id && teamAccess(user, L, 'view')).map(L => ({ ...L, sharedAccess: (store.teamInvites || []).filter(t => t.status === 'attivo' && t.acceptedBy === user.id && (!t.listingId || t.listingId === L.id)).map(t => t.permissions).flat() })) }); return true;
+      json(200, { listings: store.listings.filter(L => L.ownerId === user.id).map(L => ({ ...L, status: effectiveStatus(L), publishedAt: publishedAtOf(L), expiresAt: expiresAtOf(L), priceHistory: priceHistoryOf(L) })), shared: store.listings.filter(L => L.ownerId !== user.id && teamAccess(user, L, 'view')).map(L => ({ ...(teamAccess(user,L,'edit')?L:publicListing(L)), sharedAccess: (store.teamInvites || []).filter(t => t.status === 'attivo' && t.acceptedBy === user.id && (!t.listingId || t.listingId === L.id)).map(t => t.permissions).flat() })) }); return true;
     }
 
     // P0/P1 audit 2026-12-16: modifica/pausa annuncio, pagina pubblica, preferiti,
@@ -1497,12 +1666,16 @@ async function handle(req, res, u) {
       store.blockedUsers = (store.blockedUsers || []).filter(x => x.userId !== user.id && x.blockedId !== user.id);
       store.hostTaskState = (store.hostTaskState || []).filter(x => x.hostId !== user.id);
       store.professionals = (store.professionals || []).filter(x => x.ownerId !== user.id);
-      store.marketListings = (store.marketListings || []).filter(x => x.ownerId !== user.id);
+      store.marketListings = (store.marketListings || []).filter(x => x.ownerId !== user.id); store.onboardingDrafts=(store.onboardingDrafts||[]).filter(x=>x.ownerId!==user.id);
       store.quoteRequests = (store.quoteRequests || []).filter(x => x.requesterId !== user.id && x.professionalOwnerId !== user.id);
       store.marketOrders = (store.marketOrders || []).filter(x => x.buyerId !== user.id);
       store.marketOrders.forEach(o => o.items.forEach(i => { if (i.sellerId === user.id) i.sellerId = 'cancellato'; }));
+      store.bookings=(store.bookings||[]).filter(x=>x.guestId!==user.id&&x.hostId!==user.id);
+      store.serviceRequests=(store.serviceRequests||[]).filter(x=>x.userId!==user.id&&norm(x.email)!==user.email);
+      store.contacts=(store.contacts||[]).filter(x=>norm(x.email)!==user.email);
+      store.reportLog=(store.reportLog||[]).filter(x=>x.reporterId!==user.id);
       Object.keys(store.sessions).forEach(t => { if (store.sessions[t].userId === user.id) delete store.sessions[t]; });
-      save(); json(200, { ok: true, note: 'Account e dati collegati cancellati da OM.' }); return true;
+      save(); await flushSave(); json(200, { ok: true, note: 'Account e dati collegati cancellati da OM.' }, {'set-cookie':clearSessionCookies(req)}); return true;
     }
 
     // Passaggio consegne 2026-12-17: agenzie pubbliche, recensioni verificate,
@@ -1741,7 +1914,7 @@ async function handle(req, res, u) {
         reviewsOnMyListings: (store.reviews || []).filter(r => store.listings.some(L => L.ownerId === user.id && L.id === r.listingId)).map(publicReview),
         blockedUsers: (store.blockedUsers || []).filter(x => x.userId === user.id),
         professionals: (store.professionals || []).filter(x => x.ownerId === user.id),
-        marketListings: (store.marketListings || []).filter(x => x.ownerId === user.id),
+        marketListings: (store.marketListings || []).filter(x => x.ownerId === user.id), onboardingDrafts:(store.onboardingDrafts||[]).filter(x=>x.ownerId===user.id),
         marketOrders: (store.marketOrders || []).filter(x => x.buyerId === user.id),
         quoteRequestsSent: (store.quoteRequests || []).filter(x => x.requesterId === user.id),
         quoteRequestsReceived: (store.quoteRequests || []).filter(x => x.professionalOwnerId === user.id),
@@ -1749,7 +1922,9 @@ async function handle(req, res, u) {
     }
     const ics = p.match(/^\/api\/listings\/([\w-]+)\/calendar\.ics$/);
     if (ics && req.method === 'GET') {
+      const user=needAuth(); if(!user)return true;
       const L = store.listings.find(x => x.id === ics[1] && x.operation === 'soggiorno');
+      if(L&&!teamAccess(user,L,'calendar')){json(404,{error:'Calendario non trovato o senza permesso.'});return true;}
       if (!L) { json(404, { error: 'Soggiorno non trovato.' }); return true; }
       const escIcs = t => String(t || '').replace(/\\/g, '\\\\').replace(/;/g, '\\;').replace(/,/g, '\\,').replace(/\n/g, '\\n');
       const dt = d => d.replace(/-/g, '');
@@ -2114,6 +2289,7 @@ async function handle(req, res, u) {
       const t = (store.teamInvites || []).find(x => x.tokenHash === h);
       if (!t || t.status !== 'invitato' || Date.parse(t.expiresAt) < Date.now()) { json(400, { error: 'Invito non valido, già usato o scaduto.' }); return true; }
       if (norm(user.email) !== t.email) { json(403, { error: 'Questo invito è per ' + t.email + ': accedi o registrati con quella email.' }); return true; }
+      if (emailConfig().configured && user.emailVerified !== true) { json(403,{error:'Verifica prima la tua email per accettare inviti squadra.',code:'EMAIL_NOT_VERIFIED'}); return true; }
       t.status = 'attivo'; t.acceptedBy = user.id; t.acceptedAt = now(); delete t.tokenHash;
       notify(t.ownerId, 'squadra', 'Invito squadra accettato: ' + user.name, user.email + ' è ora ' + t.role + ' per ' + t.listingTitle + '.', t.listingId || '', 'app');
       save(); json(200, { invite: publicInvite(t), note: 'Squadra attiva: trovi gli annunci condivisi nella tua area OM.' }); return true;
@@ -2136,9 +2312,10 @@ async function handle(req, res, u) {
     const cleanPhotos13 = arr => {
       const out=[]; const seen=new Set();
       for (const ph of (Array.isArray(arr)?arr:[]).slice(0,12)) {
-        if (typeof ph!=='string' || !IMG_RE.test(ph) || ph.length>1200000) return null;
-        const h=crypto.createHash('sha256').update(ph).digest('hex');
-        if(!seen.has(h)){seen.add(h);out.push(ph);}
+        const cleaned=(typeof ph==='string'&&ph.length<=1200000)?cleanImage(ph):null;
+        if(!cleaned) return null;
+        const h=crypto.createHash('sha256').update(cleaned).digest('hex');
+        if(!seen.has(h)){seen.add(h);out.push(cleaned);}
       } return out;
     };
     const publicProfessional = x => ({ id:x.id, ownerId:x.ownerId, name:x.name, category:x.category, headline:x.headline,
@@ -2209,6 +2386,7 @@ async function handle(req, res, u) {
       if(b.zone!==undefined)x.zone=str(b.zone,120);
       if(b.hourlyRate!==undefined)x.hourlyRate=moneyNum(b.hourlyRate,0,100000);
       if(['bozza','pubblicato','pausa'].includes(b.status))x.status=b.status;
+      if(x.headline.length<8||x.description.length<30||!x.city){json(400,{error:'Profilo incompleto: titolo, descrizione e città obbligatori.'});return true;}
       x.updatedAt=now();save();json(200,{professional:publicProfessional(x)});return true;
     }
     if(p==='/api/quote-requests'&&req.method==='POST'){
@@ -2235,11 +2413,12 @@ async function handle(req, res, u) {
     if(quoteOne&&req.method==='PATCH'){
       const user=needAuth();if(!user)return true;
       const x=(store.quoteRequests||[]).find(y=>y.id===quoteOne[1]);
-      if(!x||x.professionalOwnerId!==user.id){json(404,{error:'Richiesta non trovata o non tua.'});return true;}
+      if(!x||(x.professionalOwnerId!==user.id&&x.requesterId!==user.id)){json(404,{error:'Richiesta non trovata o non tua.'});return true;}
       const b=await readBody(req);
-      if(!['accettata','rifiutata','completata'].includes(b.status)){json(400,{error:'Stato non valido.'});return true;}
-      x.status=b.status;x.updatedAt=now();
-      notify(x.requesterId,'preventivo','Preventivo '+b.status+': '+x.professionalName,'La tua richiesta è stata aggiornata.','','app');
+      const allowed=x.professionalOwnerId===user.id?({inviata:['accettata','rifiutata'],accettata:['completata']}[x.status]||[]):({inviata:['annullata'],accettata:['annullata']}[x.status]||[]);
+      if(!allowed.includes(b.status)){json(409,{error:'Transizione preventivo non consentita da '+x.status+' a '+b.status+'.'});return true;}
+      x.status=b.status;x.updatedAt=now();x.history=[...(x.history||[]),{status:b.status,at:now(),by:user.id}];
+      notify(x.professionalOwnerId===user.id?x.requesterId:x.professionalOwnerId,'preventivo','Preventivo '+b.status+': '+x.professionalName,'La richiesta è stata aggiornata.','','app');
       save();json(200,{quoteRequest:x});return true;
     }
     if(p==='/api/market'&&req.method==='GET'){
@@ -2290,6 +2469,7 @@ async function handle(req, res, u) {
       if(b.price!==undefined)x.price=moneyNum(b.price,0,1e9);
       if(b.stock!==undefined)x.stock=int(b.stock,0,100000);
       if(['bozza','pubblicato','pausa'].includes(b.status))x.status=b.status;
+      if(x.title.length<8||x.description.length<30||x.price==null||x.stock==null||!x.city){json(400,{error:'Annuncio incompleto: titolo, descrizione, prezzo, stock e città obbligatori.'});return true;}
       x.updatedAt=now();save();json(200,{item:publicMarket(x)});return true;
     }
     if(p==='/api/market/orders'&&req.method==='POST'){
@@ -2317,8 +2497,12 @@ async function handle(req, res, u) {
       const user=needAuth();if(!user)return true;
       json(200,{orders:(store.marketOrders||[]).filter(x=>x.buyerId===user.id||x.items.some(i=>i.sellerId===user.id))});return true;
     }
+    const adminPro=p.match(/^\/api\/admin\/professionals\/([\w-]+)$/);
+    if(adminPro&&req.method==='PATCH'){if(!isAdminReq(req)){json(401,{error:'Accesso amministrazione non autorizzato.'});return true;}const x=(store.professionals||[]).find(y=>y.id===adminPro[1]);if(!x){json(404,{error:'Profilo non trovato.'});return true;}const b=await readBody(req);if(b.verified!==undefined){x.verified=b.verified===true;x.verificationStatus=x.verified?'verificato OM':'non verificato';}if(['bozza','pubblicato','pausa'].includes(b.status))x.status=b.status;x.updatedAt=now();save();json(200,{professional:publicProfessional(x)});return true;}
+    const adminMkt=p.match(/^\/api\/admin\/market\/([\w-]+)$/);
+    if(adminMkt&&req.method==='PATCH'){if(!isAdminReq(req)){json(401,{error:'Accesso amministrazione non autorizzato.'});return true;}const x=(store.marketListings||[]).find(y=>y.id===adminMkt[1]);if(!x){json(404,{error:'Annuncio non trovato.'});return true;}const b=await readBody(req);if(b.moderation!==undefined)x.moderation=str(b.moderation,80);if(['bozza','pubblicato','pausa'].includes(b.status))x.status=b.status;x.updatedAt=now();save();json(200,{item:publicMarket(x)});return true;}
     if(p==='/api/admin/overview'&&req.method==='GET'){
-      if(!process.env.OM_ADMIN_TOKEN||req.headers['x-om-admin']!==process.env.OM_ADMIN_TOKEN){
+      if(!isAdminReq(req)){
         json(401,{error:'Accesso amministrazione non autorizzato.'});return true;}
       json(200,{counts:storeDiagnostics().counts,
         professionals:(store.professionals||[]).length,marketListings:(store.marketListings||[]).length,
@@ -2326,7 +2510,7 @@ async function handle(req, res, u) {
         reports:(store.reportLog||[]).length,recentLogs:recentLogs.slice(0,50)});return true;
     }
     if (p === '/api/admin/backup' && req.method === 'GET') {
-      if (!process.env.OM_ADMIN_TOKEN || req.headers['x-om-admin'] !== process.env.OM_ADMIN_TOKEN) { json(401, { error: 'Accesso backup non autorizzato.' }); return true; }
+      if (!isAdminReq(req)) { json(401, { error: 'Accesso backup non autorizzato.' }); return true; }
       const backup = backupExport();
       logStructured('info', 'admin-backup-export', { storeVersion: backup.storeVersion });
       res.writeHead(200, { 'content-type': 'application/json', 'cache-control': 'no-store',
@@ -2335,7 +2519,7 @@ async function handle(req, res, u) {
       res.end(JSON.stringify(backup)); return true;
     }
     if (p === '/api/admin/moderation' && req.method === 'GET') {
-      if (!process.env.OM_ADMIN_TOKEN || req.headers['x-om-admin'] !== process.env.OM_ADMIN_TOKEN) { json(401, { error: 'Accesso moderazione non autorizzato.' }); return true; }
+      if (!isAdminReq(req)) { json(401, { error: 'Accesso moderazione non autorizzato.' }); return true; }
       json(200, { queue: store.listings.filter(L => (L.reports || 0) > 0 || /segnalato|verifica/.test(L.moderation || ''))
         .map(L => ({ id: L.id, title: L.title, city: L.city, status: L.status, reports: L.reports || 0, moderation: L.moderation, warnings: L.warnings || [], reportReasons: (store.reportLog || []).filter(r => r.listingId === L.id && !r.kind).map(r => r.reason), createdAt: L.createdAt })),
         reportedReviews: (store.reviews || []).filter(r => (r.reports || 0) > 0 || r.moderation === 'nascosta')
@@ -2346,7 +2530,7 @@ async function handle(req, res, u) {
     }
     const modRev = p.match(/^\/api\/admin\/reviews\/([\w-]+)$/);
     if (modRev && req.method === 'PATCH') {
-      if (!process.env.OM_ADMIN_TOKEN || req.headers['x-om-admin'] !== process.env.OM_ADMIN_TOKEN) { json(401, { error: 'Accesso moderazione non autorizzato.' }); return true; }
+      if (!isAdminReq(req)) { json(401, { error: 'Accesso moderazione non autorizzato.' }); return true; }
       const r = (store.reviews || []).find(x => x.id === modRev[1]);
       if (!r) { json(404, { error: 'Recensione non trovata.' }); return true; }
       const b = await readBody(req);
@@ -2357,7 +2541,7 @@ async function handle(req, res, u) {
     }
     const modOne = p.match(/^\/api\/admin\/listings\/([\w-]+)$/);
     if (modOne && req.method === 'PATCH') {
-      if (!process.env.OM_ADMIN_TOKEN || req.headers['x-om-admin'] !== process.env.OM_ADMIN_TOKEN) { json(401, { error: 'Accesso moderazione non autorizzato.' }); return true; }
+      if (!isAdminReq(req)) { json(401, { error: 'Accesso moderazione non autorizzato.' }); return true; }
       const L = store.listings.find(x => x.id === modOne[1]);
       if (!L) { json(404, { error: 'Annuncio non trovato.' }); return true; }
       const b = await readBody(req);
@@ -2374,4 +2558,4 @@ async function handle(req, res, u) {
   return false;
 }
 
-module.exports = { parseItalianAmount, PUBLISHER_TYPES, PUBLISHER_LABELS, LISTING_TTL_DAYS, MAX_PHOTOS, searchListings, similarListings, logEvent, isLiveListing, effectiveStatus, publishedAtOf, expiresAtOf, priceHistoryOf, floorNumberOf, energyClassOf, canonicalStayType, STAY_TYPES, STAY_TYPE_LABELS, publicListing, listingRating, teamAccess, publicVisit, publicInvite, TEAM_ROLES, parseIcsDates, parseCsv, parseXmlListings, QUICK_REPLIES, emailConfig, sendEmail, init, persistent: () => SB_ON && sbLoaded, persistenceError: () => sbError, handle, register, login, validateListing, validateProfile, matchReasons, runMatchesForListing, runMatchesForProfile, alertDue, createBooking, createServiceRequest, createContact, EMAIL_TEMPLATES, pickLang, SERVICES, stayQuote, stayAvailable, CANCELLATION_POLICIES, REVIEW_CATEGORIES, REVIEW_CATEGORY_LABELS, BOOKING_PENDING_HOURS, cancellationPolicyOf, cancellationTerms, cancellationOutcome, stripeStatus, emailStatus, PROFESSIONAL_CATEGORIES: ['agenzia-immobiliare','agente-immobiliare','architetto','ingegnere','avvocato','commercialista','impresa-edile','artigiano','pulizie','fotografo','trasporti','consulente','altro'], MARKET_CATEGORIES: ['arredamento','elettrodomestici','materiali-edili','attrezzi','giardino','illuminazione','servizi-casa','altro'], storeDiagnostics, backupExport, logStructured, flushSave, save, expirePendingBookings, bookingExpiresAt, isBlocked, publicReview, hostRevenue, hostTasks, dashboardSeries, funnelFrom, toCsv, _store: () => store, _reset: () => { store = emptyStore(); baseVersion = 0; saveConflict = null; lastSaveError = ''; }, _recentLogs: () => recentLogs };
+module.exports = { M14, validDataMedia, stripImageMetadata, cleanImage, purgeRetention, PRIVACY_VERSION, TERMS_VERSION, RETENTION, authContext, csrfOk, isAdminReq, parseItalianAmount, PUBLISHER_TYPES, PUBLISHER_LABELS, LISTING_TTL_DAYS, MAX_PHOTOS, searchListings, similarListings, logEvent, isLiveListing, effectiveStatus, publishedAtOf, expiresAtOf, priceHistoryOf, floorNumberOf, energyClassOf, canonicalStayType, STAY_TYPES, STAY_TYPE_LABELS, publicListing, listingRating, teamAccess, publicVisit, publicInvite, TEAM_ROLES, parseIcsDates, parseCsv, parseXmlListings, QUICK_REPLIES, emailConfig, sendEmail, init, persistent: () => SB_ON && sbLoaded, persistenceError: () => sbError, handle, register, login, validateListing, validateProfile, matchReasons, runMatchesForListing, runMatchesForProfile, alertDue, createBooking, createServiceRequest, createContact, EMAIL_TEMPLATES, pickLang, SERVICES, stayQuote, stayAvailable, CANCELLATION_POLICIES, REVIEW_CATEGORIES, REVIEW_CATEGORY_LABELS, BOOKING_PENDING_HOURS, cancellationPolicyOf, cancellationTerms, cancellationOutcome, stripeStatus, emailStatus, PROFESSIONAL_CATEGORIES: ['agenzia-immobiliare','agente-immobiliare','architetto','ingegnere','avvocato','commercialista','impresa-edile','artigiano','pulizie','fotografo','trasporti','consulente','altro'], MARKET_CATEGORIES: ['arredamento','elettrodomestici','materiali-edili','attrezzi','giardino','illuminazione','servizi-casa','altro'], storeDiagnostics, backupExport, logStructured, flushSave, save, expirePendingBookings, bookingExpiresAt, isBlocked, publicReview, hostRevenue, hostTasks, dashboardSeries, funnelFrom, toCsv, _store: () => store, _reset: () => { store = emptyStore(); baseVersion = 0; saveConflict = null; lastSaveError = ''; }, _recentLogs: () => recentLogs };

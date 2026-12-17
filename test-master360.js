@@ -369,7 +369,7 @@ const validator = it => SRV.isStayListing(it, 'Milano', 'Italia');
   // pubblicazione: 30 foto, publisherType, bozza incompleta, CIN
   APP._reset();
   const seller = { id: 'u-sell', name: 'Venditore Prova', role: 'privato', email: 'vend@example.it' };
-  const photo = i => 'data:image/jpeg;base64,/9j/4AAQ' + 'A'.repeat(i + 4);
+  const photo = i => 'data:image/jpeg;base64,' + Buffer.concat([Buffer.from([0xff,0xd8,0xff,0xe0,0,18]),Buffer.from('JFIF\0synthetic!!'),Buffer.from([0xff,0xda,0,8,1,1,0,0,0x3f,0,i+1,0xff,0xd9])]).toString('base64');
   const baseSale = { operation: 'vendita', title: 'Trilocale con terrazzo a Milano', description: 'Descrizione completa e veritiera del trilocale con terrazzo, cucina abitabile e box.',
     price: 320000, city: 'Milano', zone: 'Navigli', country: 'Italia', sqm: 95, rooms: 3, bathrooms: 2, floor: '3',
     energyClass: 'c', condition: 'ristrutturato', furnished: true, publisherType: 'costruttore',
@@ -423,15 +423,17 @@ const validator = it => SRV.isStayListing(it, 'Milano', 'Italia');
   const { Readable } = require('stream');
   const call = async (method, path, body, token) => {
     const req = Readable.from(body ? [Buffer.from(JSON.stringify(body))] : []);
-    req.method = method; req.headers = token ? { authorization: 'Bearer ' + token } : {};
+    req.method = method; req.headers = {'content-type':'application/json',...(token ? { cookie: token, 'x-om-csrf': (String(token).match(/om_csrf=([^;]+)/)||[])[1]||'', host: '127.0.0.1' } : {})};
     req.socket = { remoteAddress: '127.0.0.1' };
-    let status = 0, text = '';
-    const res = { writeHead(c) { status = c; }, end(t) { text = t || ''; } };
+    let status = 0, text = '', hdrs = {};
+    const res = { writeHead(c, h) { status = c; hdrs = h || {}; }, end(t) { text = t || ''; } };
     await APP.handle(req, res, new URL('http://x' + path));
-    return { status, j: JSON.parse(text || '{}') };
+    const j = JSON.parse(text || '{}'); const sc = [].concat(hdrs['set-cookie'] || []).join(', ');
+    if (sc) j.__cookie = sc.split(/,(?=\s*om_)/).map(x => x.trim().split(';')[0]).join('; ');
+    return { status, j, headers: hdrs };
   };
   let r = await call('POST', '/api/auth/register', { name: 'Venditore Prova', email: 'vend2@example.it', password: 'password-prova-1', role: 'privato', consent: true });
-  const tok = r.j.token;
+  const tok = r.j.__cookie;
   ok('register per flusso P2-3', !!tok, r.j);
   r = await call('POST', '/api/listings', { status: 'bozza', operation: 'vendita', title: 'Bozza casa prova' }, tok);
   eq('bozza server creata', [r.status, r.j.listing.status], [201, 'bozza']);
@@ -463,7 +465,7 @@ const validator = it => SRV.isStayListing(it, 'Milano', 'Italia');
   ok('rinnovo +90gg dichiarato', /altri 90 giorni/.test(r.j.note), r.j.note);
   // contatto + visita da altro utente
   r = await call('POST', '/api/auth/register', { name: 'Compratore Prova', email: 'comp@example.it', password: 'password-prova-2', role: 'visitatore', consent: true });
-  const tok2 = r.j.token;
+  const tok2 = r.j.__cookie;
   r = await call('POST', '/api/messages', { listingId: draftId, text: 'Buongiorno, è ancora disponibile? Vorrei visitarlo.' }, tok2);
   eq('contatto messaggio ok', r.status, 201);
   r = await call('POST', '/api/visits', { listingId: draftId, scheduledAt: new Date(Date.now() + 86400000).toISOString(), participants: ['Compratore Prova'] }, tok2);
@@ -532,20 +534,21 @@ const validator = it => SRV.isStayListing(it, 'Milano', 'Italia');
   delete process.env.STRIPE_SECRET_KEY; delete process.env.STRIPE_PUBLISHABLE_KEY; delete process.env.STRIPE_WEBHOOK_SECRET;
   const callRaw = async (method, path, body, token, headers) => {
     const req = Readable.from(body ? [Buffer.from(JSON.stringify(body))] : []);
-    req.method = method; req.headers = Object.assign({}, token ? { authorization: 'Bearer ' + token } : {}, headers || {});
+    req.method = method; req.headers = Object.assign({'content-type':'application/json'}, token ? { cookie: token, 'x-om-csrf': (String(token).match(/om_csrf=([^;]+)/)||[])[1]||'', host: '127.0.0.1' } : {}, headers || {});
     req.socket = { remoteAddress: '127.0.0.1' };
     let status = 0, text = '', hdrs = {};
     const res = { writeHead(c, h) { status = c; hdrs = h || {}; }, end(t) { text = t || ''; } };
     await APP.handle(req, res, new URL('http://x' + path));
     let j = {}; try { j = JSON.parse(text || '{}'); } catch (e) {}
+    const sc = [].concat(hdrs['set-cookie'] || []).join(', '); if (sc) j.__cookie = sc.split(/,(?=\s*om_)/).map(x => x.trim().split(';')[0]).join('; ');
     return { status, j, text, headers: hdrs };
   };
   let rh = await call('POST', '/api/auth/register', { name: 'Host P46', email: 'hostp46@example.it', password: 'password-prova-1', role: 'host', consent: true });
-  const tokH = rh.j.token;
+  const tokH = rh.j.__cookie;
   let rg = await call('POST', '/api/auth/register', { name: 'Ospite P46', email: 'guestp46@example.it', password: 'password-prova-1', role: 'visitatore', consent: true });
-  const tokG = rg.j.token;
+  const tokG = rg.j.__cookie;
   let ro = await call('POST', '/api/auth/register', { name: 'Altro P46', email: 'altrop46@example.it', password: 'password-prova-1', role: 'visitatore', consent: true });
-  const tokO = ro.j.token;
+  const tokO = ro.j.__cookie;
   ok('register P4-6', !!(tokH && tokG && tokO), [rh.status, rg.status, ro.status]);
   const stayBody46 = { operation: 'soggiorno', stayType: 'bnb', cin: 'IT01234567890', title: 'B&B P46 tra gli ulivi',
     description: 'Struttura accogliente con camere luminose, colazione inclusa e giardino per gli ospiti.',

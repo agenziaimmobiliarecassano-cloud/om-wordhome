@@ -8,8 +8,8 @@ function ok(name, cond) { console.log((cond ? 'OK   ' : 'FAIL ') + name); cond ?
 // Header: elementi e listener invariati
 for (const id of ['mainNav', 'menuBtn', 'btnCreaAccount', 'btnAccedi', 'langSel', 'authOverlay', 'modalRegisterForm', 'modalLoginForm'])
   ok('id presente: ' + id, html.includes('id="' + id + '"'));
-ok('Crea account apre register', html.includes("window.omOpenAuth?window.omOpenAuth('register')"));
-ok('Accedi apre login', html.includes("window.omOpenAuth?window.omOpenAuth('login')"));
+ok('Crea account apre register', html.includes('data-om-action="open-auth" data-om-arg="register"'));
+ok('Accedi apre login', html.includes('data-om-action="open-auth" data-om-arg="login"'));
 ok('Pubblica annuncio in header', /class="pub"[^>]*data-open-publish/.test(html));
 ok('social Instagram+Facebook in header', (html.match(/class="soc"/g) || []).length === 2);
 for (const t of ['Compra', 'Affitta', 'Pubblica', 'Prenota B&amp;B', 'Investi', 'Valutazione OM', 'Mutuo', 'Servizi', 'Contatta OM'])

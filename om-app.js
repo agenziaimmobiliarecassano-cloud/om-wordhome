@@ -12,25 +12,29 @@
     const n = parseFloat(t); return Number.isFinite(n) ? n : 0;
   };
   const money = (n, cur) => ({ EUR: '€', USD: '$', GBP: '£' }[cur] || cur || '€') + ' ' + groupNum(n);
-  let token = localStorage.getItem('omToken') || '';
+  let token = localStorage.getItem('omSession') === '1' ? 'cookie' : ''; const readCsrf = () => { const m = document.cookie.match(/(?:^|; )om_csrf=([^;]*)/); return m ? decodeURIComponent(m[1]) : (sessionStorage.getItem('omCsrf') || ''); }; let csrfToken = readCsrf();
   let user = null;
   try { user = JSON.parse(localStorage.getItem('omUser') || 'null'); } catch (e) { user = null; }
 
   async function api(path, opts) {
     opts = opts || {};
+    const method = opts.method || 'GET'; if (!['GET','HEAD','OPTIONS'].includes(method)) csrfToken = readCsrf() || csrfToken;
     const r = await fetch(path, {
-      method: opts.method || 'GET',
-      headers: Object.assign({ 'content-type': 'application/json' }, token ? { authorization: 'Bearer ' + token } : {}),
+      method, credentials: 'same-origin',
+      headers: Object.assign({ 'content-type': 'application/json' }, csrfToken && !['GET','HEAD','OPTIONS'].includes(method) ? { 'x-om-csrf': csrfToken } : {}),
       body: opts.body ? JSON.stringify(opts.body) : undefined, signal: opts.signal,
     });
     const j = await r.json().catch(() => ({}));
     if (!r.ok) throw new Error(j.error || 'Operazione non riuscita, riprova.');
     return j;
   }
-  function setAuth(t, u) {
-    token = t || ''; user = u || null;
-    if (token) { localStorage.setItem('omToken', token); localStorage.setItem('omUser', JSON.stringify(user)); }
-    else { localStorage.removeItem('omToken'); localStorage.removeItem('omUser'); }
+  function setAuth(t, u, csrf) {
+    // Il token di sessione vive solo nel cookie HttpOnly: in browser restano
+    // flag non sensibile, profilo pubblico e CSRF di scheda.
+    token = t ? 'cookie' : ''; user = u || null; csrfToken = csrf || csrfToken || '';
+    localStorage.removeItem('omToken');
+    if (token) { localStorage.setItem('omSession', '1'); localStorage.setItem('omUser', JSON.stringify(user)); if (csrfToken) sessionStorage.setItem('omCsrf', csrfToken); }
+    else { localStorage.removeItem('omSession'); localStorage.removeItem('omUser'); sessionStorage.removeItem('omCsrf'); csrfToken = ''; }
     renderAccount();
   }
 
@@ -217,15 +221,15 @@
     $('modalRegisterForm').onsubmit = async e => {
       e.preventDefault(); saveAuthDraft(); $('mRgOut').textContent = 'Creo l’account…';
       try {
-        const r = await api('/api/auth/register', { method: 'POST', body: { name: $('mRgName').value, email: $('mRgEmail').value, password: $('mRgPw').value, role: $('mRgRole').value, agencyName: $('mRgAgency').value, phone: $('mRgPhone').value, consent: $('mRgConsent').checked, lang: localStorage.getItem('omLang') || 'it' } });
-        setAuth(r.token, r.user); afterAuth();
+        const r = await api('/api/auth/register', { method: 'POST', body: { name: $('mRgName').value, email: $('mRgEmail').value, password: $('mRgPw').value, role: $('mRgRole').value, agencyName: $('mRgAgency').value, phone: $('mRgPhone').value, consent: $('mRgConsent').checked, privacyVersion: '2026-12-17.1', termsVersion: '2026-12-17.1', lang: localStorage.getItem('omLang') || 'it' } });
+        setAuth('cookie', r.user, r.csrfToken); afterAuth();
       } catch (err) { $('mRgOut').textContent = err.message; }
     };
     $('modalLoginForm').onsubmit = async e => {
       e.preventDefault(); saveAuthDraft(); $('mLiOut').textContent = 'Accesso…';
       try {
         const r = await api('/api/auth/login', { method: 'POST', body: { email: $('mLiEmail').value, password: $('mLiPw').value } });
-        setAuth(r.token, r.user); afterAuth();
+        setAuth('cookie', r.user, r.csrfToken); afterAuth();
       } catch (err) { $('mLiOut').textContent = err.message; }
     };
     if ($('mForgotLink')) $('mForgotLink').onclick = () => { if ($('mFgEmail') && $('mLiEmail')) $('mFgEmail').value = $('mLiEmail').value; openAuth('forgot', { forSell: pendingSell }); };
@@ -407,7 +411,7 @@
         (user.agencyName ? ' · ' + esc(user.agencyName) : '') +
         (user.emailVerified ? ' · <span class="badge">✅ Email verificata</span>' : ' · <span class="badge">✉️ Email da verificare</span>') +
         ' <button class="btn" id="omLogout" type="button" style="background:#101826">Esci</button> ' +
-        '<a class="btn" href="#" onclick="return window.omOpenPublish?window.omOpenPublish(\'vendita\'):false">📣 Pubblica annuncio</a></div>' +
+        '<a class="btn" href="#" data-om-action="open-publish" data-om-arg="vendita">📣 Pubblica annuncio</a></div>' +
         (user.emailVerified ? '' :
           '<div class="notif"><b>Verifica la tua email.</b> ' +
           (user.emailConfigured
@@ -630,12 +634,12 @@
           ' <button class="btn" type="button" data-reviewreport="' + r.id + '" style="background:#101826">🚩 Segnala recensione</button><span id="revreply-' + r.id + '"></span></div>').join('') ||
           '<p class="lead">Ancora nessuna recensione sui tuoi annunci.</p>') +
         '<h3 id="omProfessional">🧑‍💼 OM PROFESSIONAL — i tuoi profili (' + (myPros.professionals || []).length + ')</h3>' +
-        ((myPros.professionals || []).map(x => '<div class="notif"><b>' + esc(x.name) + '</b> · ' + esc(x.category) + ' · ' + esc(x.city) + ' · ' + (x.verified ? 'verificato OM' : 'non ancora verificato OM') + '</div>').join('') || '<p class="lead">Nessun profilo professionale: <a href="#professional"><b>crealo nella directory OM</b></a>.</p>') +
+        ((myPros.professionals || []).map(x => '<div class="notif"><b>' + esc(x.name) + '</b> · ' + esc(x.category) + ' · ' + esc(x.city) + ' · ' + (x.verified ? 'verificato OM' : 'non ancora verificato OM') + ' · ' + esc(x.status) + ' <button class="btn" type="button" data-proact="' + x.id + '" data-status="' + (x.status === 'pausa' ? 'pubblicato' : 'pausa') + '">' + (x.status === 'pausa' ? 'Riattiva' : 'Pausa') + '</button> <button class="btn" type="button" data-prodel="' + x.id + '" style="background:#101826">Elimina</button></div>').join('') || '<p class="lead">Nessun profilo professionale: <a href="#professional"><b>crealo nella directory OM</b></a>.</p>') +
         '<h3>📩 Preventivi inviati ' + (quoteReqs.sent || []).length + ' · ricevuti ' + (quoteReqs.received || []).length + '</h3>' +
-        (quoteReqs.received || []).map(q => '<div class="notif"><b>' + esc(q.professionalName) + '</b> · ' + esc(q.requesterName) + '<br>' + esc(q.text) + '<br><small>' + esc(q.status) + '</small></div>').join('') +
-        (quoteReqs.sent || []).map(q => '<div class="notif read"><b>' + esc(q.professionalName) + '</b><br>' + esc(q.text) + '<br><small>' + esc(q.status) + '</small></div>').join('') +
+        (quoteReqs.received || []).map(q => '<div class="notif"><b>' + esc(q.professionalName) + '</b> · ' + esc(q.requesterName) + '<br>' + esc(q.text) + '<br><small>' + esc(q.status) + '</small>' + (q.status === 'inviata' ? ' <button class="btn" type="button" data-quoteact="' + q.id + '" data-status="accettata">Accetta</button> <button class="btn" type="button" data-quoteact="' + q.id + '" data-status="rifiutata" style="background:#101826">Rifiuta</button>' : q.status === 'accettata' ? ' <button class="btn" type="button" data-quoteact="' + q.id + '" data-status="completata">Completa</button>' : '') + '</div>').join('') +
+        (quoteReqs.sent || []).map(q => '<div class="notif read"><b>' + esc(q.professionalName) + '</b><br>' + esc(q.text) + '<br><small>' + esc(q.status) + '</small>' + (['inviata','accettata'].includes(q.status) ? ' <button class="btn" type="button" data-quoteact="' + q.id + '" data-status="annullata" style="background:#101826">Annulla</button>' : '') + '</div>').join('') +
         '<h3 id="omMarket">🛒 OM MARKET — i tuoi prodotti/servizi (' + (myMarket.items || []).length + ')</h3>' +
-        ((myMarket.items || []).map(x => '<div class="notif"><b>' + esc(x.title) + '</b> · ' + esc(money(x.price, x.currency)) + ' · disponibilità ' + x.stock + ' · ' + esc(x.status) + '</div>').join('') || '<p class="lead">Nessun prodotto: <a href="#market"><b>pubblica nel catalogo OM</b></a>.</p>') +
+        ((myMarket.items || []).map(x => '<div class="notif"><b>' + esc(x.title) + '</b> · ' + esc(money(x.price, x.currency)) + ' · disponibilità ' + x.stock + ' · ' + esc(x.status) + ' <button class="btn" type="button" data-marketact="' + x.id + '" data-status="' + (x.status === 'pausa' ? 'pubblicato' : 'pausa') + '">' + (x.status === 'pausa' ? 'Riattiva' : 'Pausa') + '</button> <button class="btn" type="button" data-marketdel="' + x.id + '" style="background:#101826">Elimina</button></div>').join('') || '<p class="lead">Nessun prodotto: <a href="#market"><b>pubblica nel catalogo OM</b></a>.</p>') +
         '<h3>🧾 Ordini di prova OM MARKET (' + (marketOrders.orders || []).length + ')</h3>' +
         ((marketOrders.orders || []).map(o => '<div class="notif read"><b>' + esc(o.id) + '</b> · ' + esc(money(o.total, o.currency)) + ' · ' + esc(o.status) + ' · pagamenti ' + esc(o.paymentStatus) + '</div>').join('') || '<p class="lead">Nessun ordine di prova.</p>') +
         '<p><button class="btn" type="button" id="omExport" style="background:#101826">⬇️ Esporta i miei dati OM (GDPR)</button></p>' +
@@ -755,7 +759,7 @@
       });
       document.querySelectorAll('[data-exportcsv]').forEach(btn => btn.onclick = async () => {
         try {
-          const r = await fetch('/api/my/export/' + btn.dataset.exportcsv + '.csv', { headers: { authorization: 'Bearer ' + token } });
+          const r = await fetch('/api/my/export/' + btn.dataset.exportcsv + '.csv', { credentials: 'same-origin' });
           if (!r.ok) throw new Error('Export non riuscito.');
           const a = document.createElement('a');
           a.href = URL.createObjectURL(await r.blob());
@@ -846,6 +850,8 @@
         if (!confirm('Revocare questo accesso squadra?')) return;
         await api('/api/team/invites/' + btn.dataset.teamrevoke, { method: 'DELETE' }); loadMy();
       });
+      document.querySelectorAll('[data-proact],[data-marketact],[data-quoteact]').forEach(btn => btn.onclick = async () => { const kind = btn.dataset.proact ? 'professionals' : btn.dataset.marketact ? 'market' : 'quote-requests'; const idv = btn.dataset.proact || btn.dataset.marketact || btn.dataset.quoteact; try { await api('/api/' + kind + '/' + idv, { method: 'PATCH', body: { status: btn.dataset.status } }); } catch (e) { alert(e.message); } loadMy(); });
+      document.querySelectorAll('[data-prodel],[data-marketdel]').forEach(btn => btn.onclick = async () => { if (!confirm('Eliminare definitivamente?')) return; const kind = btn.dataset.prodel ? 'professionals' : 'market'; try { await api('/api/' + kind + '/' + (btn.dataset.prodel || btn.dataset.marketdel), { method: 'DELETE' }); } catch (e) { alert(e.message); } loadMy(); });
       document.querySelectorAll('[data-pause]').forEach(btn => btn.onclick = async () => {
         await api('/api/listings/' + btn.dataset.pause, { method: 'PATCH', body: { status: btn.dataset.status === 'pausa' ? 'pubblicato' : 'pausa' } });
         loadMy(); loadListings(); loadStays();
@@ -1109,8 +1115,8 @@
     }
     const wa = (L.whatsapp || '').replace(/[^0-9]/g, '');
     return '<article class="omcard">' +
-      (L.photos && L.photos[0] ? '<img class="ph" src="' + L.photos[0] + '" alt="' + esc(L.title) + '" onerror="this.outerHTML=\'<div class=&quot;phPlaceholder&quot;><b>O<span>M</span></b><small>Foto non disponibile</small></div>\'">' : '<div class="phPlaceholder"><b>O<span>M</span></b><small>Foto non disponibile</small></div>') +
-      (L.photos && L.photos.length > 1 ? '<div class="thumbs">' + L.photos.map(p => '<img src="' + p + '" alt="" onclick="this.closest(\'.omcard\').querySelector(\'.ph\').src=this.src">').join('') + '</div>' : '') +
+      (L.photos && L.photos[0] ? '<img class="ph" src="' + L.photos[0] + '" alt="' + esc(L.title) + '" data-om-img-error="placeholder" data-om-arg="Foto non disponibile">' : '<div class="phPlaceholder"><b>O<span>M</span></b><small>Foto non disponibile</small></div>') +
+      (L.photos && L.photos.length > 1 ? '<div class="thumbs">' + L.photos.map(p => '<img src="' + p + '" alt="" data-om-action="thumb-swap">').join('') + '</div>' : '') +
       '<div class="bd"><span class="badge">' + opLabel + (L.operation === 'soggiorno' && (stayCtx && stayCtx.stayTypeLabel || L.type) ? ' · ' + esc(stayCtx && stayCtx.stayTypeLabel || L.type) : '') + ' · ' + esc(L.publisherLabel || L.publisherType || L.ownerRole) + (L.agencyName ? ' ' + esc(L.agencyName) : '') + '</span>' +
       '<div class="price">' + price + '</div><h3>' + esc(L.title) + '</h3>' +
       '<p>📍 ' + esc([L.zone, L.city, L.country].filter(Boolean).join(', ')) + (L.locationNote ? ' <small>(' + esc(L.locationNote) + ')</small>' : '') + '</p>' +
@@ -1290,7 +1296,7 @@
       if ($('omListCity').value.trim()) q.set('city', $('omListCity').value.trim());
       const d = await api('/api/listings?' + q);
       box.innerHTML = d.listings.length ? d.listings.map(L => card(L)).join('')
-        : '<p class="lead emptyState">Ancora nessun annuncio OM con questi filtri. <a href="#" onclick="return window.omOpenPublish?window.omOpenPublish(\'vendita\'):false"><b>Pubblica tu il primo, gratis.</b></a></p>';
+        : '<p class="lead emptyState">Ancora nessun annuncio OM con questi filtri. <a href="#" data-om-action="open-publish" data-om-arg="vendita"><b>Pubblica tu il primo, gratis.</b></a></p>';
       bindCards(box);
     } catch (e) { box.innerHTML = '<p class="lead">Annunci OM non caricati: riprova tra poco.</p>'; }
   }
@@ -1302,7 +1308,7 @@
         '<br><small>' + esc(r.totalNote || 'pulizie, tasse e disponibilità da verificare sul sito originale') + '</small></p>'
       : '<p><small>' + esc(r.totalNote || 'Totale non indicato nella fonte: verifica sul sito originale.') + '</small></p>';
     return '<article class="omcard">' +
-      (r.image ? '<img class="ph" src="' + esc(r.image) + '" alt="' + esc(r.title) + '" loading="lazy" onerror="this.outerHTML=\'<div class=&quot;phPlaceholder&quot;><b>O<span>M</span></b><small>Foto nell’annuncio originale</small></div>\'">' : '<div class="phPlaceholder"><b>O<span>M</span></b><small>Foto nell’annuncio originale</small></div>') +
+      (r.image ? '<img class="ph" src="' + esc(r.image) + '" alt="' + esc(r.title) + '" loading="lazy" data-om-img-error="placeholder" data-om-arg="Foto nell’annuncio originale">' : '<div class="phPlaceholder"><b>O<span>M</span></b><small>Foto nell’annuncio originale</small></div>') +
       '<div class="bd"><span class="badge">🌍 ' + esc(r.source) + '</span>' +
       (r.stayTypeLabel ? '<span class="badge">' + esc(r.stayTypeLabel) + '</span>' : '') +
       (r.rating ? '<span class="badge">⭐ ' + String(r.rating).replace('.', ',') + '</span>' : '<span class="badge">⭐ valutazione non indicata</span>') +
@@ -1366,7 +1372,7 @@
       box.innerHTML = d.results.length ? d.results.map(r => r.kind === 'om'
         ? card(r.listing, { nights, guests, checkIn: d.checkIn, stayTypeLabel: r.stayTypeLabel, rating: r.rating, distanceKm: r.distanceKm })
         : externalStayCard(r, { nights, guests })).join('')
-        : (city ? '<p class="lead">' + esc(d.note || ('Nessuna scheda soggiorno utilizzabile restituita dalle fonti per ' + city + ': non significa che non esistano soggiorni; prova i portali qui sopra o un’altra destinazione.')) + '</p>' + ((d.alternatives||[]).length ? '<div class="lead"><b>Alternative applicabili:</b><p class="acts">' + d.alternatives.map(a=>'<button type="button" class="btn" data-stay-alt="'+esc(a.action||a.kind)+'" title="'+esc(a.change)+'">'+esc(a.label)+'</button>').join(' ') + '</p><ul>' + d.alternatives.map(a=>'<li><b>'+esc(a.label)+'</b> — '+esc(a.change)+'</li>').join('') + '</ul></div>' : '') + '<p class="lead">Sei un host? <a href="#" onclick="return window.omOpenPublish?window.omOpenPublish(\'soggiorno\',{role:\'host\'}):false"><b>Pubblica il tuo B&amp;B gratis su OM.</b></a></p>' : '');
+        : (city ? '<p class="lead">' + esc(d.note || ('Nessuna scheda soggiorno utilizzabile restituita dalle fonti per ' + city + ': non significa che non esistano soggiorni; prova i portali qui sopra o un’altra destinazione.')) + '</p>' + ((d.alternatives||[]).length ? '<div class="lead"><b>Alternative applicabili:</b><p class="acts">' + d.alternatives.map(a=>'<button type="button" class="btn" data-stay-alt="'+esc(a.action||a.kind)+'" title="'+esc(a.change)+'">'+esc(a.label)+'</button>').join(' ') + '</p><ul>' + d.alternatives.map(a=>'<li><b>'+esc(a.label)+'</b> — '+esc(a.change)+'</li>').join('') + '</ul></div>' : '') + '<p class="lead">Sei un host? <a href="#" data-om-action="open-publish" data-om-arg="soggiorno" data-om-role="host"><b>Pubblica il tuo B&amp;B gratis su OM.</b></a></p>' : '');
       box.querySelectorAll('[data-stay-alt]').forEach(b=>b.onclick=()=>applyStayAlternative(b.dataset.stayAlt));
       bindCards(box);
     } catch (e) {
@@ -1482,5 +1488,10 @@
     catch (e) { alert(e.message); }
   })();
   renderAccount(); loadListings(); loadStays(); loadAgencies();
-  if (token) api('/api/me').then(r => { user = r.user; localStorage.setItem('omUser', JSON.stringify(user)); renderAccount(); }).catch(() => { saveSellDraft(); setAuth('', null); if (sellFlow.sellOpen || sellFlow.pending) { pendingSell = true; sellFlow.sellOpen = false; saveSellFlow(); openAuth('register', { forSell: true }); } });
+  (async () => {
+    localStorage.removeItem('omToken'); // Bearer legacy rimosso: solo cookie HttpOnly
+    try {
+      if (token) { const r = await api('/api/me'); user = r.user; localStorage.setItem('omUser', JSON.stringify(user)); renderAccount(); }
+    } catch (e) { saveSellDraft(); setAuth('', null); if (sellFlow.sellOpen || sellFlow.pending) { pendingSell = true; sellFlow.sellOpen = false; saveSellFlow(); openAuth('register', { forSell: true }); } }
+  })();
 })();

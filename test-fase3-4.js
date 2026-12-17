@@ -28,11 +28,11 @@ const omapp = fs.readFileSync(__dirname + '/om-app.js', 'utf8');
 ['Dashboard', 'Import annunci agenzia CSV/XML', 'Calendario host', 'Importa date occupate iCal', 'data-reply', 'Verifica telefono', 'Mia casa salvata', 'traduzione automatica non attiva'].forEach(x => has('UI om-app ' + x, omapp, x));
 
 async function req(base, method, p, body, token) {
-  const r = await fetch(base + p, { method, headers: Object.assign({ 'content-type': 'application/json' }, token ? { authorization: 'Bearer ' + token } : {}),
+  const r = await fetch(base + p, { method, headers: Object.assign({ 'content-type': 'application/json' }, token ? { cookie: token, 'x-om-csrf': (String(token).match(/om_csrf=([^;]+)/)||[])[1]||'', host: '127.0.0.1' } : {}),
     body: body ? JSON.stringify(body) : undefined, signal: AbortSignal.timeout(15000) });
   const text = await r.text();
   let j = {}; try { j = JSON.parse(text); } catch (e) {}
-  return { status: r.status, j, text };
+  const sc=r.headers.get('set-cookie')||''; if(sc) j.__cookie=sc.split(/,(?=\s*om_)/).map(x=>x.trim().split(';')[0]).join('; '); return { status: r.status, j, text, headers:r.headers };
 }
 
 (async () => {
@@ -54,19 +54,19 @@ async function req(base, method, p, body, token) {
     eq('home 200', (await fetch(base + '/')).status, 200);
 
     const host = await req(base, 'POST', '/api/auth/register', { name: 'Host Prova', email: 'host.fase34@example.it', password: 'password-prova-1', role: 'host', phone: '+39 333 0000000', consent: true });
-    ok('host registrato', !!host.j.token, host.status);
+    ok('host registrato', !!host.j.__cookie, host.status);
     // verifica email dal finto endpoint
     const verifyMail = emails.find(e => /Verifica la tua email/.test(e.subject));
     ok('email verifica catturata locale', !!verifyMail);
     const vtok = (verifyMail.text.match(/verify=([a-f0-9]+)/) || [])[1];
     eq('email verificata', (await req(base, 'POST', '/api/auth/verify-email', { token: vtok })).status, 200);
     // telefono: codice via email registrata, SMS dichiarato non attivo
-    const phStart = await req(base, 'POST', '/api/me/phone/start', { phone: '+39 333 0000000' }, host.j.token);
+    const phStart = await req(base, 'POST', '/api/me/phone/start', { phone: '+39 333 0000000' }, host.j.__cookie);
     eq('phone start sms non attivo', phStart.j.smsActive, false);
     const codeMail = emails.filter(e => /Codice verifica telefono/.test(e.subject)).pop();
     const code = (codeMail.text.match(/è: (\d{6})/) || [])[1];
-    eq('codice telefono sbagliato rifiutato', (await req(base, 'POST', '/api/me/phone/verify', { code: '000000' }, host.j.token)).status, 400);
-    const phOk = await req(base, 'POST', '/api/me/phone/verify', { code }, host.j.token);
+    eq('codice telefono sbagliato rifiutato', (await req(base, 'POST', '/api/me/phone/verify', { code: '000000' }, host.j.__cookie)).status, 400);
+    const phOk = await req(base, 'POST', '/api/me/phone/verify', { code }, host.j.__cookie);
     eq('telefono verificato + badge pieno', [phOk.j.user.phoneVerified, phOk.j.user.verified], [true, true]);
 
     const stayBody = { operation: 'soggiorno', type: 'B&B', title: 'B&B Fase34 Molfetta mare',
@@ -78,7 +78,7 @@ async function req(base, method, p, body, token) {
       cancellation: 'Gratuita fino a 5 giorni prima', petsAllowed: true, accessibility: ['senza barriere', 'ascensore'],
       seasonalPrices: [{ from: day(10), to: day(20), price: 150 }], longStayDiscounts: [{ minNights: 7, pct: 10 }],
       blockedDates: [{ from: day(30), to: day(32) }], photos: [], truthful: true, consent: true };
-    const stay = await req(base, 'POST', '/api/listings', stayBody, host.j.token);
+    const stay = await req(base, 'POST', '/api/listings', stayBody, host.j.__cookie);
     eq('soggiorno pubblicato', stay.status, 201);
     const stayId = stay.j.listing.id;
 
@@ -100,57 +100,58 @@ async function req(base, method, p, body, token) {
 
     // calendario host + iCal import/export
     const cal = await req(base, 'PATCH', '/api/listings/' + stayId + '/calendar',
-      { blockedDates: [{ from: day(40), to: day(42) }], seasonalPrices: [{ from: day(50), to: day(60), price: 180 }], longStayDiscounts: [{ minNights: 14, pct: 20 }] }, host.j.token);
+      { blockedDates: [{ from: day(40), to: day(42) }], seasonalPrices: [{ from: day(50), to: day(60), price: 180 }], longStayDiscounts: [{ minNights: 14, pct: 20 }] }, host.j.__cookie);
     eq('calendario host salvato', cal.j.seasonalPrices[0].price, 180);
     const icsIn = 'BEGIN:VCALENDAR\r\nBEGIN:VEVENT\r\nDTSTART;VALUE=DATE:' + day(70).replace(/-/g, '') + '\r\nDTEND;VALUE=DATE:' + day(72).replace(/-/g, '') + '\r\nSUMMARY:Occupato Airbnb\r\nEND:VEVENT\r\nEND:VCALENDAR';
-    const imp = await req(base, 'POST', '/api/listings/' + stayId + '/calendar/import', { ics: icsIn }, host.j.token);
+    const imp = await req(base, 'POST', '/api/listings/' + stayId + '/calendar/import', { ics: icsIn }, host.j.__cookie);
     eq('iCal import aggiunto', imp.j.added, 1);
-    const imp2 = await req(base, 'POST', '/api/listings/' + stayId + '/calendar/import', { ics: icsIn }, host.j.token);
+    const imp2 = await req(base, 'POST', '/api/listings/' + stayId + '/calendar/import', { ics: icsIn }, host.j.__cookie);
     eq('iCal import dedupe', imp2.j.added, 0);
-    const icsOut = await req(base, 'GET', '/api/listings/' + stayId + '/calendar.ics');
+    const icsAnon = await req(base, 'GET', '/api/listings/' + stayId + '/calendar.ics'); eq('iCal anonimo negato', icsAnon.status, 401);
+    const icsOut = await req(base, 'GET', '/api/listings/' + stayId + '/calendar.ics', null, host.j.__cookie);
     has('iCal export', icsOut.text, 'BEGIN:VCALENDAR');
 
     // ospite: messaggio, risposta host, prenotazione, conferma, recensione
     const guest = await req(base, 'POST', '/api/auth/register', { name: 'Ospite Prova', email: 'ospite.fase34@example.it', password: 'password-prova-2', role: 'visitatore', consent: true });
-    const msg = await req(base, 'POST', '/api/messages', { listingId: stayId, text: 'Buongiorno, il soggiorno è disponibile per le date indicate?' }, guest.j.token);
+    const msg = await req(base, 'POST', '/api/messages', { listingId: stayId, text: 'Buongiorno, il soggiorno è disponibile per le date indicate?' }, guest.j.__cookie);
     eq('messaggio interno inviato', msg.status, 201);
-    const hostMsgs = await req(base, 'GET', '/api/messages', null, host.j.token);
+    const hostMsgs = await req(base, 'GET', '/api/messages', null, host.j.__cookie);
     ok('host vede messaggio + risposte rapide', hostMsgs.j.received.length >= 1 && hostMsgs.j.quickReplies.length >= 3);
-    const reply = await req(base, 'POST', '/api/messages', { replyToId: hostMsgs.j.received[0].id, text: 'Sì, è disponibile: invii pure la richiesta.' }, host.j.token);
+    const reply = await req(base, 'POST', '/api/messages', { replyToId: hostMsgs.j.received[0].id, text: 'Sì, è disponibile: invii pure la richiesta.' }, host.j.__cookie);
     eq('risposta host in thread', reply.status, 201);
-    const guestMsgs = await req(base, 'GET', '/api/messages', null, guest.j.token);
+    const guestMsgs = await req(base, 'GET', '/api/messages', null, guest.j.__cookie);
     eq('ospite vede risposta', guestMsgs.j.received.length, 1);
     ok('notifica email messaggio via endpoint locale', emails.some(e => /Messaggio su OM/.test(e.subject)));
 
-    const bk = await req(base, 'POST', '/api/bookings', { listingId: stayId, checkIn: day(10), checkOut: day(12), guests: 2, message: 'Arriviamo nel pomeriggio.' }, guest.j.token);
+    const bk = await req(base, 'POST', '/api/bookings', { listingId: stayId, checkIn: day(10), checkOut: day(12), guests: 2, message: 'Arriviamo nel pomeriggio.' }, guest.j.__cookie);
     eq('prenotazione richiesta', bk.status, 201);
     has('nessun pagamento online dichiarato', bk.j.booking.note, 'Nessun pagamento online');
-    const revEarly = await req(base, 'POST', '/api/reviews', { bookingId: bk.j.booking.id, stars: 5, text: 'Soggiorno bellissimo, host gentile.' }, guest.j.token);
+    const revEarly = await req(base, 'POST', '/api/reviews', { bookingId: bk.j.booking.id, stars: 5, text: 'Soggiorno bellissimo, host gentile.' }, guest.j.__cookie);
     eq('recensione prima conferma rifiutata', revEarly.status, 400);
-    eq('host conferma', (await req(base, 'PATCH', '/api/bookings/' + bk.j.booking.id, { status: 'confermata' }, host.j.token)).status, 200);
+    eq('host conferma', (await req(base, 'PATCH', '/api/bookings/' + bk.j.booking.id, { status: 'confermata' }, host.j.__cookie)).status, 200);
     // MASTER360 P4-6: recensione solo dopo checkout (qui checkout futuro)
-    const rev = await req(base, 'POST', '/api/reviews', { bookingId: bk.j.booking.id, stars: 5, text: 'Soggiorno bellissimo, host gentile.' }, guest.j.token);
+    const rev = await req(base, 'POST', '/api/reviews', { bookingId: bk.j.booking.id, stars: 5, text: 'Soggiorno bellissimo, host gentile.' }, guest.j.__cookie);
     eq('recensione prima checkout rifiutata', rev.status, 400);
     has('recensione dopo checkout dichiarato', rev.j.error, 'dopo il check-out');
     const revs = await req(base, 'GET', '/api/reviews?listingId=' + stayId);
     eq('nessuna recensione prematura pubblicata', revs.j.reviews.length, 0);
 
     // segnalazione con motivo + duplicato automatico
-    eq('segnalazione senza motivo rifiutata', (await req(base, 'POST', '/api/listings/' + stayId + '/report', { reason: '' }, guest.j.token)).status, 400);
-    eq('segnalazione con motivo', (await req(base, 'POST', '/api/listings/' + stayId + '/report', { reason: 'Foto da verificare' }, guest.j.token)).status, 200);
-    const dup = await req(base, 'POST', '/api/listings', stayBody, host.j.token);
+    eq('segnalazione senza motivo rifiutata', (await req(base, 'POST', '/api/listings/' + stayId + '/report', { reason: '' }, guest.j.__cookie)).status, 400);
+    eq('segnalazione con motivo', (await req(base, 'POST', '/api/listings/' + stayId + '/report', { reason: 'Foto da verificare' }, guest.j.__cookie)).status, 200);
+    const dup = await req(base, 'POST', '/api/listings', stayBody, host.j.__cookie);
     ok('duplicato segnalato automatico', (dup.j.listing.warnings || []).some(w => /duplicato/i.test(w)), dup.j.listing.warnings);
 
     // dashboard + Mia casa
-    const dash = await req(base, 'GET', '/api/my/dashboard', null, host.j.token);
+    const dash = await req(base, 'GET', '/api/my/dashboard', null, host.j.__cookie);
     ok('dashboard aggregati', dash.j.dashboard.listings >= 2 && dash.j.dashboard.messagesReceived >= 1 && dash.j.dashboard.bookingsReceived === 1, dash.j.dashboard);
     const home1 = await req(base, 'POST', '/api/my/homes', { label: 'Casa mia', city: 'Molfetta', zone: 'Centro', sqm: 90,
-      estimate: { value: 180000, basis: 'Valutazione OM comparabili locali' }, reminders: [{ title: 'APE', date: day(90) }] }, guest.j.token);
+      estimate: { value: 180000, basis: 'Valutazione OM comparabili locali' }, reminders: [{ title: 'APE', date: day(90) }] }, guest.j.__cookie);
     eq('Mia casa salvata', home1.status, 201);
-    const homeBad = await req(base, 'POST', '/api/my/homes', { label: 'Casa x', city: 'Roma', estimate: { value: 0 } }, guest.j.token);
+    const homeBad = await req(base, 'POST', '/api/my/homes', { label: 'Casa x', city: 'Roma', estimate: { value: 0 } }, guest.j.__cookie);
     eq('Mia casa stima inventata rifiutata', homeBad.status, 400);
     const homePatch = await req(base, 'PATCH', '/api/my/homes/' + home1.j.home.id,
-      { reminders: [{ title: 'APE', date: day(90), done: true }, { title: 'Caldaia', date: day(120) }] }, guest.j.token);
+      { reminders: [{ title: 'APE', date: day(90), done: true }, { title: 'Caldaia', date: day(120) }] }, guest.j.__cookie);
     eq('Mia casa promemoria aggiornati', homePatch.j.home.reminders.length, 2);
 
     // import agenzia CSV/XML + validazione/duplicati
@@ -161,12 +162,12 @@ async function req(base, method, p, body, token) {
       'Trilocale Import CSV Milano,Descrizione import abbastanza lunga per annuncio OM.,300000,Milano,90,3,Appartamento,vendita\n' +
       'Trilocale Import CSV Milano,Descrizione import abbastanza lunga per annuncio OM.,300000,Milano,90,3,Appartamento,vendita\n' +
       'X,corta,0,,0,0,Appartamento,vendita';
-    const impCsv = await req(base, 'POST', '/api/my/listings/import', { format: 'csv', content: csv, truthful: true, consent: true }, agency.j.token);
+    const impCsv = await req(base, 'POST', '/api/my/listings/import', { format: 'csv', content: csv, truthful: true, consent: true }, agency.j.__cookie);
     eq('import CSV 1 ok 2 errori', [impCsv.j.imported, impCsv.j.errors.length], [1, 2]);
     const xml = '<listings><listing><titolo>Bilocale Import XML Roma</titolo><descrizione>Descrizione import XML abbastanza lunga per OM.</descrizione><prezzo>220000</prezzo><citta>Roma</citta><mq>65</mq><vani>2</vani></listing></listings>';
-    const impXml = await req(base, 'POST', '/api/my/listings/import', { format: 'xml', content: xml, truthful: true, consent: true }, agency.j.token);
+    const impXml = await req(base, 'POST', '/api/my/listings/import', { format: 'xml', content: xml, truthful: true, consent: true }, agency.j.__cookie);
     eq('import XML ok', impXml.j.imported, 1);
-    eq('import non agenzia rifiutato', (await req(base, 'POST', '/api/my/listings/import', { format: 'csv', content: csv, truthful: true, consent: true }, guest.j.token)).status, 403);
+    eq('import non agenzia rifiutato', (await req(base, 'POST', '/api/my/listings/import', { format: 'csv', content: csv, truthful: true, consent: true }, guest.j.__cookie)).status, 403);
   } finally {
     child.kill(); mailSrv.close();
     try { fs.unlinkSync(dataFile); } catch (e) {}
