@@ -166,5 +166,47 @@ eq('4 vani interi label', SRV.roomsInfo('4 vani a Milano').label, '4 vani');
 eq('trilocale resta 3 locali', SRV.roomsInfo('Trilocale in via Roma a Milano').label, '3 locali');
 has('scheda usa rooms label', require('fs').readFileSync(__dirname + '/server.js', 'utf8'), 'rooms:ri.label');
 
+// 12 Aggregato Molfetta titolo-città + foto trovacasa (live f312111)
+eq('aggregato Molfetta titolo solo citta',
+  SRV.isCategoryPage({ title: 'Molfetta', url: 'https://vistocasa.it/molfetta', description: '80 risultati Vendita/Affitto Molfetta Centro Ponente' }, 'Molfetta'), true);
+eq('aggregato Molfetta pattern in fondo descrizione',
+  SRV.isCategoryPage({ title: 'Molfetta', url: 'https://vistocasa.it/molfetta', description: 'Centro Ponente Levante '.repeat(12) + '80 risultati Vendita/Affitto Molfetta' }, 'Molfetta'), true);
+eq('aggregato risultati numero dopo',
+  SRV.isCategoryPage({ title: 'Molfetta', url: 'https://vistocasa.it/molfetta', description: 'Risultati Vendita/Affitto a Molfetta: 80' }, 'Molfetta'), true);
+eq('singolo vero risultati generici resta',
+  SRV.isCategoryPage({ title: 'Trilocale in via Roma 10 a Molfetta', url: 'https://portale.it/annunci/12345678', description: 'Risultati della ricerca: trilocale in vendita a Molfetta, 90 mq' }, 'Molfetta'), false);
+eq('singolo tipologia senza indirizzo resta',
+  SRV.isCategoryPage({ title: 'Trilocale luminoso a Molfetta', url: 'https://portale.it/annunci/12345678', description: '80 risultati Vendita/Affitto Molfetta, ma questo annuncio e un trilocale 90 mq' }, 'Molfetta'), false);
+
+eq('trovacasa data-original lazy',
+  SRV.extractPageImage('<img src="/assets/placeholder.png" data-original="/foto/immobile-789.jpg">', 'https://trovacasa.it/annunci/789'),
+  'https://trovacasa.it/foto/immobile-789.jpg');
+eq('trovacasa data-srcset variante larga',
+  SRV.extractPageImage('<img data-srcset="/foto/casa-400.jpg 400w, /foto/casa-1200.jpg 1200w">', 'https://trovacasa.it/annunci/1'),
+  'https://trovacasa.it/foto/casa-1200.jpg');
+eq('trovacasa JSON imageUrl slash escapati',
+  SRV.extractPageImage('<script>{"imageUrl":"https:\\/\\/static.trovacasa.it\\/foto\\/annuncio-55.jpg"}</script>', 'https://trovacasa.it/annunci/55'),
+  'https://static.trovacasa.it/foto/annuncio-55.jpg');
+eq('trovacasa JSON images oggetti',
+  SRV.extractPageImage('<script>{"images":[{"url":"/media/foto-66.jpg"}]}</script>', 'https://trovacasa.it/annunci/66'),
+  'https://trovacasa.it/media/foto-66.jpg');
+eq('trovacasa background CSS',
+  SRV.extractPageImage('<div style="background-image:url(/foto/villa-77.webp)"></div>', 'https://trovacasa.it/annunci/77'),
+  'https://trovacasa.it/foto/villa-77.webp');
+eq('trovacasa link image_src',
+  SRV.extractPageImage('<link rel="image_src" href="/foto/casa-88.jpg">', 'https://trovacasa.it/annunci/88'),
+  'https://trovacasa.it/foto/casa-88.jpg');
+eq('trovacasa meta itemprop image',
+  SRV.extractPageImage('<meta itemprop="image" content="/foto/casa-99.jpg">', 'https://trovacasa.it/annunci/99'),
+  'https://trovacasa.it/foto/casa-99.jpg');
+eq('pick oggetto imageUrl annidato',
+  SRV.pickImageUrl({ thumbnail: { imageUrl: '/foto/casa-111.jpg' } }, 'https://trovacasa.it/annunci/111'),
+  'https://trovacasa.it/foto/casa-111.jpg');
+eq('pick stringa srcset larga',
+  SRV.pickImageUrl('/foto/casa-400.jpg 400w, /foto/casa-1200.jpg 1200w', 'https://trovacasa.it/annunci/1'),
+  'https://trovacasa.it/foto/casa-1200.jpg');
+eq('nessuna foto trovacasa resta vuota',
+  SRV.extractPageImage('<html><body><img src="/assets/logo.png">Nessuna foto</body></html>', 'https://trovacasa.it/annunci/1'), '');
+
 console.log('\n' + pass + ' passati, ' + fail + ' falliti');
 process.exit(fail ? 1 : 0);

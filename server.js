@@ -414,47 +414,101 @@ function truncateClean(t,max){
  return cut.replace(/[-|–—,.;:\s]+$/,'')+'…';
 }
 // --- Foto reale: mai inventata, mai logo/placeholder del portale ---
+function cleanImageRaw(u){
+ return String(u||'').trim()
+  .replace(/\\\//g,'/').replace(/\\u002f/gi,'/').replace(/\\u0026/gi,'&')
+  .replace(/&amp;/g,'&').replace(/^url\((.*)\)$/i,'$1')
+  .replace(/^["']|["']$/g,'').trim();
+}
 function validImageUrl(u,base){
  if(!u||typeof u!=='string')return'';
- u=u.trim().replace(/&amp;/g,'&');
+ u=cleanImageRaw(u);
  if(!u||/^data:/i.test(u))return'';
  try{u=new URL(u,base||undefined).href}catch(e){return''}
  if(!/^https?:\/\//i.test(u))return'';
  if(/logo|footer|icon|sprite|avatar|placeholder|no[-_]?image|no[-_]?photo|blank|pixel|favicon|banner|advert|cookie/i.test(u))return'';
+ if(/\.svg(?:[?#]|$)/i.test(u))return'';
  return u;
 }
 function pickImageUrl(v,base){
  if(!v)return'';
  if(Array.isArray(v)){for(const x of v){const u=pickImageUrl(x,base);if(u)return u}return''}
- if(typeof v==='object')return pickImageUrl(v.url||v.src||v.href||v.contentUrl||'',base);
- return validImageUrl(v,base);
+ if(typeof v==='object'){
+  for(const k of ['url','src','href','contentUrl','image','imageUrl','image_url','photo','photoUrl','foto','thumbnail','thumbnailUrl','original','large','medium','full','dataSrc','data-src']){
+   const u=pickImageUrl(v[k],base);if(u)return u;
+  }
+  return'';
+ }
+ const raw=cleanImageRaw(v);
+ // Valore srcset passato come stringa: scegli la variante più larga.
+ if(/\s\d+w\b|\s\d+(?:\.\d+)?x\b/.test(raw)&&raw.includes(',')){
+  const parts=raw.split(',').map(p=>{const b=p.trim().split(/\s+/);const w=parseInt((b[1]||'').replace(/\D/g,''),10)||0;return{u:validImageUrl(dec(b[0]||''),base),w}}).filter(x=>x.u);
+  parts.sort((a,b)=>b.w-a.w);return parts[0]?parts[0].u:'';
+ }
+ return validImageUrl(raw,base);
 }
 function extractPageImage(html,base){
  const h=String(html||'');
  const metas=[...h.matchAll(/<meta[^>]+>/gi)].map(m=>m[0]);
- const metaVal=tag=>{const m=tag.match(/content\s*=\s*["']([^"']+)["']/i)||tag.match(/content\s*=\s*([^\s>]+)/i);return m?dec(m[1]):''};
- for(const key of ['og:image:secure_url','og:image','twitter:image:src','twitter:image']){
-  const tag=metas.find(x=>new RegExp('(?:property|name)\\s*=\\s*["\']'+key.replace(/:/g,'\\:')+'["\']','i').test(x));
-  const u=tag?validImageUrl(metaVal(tag),base):'';
+ const attrVal=(tag,name)=>{const m=tag.match(new RegExp(name+'\\s*=\\s*["\']([^"\']+)["\']','i'))||tag.match(new RegExp(name+'\\s*=\\s*([^\\s>]+)','i'));return m?dec(m[1]):''};
+ for(const key of ['og:image:secure_url','og:image','twitter:image:src','twitter:image','image','thumbnail']){
+  const tag=metas.find(x=>new RegExp('(?:property|name|itemprop)\\s*=\\s*["\']'+key.replace(/:/g,'\\:')+'["\']','i').test(x));
+  const u=tag?validImageUrl(attrVal(tag,'content'),base):'';
   if(u)return u;
  }
- // JSON-LD: "image": "..." oppure "image": ["...", ...] / {"url": "..."}
- for(const m of h.matchAll(/"image"\s*:\s*(?:"([^"]+)"|\[\s*"([^"]+)"|\{\s*"url"\s*:\s*"([^"]+)")/gi)){
-  const u=validImageUrl(dec(m[1]||m[2]||m[3]||''),base);if(u)return u;
- }
- // srcset/data-src/src di immagini pagina: preferisci URL da foto annuncio
- // e dimensioni grandi nel nome, scarta icone/logo/placeholder.
- const cands=[];
- for(const m of h.matchAll(/(?:srcset|data-src|data-lazy-src|src)\s*=\s*["']([^"']+)["']/gi)){
-  for(const part of m[1].split(',')){
-   const raw=part.trim().split(/\s+/)[0];
-   const u=validImageUrl(dec(raw),base);
-   if(u&&/\.(?:jpg|jpeg|png|webp)(?:[?#]|$)/i.test(u))cands.push(u);
+ // <link rel="image_src" href="..."> / preload as=image
+ for(const m of h.matchAll(/<link[^>]+>/gi)){
+  const tag=m[0];
+  if(/rel\s*=\s*["'][^"']*image_src/i.test(tag)||(/rel\s*=\s*["'][^"']*preload/i.test(tag)&&/as\s*=\s*["']image["']/i.test(tag))){
+   const u=validImageUrl(attrVal(tag,'href'),base);if(u)return u;
   }
  }
- const score=u=>(/foto|photo|immobil|listing|annuncio|media|upload|images?\//i.test(u)?3:0)+(/1[0-9]{3}x[0-9]{3,4}|1200|1024|800x|large|big/i.test(u)?2:0)+Math.min(2,u.length/120);
- cands.sort((a,b)=>score(b)-score(a));
- return cands[0]||'';
+ // JSON-LD / JSON incorporato (trovacasa e simili): chiavi foto comuni,
+ // stringa, array, oggetto {url}, URL con slash escapati https:\/\/
+ for(const m of h.matchAll(/"(?:image|images|photo|photos|foto|imageUrl|image_url|photoUrl|thumbnailUrl|contentUrl|ogImage)"\s*:\s*(?:"([^"]+)"|\[\s*"([^"]+)"|\[\s*\{\s*"(?:url|src)"\s*:\s*"([^"]+)"|\{\s*"(?:url|src)"\s*:\s*"([^"]+)")/gi)){
+  const u=validImageUrl(dec(m[1]||m[2]||m[3]||m[4]||''),base);if(u)return u;
+ }
+ // Candidati da attributi lazy-load/srcset, background CSS e URL foto
+ // incorporati in script JSON. Mai inventata: solo URL presenti in pagina,
+ // scartati logo/placeholder/icone; preferite foto annuncio grandi.
+ const cands=new Map();
+ const addCand=(raw,width)=>{
+  const u=validImageUrl(dec(cleanImageRaw(raw)),base);
+  if(!u)return;
+  const raster=/\.(?:jpg|jpeg|png|webp|avif)(?:[?#]|$)/i.test(u);
+  const photoPath=/foto|photo|immobil|listing|annuncio|gallery|media|upload|images?\//i.test(u);
+  if(!raster&&!photoPath)return;
+  const prev=cands.get(u)||0;
+  cands.set(u,Math.max(prev,width||0));
+ };
+ for(const m of h.matchAll(/(?:srcset|data-srcset|data-src|data-lazy-src|data-original|data-image|data-photo|data-bg|data-background|data-lazy|src)\s*=\s*(?:"([^"]+)"|'([^']+)'|([^\s>]+))/gi)){
+  const val=m[1]||m[2]||m[3]||'';
+  for(const part of val.split(',')){
+   const bits=part.trim().split(/\s+/);
+   const width=parseInt(((bits[1]||'').match(/^(\d+)w$/)||[])[1],10)||0;
+   addCand(bits[0],width);
+  }
+ }
+ for(const m of h.matchAll(/background(?:-image)?\s*:\s*url\(([^)]+)\)/gi))addCand(m[1],0);
+ for(const m of h.matchAll(/https?:\\?\/\\?\/[^\s"'<>\\]+/gi))addCand(m[0].replace(/[),.;]+$/,''),0);
+ for(const m of h.matchAll(/["'](\/(?:foto|photo|immobil|media|upload|images?|gallery)[^"']+)["']/gi))addCand(m[1],0);
+ let baseHost='';try{baseHost=new URL(base).hostname.toLowerCase()}catch(e){}
+ const score=([u,width])=>{
+  let s=0;
+  if(/foto|photo|immobil|listing|annuncio|gallery/i.test(u))s+=4;
+  if(/media|upload|images?\//i.test(u))s+=2;
+  if(/1[0-9]{3}x[0-9]{3,4}|1200|1024|800x|large|big|full/i.test(u))s+=3;
+  if(width>=800)s+=3;else if(width>=400)s+=1;
+  if(/thumb|thumbnail|small|[-_/](?:50|75|100|150|200)x(?:50|75|100|150|200)\b/i.test(u))s-=3;
+  if(/\/assets?\//i.test(u))s-=2;
+  try{const host=new URL(u).hostname.toLowerCase();
+   if(baseHost&&host===baseHost)s+=1;
+   if(/trovacasa/.test(baseHost)&&/trovacasa|static|cdn|media|foto|images?/.test(host))s+=2;
+  }catch(e){}
+  return s+Math.min(2,u.length/160);
+ };
+ const sorted=[...cands.entries()].sort((a,b)=>score(b)-score(a));
+ return sorted[0]?sorted[0][0]:'';
 }
 // --- Tipo scheda: commerciale separato dai residenziali ---
 function listingKind(title,desc,url){
@@ -516,6 +570,20 @@ function isCategoryPage(x,city){
  const singleUrl=/\/(annunci|annuncio|immobile|listing|listings|inmueble|imovel|objekt|expose|homedetails|properties|property)\/[^/]*\d{4,}/.test(path)||/\/\d{6,}(\/|$|\.html)/.test(path)||/details-\d{4,}/.test(path);
  const hasAddress=/\b(via|corso|viale|piazza|strada|lungomare|contrada|street|road|avenue|calle|carrera|avenida|rua|strasse|platz)\b\s+[a-z]/.test(title);
  const desc=norm(x.description||'');
+ // Aggregato vistocasa residuo live f312111: titolo solo "Molfetta",
+ // descrizione "80 risultati Vendita/Affitto Molfetta Centro Ponente…".
+ // Il pattern può stare ovunque nella descrizione (highlights concatenati),
+ // non solo nei primi 160 caratteri. Singolo vero con tipologia/indirizzo
+ // nel titolo resta anche se la descrizione cita genericamente risultati.
+ const cityNorm=norm(city||'');
+ const singleSignals=hasAddress
+  ||/\b(mono|bi|tri|quadri)[\s-]?local[ei]\b|\b(appartamento|villa|villetta|attico|loft|negozio|ufficio|capannone|terreno|box|apartment|flat|penthouse|townhouse|duplex|studio|house|home|condo)\b/.test(title)
+  ||/\b\d+(?:[.,]\d+)?\s*(mq|m2|locali|vani)\b/.test(title);
+ const descResultsSaleRent=/\b\d[\d.,]*\s+risultati\b[^.]{0,100}\b(vendita|affitto)\b/.test(desc)
+  ||/\brisultati\b[^.]{0,100}\b(vendita|affitto)\b[^.]{0,100}\b\d[\d.,]*\b/.test(desc)
+  ||(/\brisultati\b/.test(desc)&&/\bvendita\s*\/\s*affitto\b|\baffitto\s*\/\s*vendita\b/.test(desc));
+ if(!singleSignals&&descResultsSaleRent&&(!cityNorm||wordIn(desc,cityNorm)||title===cityNorm))return true;
+ if(cityNorm&&title===cityNorm&&!singleSignals&&/\b\d[\d.,]*\s+risultati\b|\brisultati\s*[:\-]?\s*\d/.test(desc))return true;
  // Annuncio singolo esplicito (tipologia singolare, es. "3-Bedroom Apartment
  // for Sale in The Cove, Creek Beach, Dubai"): mai scartarlo come progetto.
  const explicitSingle=/\b(apartment|flat|villa|townhouse|penthouse|duplex|studio|house|home|condo|bungalow|mansion)\b[^|]{0,40}\b(for sale|for rent|to rent)\b/.test(title)
@@ -553,7 +621,7 @@ function isCategoryPage(x,city){
  if(/\b(pagina agenzia|annunci dell agenzia|immobili dell agenzia|tutti gli immobili|profilo agenzia)\b/.test(title+' '+desc.slice(0,200))&&!singleType&&!hasAddress)return true;
  // Aggregati collaudo finale: "80 risultati", "19 immobili", pagine
  // agenzie, "Vacanze a Milano" generico. Singolo vero con indirizzo resta.
- if(!hasAddress&&/\b\d[\d.,]*\s+(risultati|immobili|annunci|properties|results|homes|houses|case|appartamenti|soluzioni)\b/.test(title+' '+desc.slice(0,160)))return true;
+ if(!hasAddress&&!singleSignals&&/\b\d[\d.,]*\s+(risultati|immobili|annunci|properties|results|homes|houses|case|appartamenti|soluzioni)\b/.test(title+' '+desc.slice(0,160)))return true;
  if(/\b(risultati|immobili|annunci)\s+(per|a|in)\b/.test(title)&&!hasAddress)return true;
  if(/\/(agenzie|agencies|agency|elenco-agenzie|agenzie-immobiliari)(\/|$|[-.])/.test(path)&&!singleUrl)return true;
  if(/^(agenzie( immobiliari)?|elenco agenzie|agenzie a|agenzie in|real estate agencies|agencies)\b/.test(title))return true;
