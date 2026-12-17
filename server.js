@@ -684,7 +684,7 @@ function withStayParams(url,checkIn,checkOut,guests){
   return u.toString();
  }catch(e){return url}
 }
-const fetchStayItems=fetchExternalItems;
+const fetchStayItems=queries=>fetchExternalItems(queries,{includeDomains:true,maxQueries:5,numResults:10});
 const stayCache=new Map();
 const AMENITY_SYN={'wifi':/wi-?fi|internet/i,'aria condizionata':/aria condizionata|air conditioning|climatizz/i,'piscina':/piscina|pool/i,'vista mare':/vista mare|sea view|ocean view/i,'parcheggio':/parcheggio|parking/i,'self check-in':/self check|check-in autonomo/i,'animali':/animali|pets? (allowed|welcome)|pet friendly/i,'cancellazione gratuita':/cancellazione gratuita|free cancellation/i};
 function hasAmenities(text,amenities){return (amenities||[]).every(a=>{const re=AMENITY_SYN[norm(a)];return re?re.test(text||''):norm(text).includes(norm(a))})}
@@ -702,8 +702,9 @@ async function searchStays(q,deps){
  let country=gv('country').slice(0,60).trim();
  if(!country&&city)country=CITY_COUNTRY[norm(city)]||'';
  const dateRe=/^\d{4}-\d{2}-\d{2}$/;
- if((checkIn&&!dateRe.test(checkIn))||(checkOut&&!dateRe.test(checkOut))||(checkIn&&!checkOut)||(!checkIn&&checkOut)||(checkIn&&checkOut<=checkIn))
-  return{error:'Date non valide: scegli check-in e check-out, con check-out dopo il check-in.',results:[]};
+ const todayRome=new Intl.DateTimeFormat('en-CA',{timeZone:'Europe/Rome'}).format(new Date());
+ if((checkIn&&!dateRe.test(checkIn))||(checkOut&&!dateRe.test(checkOut))||(checkIn&&!checkOut)||(!checkIn&&checkOut)||(checkIn&&checkOut<=checkIn)||(checkIn&&checkIn<todayRome))
+  return{error:'Date non valide: scegli check-in da oggi in poi e check-out dopo il check-in.',results:[]};
  const nights=checkIn?Math.round((Date.parse(checkOut)-Date.parse(checkIn))/86400000):0;
  // 1) Soggiorni OM: filtri veri (città, capienza, budget, date bloccate, notti minime).
  const om=(APP._store().listings||[]).filter(L=>L.operation==='soggiorno'&&L.status==='pubblicato')
@@ -737,7 +738,7 @@ async function searchStays(q,deps){
   const enriched=[];let idx=0;
   async function worker(){while(idx<items.length){const it=items[idx++];
    let image=it.image||'',desc=it.description||'';
-   if(!deps.fetchItems){try{const r=await fetch(it.url,{headers:{'user-agent':'Mozilla/5.0'},signal:AbortSignal.timeout(4000)});const h=(await r.text()).slice(0,400000);const metas=[...h.matchAll(/<meta[^>]+>/gi)].map(m=>m[0]);const meta=k=>{const m=metas.find(x=>new RegExp('(property|name)=["\']'+k+'["\']','i').test(x));return m?dec((m.match(/content=["\']([^"\']+)/i)||[])[1]||''):''};image=meta('og:image')||meta('twitter:image')||image;desc=meta('og:description')||desc}catch(e){}}
+   if(!deps.fetchItems&&(!image||desc.length<40)){try{const r=await fetch(it.url,{headers:{'user-agent':'Mozilla/5.0'},signal:AbortSignal.timeout(3000)});const h=(await r.text()).slice(0,400000);const metas=[...h.matchAll(/<meta[^>]+>/gi)].map(m=>m[0]);const meta=k=>{const m=metas.find(x=>new RegExp('(property|name)=["\']'+k+'["\']','i').test(x));return m?dec((m.match(/content=["\']([^"\']+)/i)||[])[1]||''):''};image=meta('og:image')||meta('twitter:image')||image;desc=meta('og:description')||desc}catch(e){}}
    const all=it.title+' '+desc,np=nightlyPrice(all);
    enriched.push({kind:'external',title:it.title,url:withStayParams(it.url,checkIn,checkOut,guests),description:desc.slice(0,420),image,
     pricePerNight:np.pricePerNight,currency:np.currency||(norm(country)==='italia'?'EUR':''),priceExplicit:np.priceExplicit,
@@ -761,14 +762,14 @@ async function searchStays(q,deps){
   count:results.length,omCount:om.length,externalCount:external.length,
   sources:[...new Set(results.map(r=>r.source))],results,
   portalLinks:portalSearchLinks(city,checkIn,checkOut,guests),
-  externalSource:externalSourceState(),note:city?((external.length?'':' '+externalNote()).trim()||'Soggiorni OM: totale vero e richiesta all’host dentro OM. Risultati esterni: prezzo e disponibilità da verificare sul sito originale (date e ospiti già passati al portale).'):'Scegli una destinazione: OM cerca B&B e case vacanza reali su Airbnb, Booking, Vrbo e altri portali, più i soggiorni pubblicati su OM.',
+  externalSource:externalSourceState(),note:city?((external.length?'':' '+externalNote()+(amenities.length&&!external.length?' Nessun soggiorno con tutti i servizi richiesti: togli qualche servizio e riprova.':'')).trim()||'Soggiorni OM: totale vero e richiesta all’host dentro OM. Risultati esterni: prezzo e disponibilità da verificare sul sito originale (date e ospiti già passati al portale).'):'Scegli una destinazione: OM cerca B&B e case vacanza reali su Airbnb, Booking, Vrbo e altri portali, più i soggiorni pubblicati su OM.',
   updated:new Date().toISOString()};
 }
 
 if(require.main===module){
 const server=http.createServer(async(req,res)=>{
  const u=new URL(req.url,'http://x');
- const json=(code,obj)=>{res.writeHead(code,{'content-type':'application/json','cache-control':u.pathname==='/api/health'?'no-store':'public,max-age=300','x-content-type-options':'nosniff','x-frame-options':'SAMEORIGIN','referrer-policy':'strict-origin-when-cross-origin'});res.end(JSON.stringify(obj))};
+ const json=(code,obj)=>{res.writeHead(code,{'content-type':'application/json','cache-control':(u.pathname==='/api/health'||u.pathname==='/api/stays')?'no-store':'public,max-age=300','x-content-type-options':'nosniff','x-frame-options':'SAMEORIGIN','referrer-policy':'strict-origin-when-cross-origin'});res.end(JSON.stringify(obj))};
  if(u.pathname==='/api/health'){json(200,{ok:true,om:'home',persistent:APP.persistent()});return}
  if(u.pathname==='/api/zones'){const city=(u.searchParams.get('city')||'').slice(0,80);json(200,{city,country:CITY_COUNTRY[norm(city)]||'',zones:zonesFor(city),generic:!ZONES[norm(city)]});return}
  if(u.pathname==='/api/ai-parse'){json(200,{ai:true,cost:0,...AI.parseAI(u.searchParams.get('q')||'',CITY_COUNTRY)});return}
@@ -805,7 +806,7 @@ const server=http.createServer(async(req,res)=>{
  const STATIC_OK=new Set(['index.html','om-app.js','ai.js','live-search.js','paolo.jpg','robots.txt','sitemap.xml']);
  if(!STATIC_OK.has(f)||!fs.existsSync(path.join(__dirname,f))){res.writeHead(404);res.end('not found');return}
  const ct=f.endsWith('.js')?'text/javascript':f.endsWith('.xml')?'application/xml':f.endsWith('.jpg')||f.endsWith('.jpeg')?'image/jpeg':f.endsWith('.png')?'image/png':f.endsWith('.txt')?'text/plain':'text/html; charset=utf-8';
- res.writeHead(200,{'content-type':ct,'cache-control':f==='index.html'?'no-cache':'public,max-age=86400','x-content-type-options':'nosniff','x-frame-options':'SAMEORIGIN','referrer-policy':'strict-origin-when-cross-origin'});
+ res.writeHead(200,{'content-type':ct,'cache-control':(f==='index.html'||f==='om-app.js')?'no-cache':'public,max-age=86400','x-content-type-options':'nosniff','x-frame-options':'SAMEORIGIN','referrer-policy':'strict-origin-when-cross-origin'});
  const stream=fs.createReadStream(path.join(__dirname,f));stream.on('error',()=>{if(!res.headersSent)res.writeHead(500);res.end('error')});stream.pipe(res);
 });
 APP.init().then(r=>{console.log('OM store',JSON.stringify(r));if(r.failClosed){console.error('OM fail-closed: database configurato ma non caricato, server non avviato');process.exit(1)}server.listen(process.env.PORT||3000);});

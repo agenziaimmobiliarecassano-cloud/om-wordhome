@@ -164,7 +164,7 @@ document.getElementById('publishClose').addEventListener('click',function(){if(w
 <div class="field"><label>Check-out</label><input id="stOut" type="date"></div>
 <div class="field"><label>Adulti</label><select id="stAdults"><option>1</option><option selected>2</option><option>3</option><option>4</option><option>5</option><option>6</option><option>8</option><option>10</option></select></div><div class="field"><label>Bambini</label><select id="stChildren"><option selected>0</option><option>1</option><option>2</option><option>3</option><option>4</option><option>5</option></select></div><input type="hidden" id="stGuests" value="2">
 <div class="field"><label>Tipo</label><select id="stType"><option value="">Tutti i soggiorni</option><option value="bnb">B&amp;B</option><option value="appartamento">Appartamento</option><option value="casa">Casa vacanza</option><option value="hotel">Hotel</option><option value="agriturismo">Agriturismo</option><option value="hostel">Ostello</option></select></div>
-<div class="field"><label>Budget max a notte €</label><input id="stBudget" inputmode="numeric" placeholder="120"></div>
+<div class="field"><label>Budget max a notte €</label><input id="stBudget" inputmode="numeric" placeholder="Vuoto = nessun limite, es. 120"></div>
 <div class="field"><label>Ordina</label><select id="stSort"><option value="">Consigliati OM</option><option value="price-asc">Prezzo a notte: basso → alto</option><option value="price-desc">Prezzo a notte: alto → basso</option></select></div>
 <div class="field full"><label>Servizi richiesti</label><div class="amenities" id="stAmenities">
 <label><input type="checkbox" value="wifi"> Wi-Fi veloce</label><label><input type="checkbox" value="aria condizionata"> Aria condizionata</label><label><input type="checkbox" value="piscina"> Piscina</label><label><input type="checkbox" value="vista mare"> Vista mare</label><label><input type="checkbox" value="parcheggio"> Parcheggio</label><label><input type="checkbox" value="self check-in"> Self check-in</label><label><input type="checkbox" value="animali"> Animali ammessi</label><label><input type="checkbox" value="cancellazione gratuita"> Cancellazione gratuita</label></div></div>
@@ -488,7 +488,7 @@ document.getElementById('invForm').addEventListener('submit',async e=>{e.prevent
  'Scenari netti: prudente '+sc.prudente.netYieldPct+'% ('+fmtE(sc.prudente.netYear)+'/anno) · medio '+sc.medio.netYieldPct+'% · ottimistico '+sc.ottimistico.netYieldPct+'% ('+fmtE(sc.ottimistico.netYear)+'/anno)<br>'+
  'Valore stimato a fine periodo: <strong>'+fmtE(d.futureValue)+'</strong> · affitti netti totali '+fmtE(d.totalNetRent)+'<br><small>'+esc(d.note)+'</small>';
  }catch(err){o.textContent='Calcolo non riuscito, riprova.'}});
-</script><script src="/om-app.js"></script>
+</script><script src="/om-app.js?v=20261217-bnb1"></script>
 <script>
 (function(){
  const dict={

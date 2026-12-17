@@ -12,7 +12,7 @@
     const r = await fetch(path, {
       method: opts.method || 'GET',
       headers: Object.assign({ 'content-type': 'application/json' }, token ? { authorization: 'Bearer ' + token } : {}),
-      body: opts.body ? JSON.stringify(opts.body) : undefined,
+      body: opts.body ? JSON.stringify(opts.body) : undefined, signal: opts.signal,
     });
     const j = await r.json().catch(() => ({}));
     if (!r.ok) throw new Error(j.error || 'Operazione non riuscita, riprova.');
@@ -570,16 +570,16 @@
     const checkIn = $('stIn').value, checkOut = $('stOut').value, budget = $('stBudget').value.trim();
     const q = new URLSearchParams({ guests: String(guests) });
     if (city) q.set('city', city);
-    if (budget) q.set('budgetMax', budget);
+    const budgetNum=budget.replace(/[^0-9.,]/g,'').replace(',','.'); if (budgetNum) q.set('budgetMax', budgetNum);
     if ($('stType') && $('stType').value) q.set('type', $('stType').value);
     if ($('stSort') && $('stSort').value) q.set('sort', $('stSort').value);
     const am=[...document.querySelectorAll('#stAmenities input:checked')].map(x=>x.value); if(am.length)q.set('amenities',am.join(','));
     if (checkIn && checkOut) { q.set('checkIn', checkIn); q.set('checkOut', checkOut); }
     if (head) head.innerHTML = '<div class="load"><i></i></div><p class="lead">OM confronta soggiorni OM, Airbnb, Booking, Vrbo e altri portali' +
       (city ? ' a <b>' + esc(city) + '</b>' : '') + '…</p>';
-    box.innerHTML = '';
+    box.innerHTML = ''; if (head) head.scrollIntoView({ behavior: 'smooth', block: 'start' });
     try {
-      const d = await api('/api/stays?' + q);
+      const d = await api('/api/stays?' + q, { signal: AbortSignal.timeout ? AbortSignal.timeout(60000) : undefined });
       const nights = d.nights || 0;
       const portalBtns = (d.portalLinks || []).map(l =>
         '<a class="btn" style="background:#101826" href="' + esc(l.url) + '" target="_blank" rel="noopener">Cerca su ' + esc(l.name) + '</a>').join(' ');
@@ -606,8 +606,8 @@
   if (sf) sf.onsubmit = e => {
     e.preventDefault();
     const ci = $('stIn').value, co = $('stOut').value;
-    if ((ci && !co) || (!ci && co) || (ci && co && co <= ci)) {
-      $('omStays').innerHTML = '<p class="lead"><b>Date non valide:</b> scegli check-in e check-out, con check-out dopo il check-in.</p>';
+    const todayIso=new Date().toLocaleDateString('en-CA'); if ((ci && !co) || (!ci && co) || (ci && co && co <= ci) || (ci && ci < todayIso)) {
+      $('omStays').innerHTML = '<p class="lead"><b>Date non valide:</b> scegli check-in da oggi in poi e check-out dopo il check-in.</p>';
       return;
     }
     if (!$('stCity').value.trim()) {
@@ -666,7 +666,8 @@
       chips.appendChild(b);
     });
     const today = new Date(), iso = d => d.toISOString().slice(0, 10);
-    if ($('stIn')) $('stIn').min = iso(today);
+    if ($('stIn')) { $('stIn').min = iso(today); if (!$('stIn').value) $('stIn').value = iso(new Date(today.getTime() + 7 * 86400000)); }
+    if ($('stOut') && !$('stOut').value) $('stOut').value = iso(new Date(today.getTime() + 9 * 86400000));
     if ($('stOut')) $('stOut').min = iso(new Date(today.getTime() + 86400000));
     if ($('stIn')) $('stIn').onchange = () => {
       if (!$('stIn').value) return;
