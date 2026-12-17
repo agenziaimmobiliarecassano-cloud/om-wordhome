@@ -259,7 +259,7 @@ function validateProfile(b, user) {
     freeText: str(b.freeText, 500), frequency: ['subito', 'giornaliera', 'settimanale'].includes(b.frequency) ? b.frequency : 'subito',
     features: Array.isArray(b.features) ? b.features.map(f => str(f, 40)).filter(Boolean).slice(0, 20) : [],
     channel: ['app', 'email', 'whatsapp'].includes(b.channel) ? b.channel : 'app',
-    active: true, createdAt: now(),
+    active: true, createdAt: now(), lastAlertAt: null, pendingAlerts: 0,
   };
   if (!P.city) return { error: 'Nella scheda ricerca indica almeno la città.' };
   if (b.consent !== true) return { error: 'Serve il consenso per ricevere gli avvisi.' };
@@ -285,20 +285,58 @@ function matchReasons(P, L) {
   }
   return r;
 }
-function notify(userId, kind, title, message, listingId, channel) {
+function alertDue(P, at) {
+  if (!P || P.active === false) return false;
+  if (!P.lastAlertAt) return true;
+  const gap = (at || Date.now()) - Date.parse(P.lastAlertAt);
+  if (P.frequency === 'giornaliera') return gap >= 86400000;
+  if (P.frequency === 'settimanale') return gap >= 7 * 86400000;
+  return true;
+}
+function notify(userId, kind, title, message, listingId, channel, extra) {
   const u = store.users.find(x => x.id === userId);
   const n = {
     id: id('not'), userId, kind, title, message, listingId: listingId || '',
+    profileId: (extra && extra.profileId) || '', priceAtAlert: (extra && extra.priceAtAlert) || null,
     channel: channel || 'app', read: false, createdAt: now(),
-    // L'avviso in-app è immediato. Email/WhatsApp automatici richiedono un fornitore
-    // (SMTP/WhatsApp Business) da attivare con Paolo: qui prepariamo il messaggio pronto,
-    // senza fingere che sia stato inviato.
-    delivery: channel && channel !== 'app' ? 'pronto da inviare (' + channel + '): fornitore non ancora attivo' : 'in-app',
+    delivery: 'in-app',
     mailLink: u ? 'mailto:' + u.email + '?subject=' + encodeURIComponent(title) + '&body=' + encodeURIComponent(message) : '',
     waLink: u && u.phone ? 'https://wa.me/' + u.phone.replace(/[^0-9]/g, '') + '?text=' + encodeURIComponent(title + ' — ' + message) : '',
   };
+  if (channel === 'email') {
+    if (!emailConfig().configured) n.delivery = 'email non attiva: avviso solo in-app, nessuna email inviata';
+    else if (u) {
+      n.delivery = 'email in invio da ' + EMAIL_FROM;
+      sendEmail(u.email, title, message + '\n\nApri OM: ' + publicBase() + '/#account').then(r => {
+        n.delivery = r.sent ? 'email inviata da ' + EMAIL_FROM : 'email non riuscita: avviso in-app disponibile';
+        save();
+      }).catch(() => { n.delivery = 'email non riuscita: avviso in-app disponibile'; save(); });
+    }
+  } else if (channel === 'whatsapp') {
+    n.delivery = 'WhatsApp automatico non attivo: avviso solo in-app, nessun messaggio inviato';
+  }
   store.notifications.unshift(n);
   return n;
+}
+function alertForProfile(P, L, reasons) {
+  // Dedupe per scheda+annuncio: stesso prezzo = nessun doppione;
+  // prezzo sceso rispetto all'ultimo avviso = nuovo avviso calo prezzo.
+  const prev = store.notifications.filter(n => n.userId === P.userId && n.profileId === P.id && n.listingId === L.id && /^match/.test(n.kind));
+  const lastPrice = prev.length ? prev[0].priceAtAlert : null;
+  const priceDrop = prev.length && lastPrice && L.price < lastPrice;
+  if (prev.length && !priceDrop) return 0;
+  if (!alertDue(P)) { P.pendingAlerts = (P.pendingAlerts || 0) + 1; return 0; }
+  const pending = P.pendingAlerts || 0;
+  P.pendingAlerts = 0; P.lastAlertAt = now();
+  notify(P.userId, priceDrop ? 'match-price-drop' : 'match',
+    (priceDrop ? 'Prezzo sceso su OM: ' : 'Nuovo immobile per te su OM: ') + L.title,
+    L.city + (L.zone ? ' · ' + L.zone : '') + ' · ' + L.currency + ' ' + L.price.toLocaleString('it-IT') +
+    (priceDrop ? ' (prima ' + L.currency + ' ' + Number(lastPrice).toLocaleString('it-IT') + ')' : '') +
+    (L.operation === 'soggiorno' ? '/notte' : '') + ' · Perché ti avvisiamo: ' + reasons.join(', ') +
+    (pending ? ' · Altri ' + pending + ' immobili compatibili in attesa dalla frequenza scelta.' : '') +
+    '. Apri OM, sezione Annunci OM.',
+    L.id, P.channel, { profileId: P.id, priceAtAlert: L.price });
+  return 1;
 }
 function runMatchesForListing(L) {
   let created = 0;
@@ -306,12 +344,7 @@ function runMatchesForListing(L) {
     if (!P.active || P.userId === L.ownerId) continue;
     const reasons = matchReasons(P, L);
     if (!reasons) continue;
-    if (store.notifications.some(n => n.userId === P.userId && n.listingId === L.id && n.kind === 'match')) continue;
-    notify(P.userId, 'match', 'Nuovo immobile per te su OM: ' + L.title,
-      L.city + (L.zone ? ' · ' + L.zone : '') + ' · ' + L.currency + ' ' + L.price.toLocaleString('it-IT') +
-      (L.operation === 'soggiorno' ? '/notte' : '') + ' · Perché ti avvisiamo: ' + reasons.join(', ') + '. Apri OM, sezione Annunci OM.',
-      L.id, P.channel);
-    created++;
+    created += alertForProfile(P, L, reasons);
   }
   return created;
 }
@@ -321,11 +354,7 @@ function runMatchesForProfile(P) {
     if (L.status !== 'pubblicato' || L.ownerId === P.userId) continue;
     const reasons = matchReasons(P, L);
     if (!reasons) continue;
-    if (store.notifications.some(n => n.userId === P.userId && n.listingId === L.id && n.kind === 'match')) continue;
-    notify(P.userId, 'match', 'Immobile già su OM per te: ' + L.title,
-      L.city + (L.zone ? ' · ' + L.zone : '') + ' · ' + L.currency + ' ' + L.price.toLocaleString('it-IT') + ' · ' + reasons.join(', ') + '.',
-      L.id, P.channel);
-    created++;
+    created += alertForProfile(P, L, reasons);
   }
   return created;
 }
@@ -609,6 +638,7 @@ async function handle(req, res, u) {
       const r = validateListing(merged, user);
       if (r.error) { json(400, r); return true; }
       Object.assign(L, r.listing, { id: L.id, ownerId: L.ownerId, createdAt: L.createdAt, views: L.views || 0, status: L.status, updatedAt: now() });
+      if (L.status === 'pubblicato') runMatchesForListing(L);
       save(); json(200, { listing: L }); return true;
     }
     if (p === '/api/favorites' && req.method === 'GET') {
@@ -654,9 +684,12 @@ async function handle(req, res, u) {
       const user = needAuth(); if (!user) return true;
       const i = store.profiles.findIndex(x => x.id === profOne[1] && x.userId === user.id);
       if (i < 0) { json(404, { error: 'Scheda non trovata.' }); return true; }
-      if (req.method === 'DELETE') store.profiles.splice(i, 1);
-      else { const b = await readBody(req); if (typeof b.active === 'boolean') store.profiles[i].active = b.active; }
-      save(); json(200, { ok: true }); return true;
+      if (req.method === 'DELETE') { store.profiles.splice(i, 1); save(); json(200, { ok: true }); return true; }
+      const b = await readBody(req);
+      if (typeof b.active === 'boolean') store.profiles[i].active = b.active;
+      if (['subito', 'giornaliera', 'settimanale'].includes(b.frequency)) store.profiles[i].frequency = b.frequency;
+      if (['app', 'email', 'whatsapp'].includes(b.channel)) store.profiles[i].channel = b.channel;
+      save(); json(200, { ok: true, profile: store.profiles[i] }); return true;
     }
     if (p === '/api/me/password' && req.method === 'POST') {
       const user = needAuth(); if (!user) return true;
@@ -792,4 +825,4 @@ async function handle(req, res, u) {
   return false;
 }
 
-module.exports = { publicListing, listingRating, emailConfig, sendEmail, init, persistent: () => SB_ON && sbLoaded, persistenceError: () => sbError, handle, register, login, validateListing, validateProfile, matchReasons, runMatchesForListing, runMatchesForProfile, createBooking, createServiceRequest, SERVICES, stayQuote, stayAvailable, _store: () => store, _reset: () => { store = emptyStore(); } };
+module.exports = { publicListing, listingRating, emailConfig, sendEmail, init, persistent: () => SB_ON && sbLoaded, persistenceError: () => sbError, handle, register, login, validateListing, validateProfile, matchReasons, runMatchesForListing, runMatchesForProfile, alertDue, createBooking, createServiceRequest, SERVICES, stayQuote, stayAvailable, _store: () => store, _reset: () => { store = emptyStore(); } };

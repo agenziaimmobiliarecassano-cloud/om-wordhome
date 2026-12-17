@@ -364,13 +364,14 @@
   async function loadMy() {
     if (!token) return;
     try {
-      const [mine, bk, fav, msgs, revs] = await Promise.all([api('/api/my/listings'), api('/api/bookings'), api('/api/favorites').catch(() => ({ favorites: [] })), api('/api/messages').catch(() => ({ received: [], sent: [] })), api('/api/me/export').then(d => d.reviews || []).catch(() => [])]);
+      const [mine, bk, fav, msgs, revs, profs] = await Promise.all([api('/api/my/listings'), api('/api/bookings'), api('/api/favorites').catch(() => ({ favorites: [] })), api('/api/messages').catch(() => ({ received: [], sent: [] })), api('/api/me/export').then(d => d.reviews || []).catch(() => []), api('/api/search-profiles').catch(() => ({ profiles: [] }))]);
       myListingsCache = mine.listings || [];
       $('omMyBox').innerHTML =
         '<div class="toolbar" aria-label="Area personale OM">' +
         '<a class="btn" href="#omMessaggi">✉️ Messaggi (' + msgs.received.length + ')</a>' +
         '<a class="btn" href="#omRecensioni" style="background:#101826">⭐ Recensioni (' + revs.length + ')</a>' +
         '<a class="btn" href="#omPreferiti" style="background:#101826">❤️ Preferiti (' + fav.favorites.length + ')</a>' +
+        '<a class="btn" href="#omRicerche" style="background:#101826">🔔 Le mie ricerche (' + (profs.profiles || []).length + ')</a>' +
         '<a class="btn" href="#omMieiAnnunci" style="background:#101826">🏠 I tuoi annunci (' + mine.listings.length + ')</a>' +
         '<a class="btn" href="#omPrenotazioni" style="background:#101826">🛏️ Prenotazioni (' + (bk.received.length + bk.sent.length) + ')</a></div>' +
         '<h3 id="omMieiAnnunci">I tuoi annunci (' + mine.listings.length + ')</h3>' + (mine.listings.map(L =>
@@ -386,6 +387,18 @@
         '<h3 id="omRecensioni">⭐ Le tue recensioni (' + revs.length + ')</h3>' +
         (revs.map(r => '<div class="notif">' + '⭐'.repeat(r.stars) + ' ' + r.stars + '/5<br>' + esc(r.text) + '<br><small>' + new Date(r.createdAt).toLocaleString('it-IT') + '</small></div>').join('') || '<p class="lead">Nessuna recensione ancora: dopo una prenotazione B&amp;B confermata trovi qui sotto, nelle prenotazioni inviate, il tasto “⭐ Recensisci soggiorno”.</p>') +
         '<p><button class="btn" type="button" id="omExport" style="background:#101826">⬇️ Esporta i miei dati OM (GDPR)</button></p>' +
+        '<h3 id="omRicerche">🔔 Le mie ricerche salvate (' + (profs.profiles || []).length + ')</h3>' + ((profs.profiles || []).map(pr =>
+          '<div class="notif' + (pr.active ? '' : ' read') + '"><b>' + esc(pr.operation) + ' · ' + esc(pr.city) + (pr.zone ? ' · ' + esc(pr.zone) : '') + '</b>' +
+          (pr.type ? ' · ' + esc(pr.type) : '') + (pr.budgetMax ? ' · max € ' + Number(pr.budgetMax).toLocaleString('it-IT') : '') +
+          (pr.roomsMin ? ' · vani min ' + pr.roomsMin : '') + (pr.sqmMin ? ' · mq min ' + pr.sqmMin : '') +
+          '<br><label>Frequenza <select data-proffreq="' + pr.id + '">' +
+          ['subito', 'giornaliera', 'settimanale'].map(f => '<option value="' + f + '"' + (pr.frequency === f ? ' selected' : '') + '>' + f + '</option>').join('') + '</select></label> ' +
+          '<label>Canale <select data-profchan="' + pr.id + '">' +
+          [['app', 'Notifica su OM'], ['email', 'Email'], ['whatsapp', 'WhatsApp']].map(c => '<option value="' + c[0] + '"' + (pr.channel === c[0] ? ' selected' : '') + '>' + c[1] + '</option>').join('') + '</select></label> ' +
+          '<button class="btn" type="button" data-profactive="' + pr.id + '" data-active="' + (pr.active ? '1' : '0') + '">' + (pr.active ? '⏸️ Disattiva avvisi' : '▶️ Riattiva avvisi') + '</button> ' +
+          '<button class="btn" type="button" data-profdel="' + pr.id + '" style="background:#101826">Elimina ricerca</button>' +
+          (pr.pendingAlerts ? '<br><small>' + pr.pendingAlerts + ' avvisi in attesa secondo la frequenza scelta.</small>' : '') + '</div>').join('') ||
+          '<p class="lead">Nessuna ricerca salvata: usa “Salva ricerca” nei risultati o compila la scheda qui sopra.</p>') +
         '<h3 id="omPreferiti">❤️ Preferiti (' + fav.favorites.length + ')</h3>' + (fav.favorites.map(f =>
           '<div class="notif"><a href="' + esc(f.url) + '" target="_blank" rel="noopener"><b>' + esc(f.title) + '</b></a>' + (f.city ? ' · ' + esc(f.city) : '') +
           ' <button class="btn" type="button" data-favdel="' + f.id + '" style="background:#101826">Rimuovi</button></div>').join('') || '<p class="lead">Nessun preferito salvato.</p>') +
@@ -404,6 +417,19 @@
       });
       document.querySelectorAll('[data-favdel]').forEach(btn => btn.onclick = async () => {
         await api('/api/favorites/' + btn.dataset.favdel, { method: 'DELETE' }); loadMy();
+      });
+      document.querySelectorAll('[data-proffreq]').forEach(sel => sel.onchange = async () => {
+        await api('/api/search-profiles/' + sel.dataset.proffreq, { method: 'PATCH', body: { frequency: sel.value } }); loadMy();
+      });
+      document.querySelectorAll('[data-profchan]').forEach(sel => sel.onchange = async () => {
+        await api('/api/search-profiles/' + sel.dataset.profchan, { method: 'PATCH', body: { channel: sel.value } }); loadMy();
+      });
+      document.querySelectorAll('[data-profactive]').forEach(btn => btn.onclick = async () => {
+        await api('/api/search-profiles/' + btn.dataset.profactive, { method: 'PATCH', body: { active: btn.dataset.active !== '1' } }); loadMy();
+      });
+      document.querySelectorAll('[data-profdel]').forEach(btn => btn.onclick = async () => {
+        if (!confirm('Eliminare questa ricerca salvata?')) return;
+        await api('/api/search-profiles/' + btn.dataset.profdel, { method: 'DELETE' }); loadMy();
       });
       document.querySelectorAll('[data-bk]').forEach(btn => btn.onclick = async () => {
         try { await api('/api/bookings/' + btn.dataset.bk, { method: 'PATCH', body: { status: btn.dataset.bkstatus } }); }
@@ -449,8 +475,9 @@
         channel: $('prChannel').value, consent: $('prConsent').checked } });
       out.innerHTML = '<b>Scheda attiva.</b> Immobili già su OM adatti a te: <b>' + r.matchesFound + '</b> (vedi notifiche). ' +
         'Da ora ogni nuovo annuncio corrispondente ti genera una notifica in automatico' +
-        ($('prChannel').value !== 'app' ? '; avviso ' + $('prChannel').value + ' predisposto, invio automatico in attivazione.' : '.');
-      loadNotifications();
+        ($('prChannel').value === 'email' ? '; avviso email solo se il servizio email OM è attivo, altrimenti resta la notifica in-app e OM te lo dichiara.' :
+          $('prChannel').value === 'whatsapp' ? '; WhatsApp automatico non attivo: avviso in-app, nessun messaggio fingendo l’invio.' : '.');
+      loadNotifications(); loadMy();
     } catch (err) { out.textContent = err.message; }
   };
   const nr = $('omNotifRead');
