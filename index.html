@@ -126,6 +126,9 @@ img{max-width:100%}.city img,.tile img{aspect-ratio:3/2}
 #omAssistant #asstPanel[hidden]{display:none!important}
 #omAssistant #asstPanel a,#omAssistant #asstPanel button{position:relative;z-index:4;pointer-events:auto}
 @media(max-width:700px){#omAssistant{right:10px;bottom:10px}#omAssistant #asstPanel{width:min(360px,94vw)}}
+/* Live mobile fix e5bff97: barra non taglia titolo, etichette focus, assistente non copre contenuti/Pubblica B&B */
+.authCard{scroll-padding-top:210px}.authCard h2{margin-top:14px;line-height:1.15}.field{position:relative}.field label{line-height:1.35;margin-bottom:3px;position:relative;z-index:1}.field input,.field select,.field textarea{position:relative;z-index:0;background:transparent}.field:focus-within{box-shadow:0 0 0 3px rgba(217,4,41,.14)}
+@media(max-width:700px){body{padding-bottom:104px}.authOverlay{padding:8px;align-items:flex-start}.authCard{max-height:calc(100dvh - 16px);scroll-padding-top:224px}.authCard h2{font-size:24px;margin-top:16px}.modalTop{top:-22px}section{scroll-margin-top:24px}.acts,.acts2{padding-bottom:8px}#omAssistant{right:10px;bottom:10px;max-width:calc(100vw - 20px)}#omAssistant #asstBtn{min-height:44px;padding:10px 14px;font-size:14px}#omAssistant #asstPanel{width:min(340px,calc(100vw - 20px));max-height:62dvh}body:has(.authOverlay.open) #omAssistant{display:none!important}}
 </style></head><body><a class="skipLink" href="#main" data-i18n="skip">Salta al contenuto</a>
 <header class="topbar"><div class="bar">
 <a class="logo" href="#ricerca" aria-label="OM — Torna alla home">O<b>M</b><small>si pronuncia home</small></a><button class="menuBtn" id="menuBtn" type="button" aria-expanded="false">☰ Menu</button>

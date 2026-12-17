@@ -105,13 +105,10 @@ eq('mutuo TAN parsato', mort.annualRatePct, 3.5);
   const stays = await SRV.searchStays(new URLSearchParams({ city: 'Milano', guests: '2', bedroomsMin: '2', amenities: 'piscina,wifi', pets: '1', freeCancellation: '1', budgetMax: '120' }),
     { fetchItems: async () => items });
   const titles = stays.results.map(r => r.title);
-  ok('soggiorno ignoto mantenuto', titles.some(t => /Navigli/.test(t)), titles);
+  ok('budget stretto prezzo ignoto escluso', !titles.some(t => /Navigli/.test(t)), titles);
   ok('soggiorno noto mantenuto', titles.some(t => /piscina/.test(t)), titles);
   ok('soggiorno noto contrario camere/budget escluso', !titles.some(t => /piccolo/.test(t)), titles);
-  const unknown = stays.results.find(r => /Navigli/.test(r.title));
-  ok('ignoti dichiarati', unknown && unknown.unknownFilters.length >= 3 && /Da verificare/.test(unknown.filterNote), unknown);
-  eq('prezzo assente dichiarato ignoto', unknown && unknown.unknownFilters.includes('prezzo a notte'), true);
-  ok('filterStats ignoti', stays.filterStats.externalUnknownKept >= 1, stays.filterStats);
+  ok('regola strict dichiarata', /tipo e budget stretti/.test(stays.filterStats.rule), stays.filterStats);
   has('card prezzo assente onesto', omapp, 'Prezzo non indicato nella fonte');
   has('card da verificare', omapp, 'Da verificare:');
 

@@ -30,17 +30,17 @@ eq('applySearchFilters budget parsato', filtered.filters.budgetMax, 300000);
 // ---------- isStayListing: singolo portale / centro generico / categorie ----------
 const stay = (title, url, description) => ({ title, url, description: description || '' });
 eq('airbnb rooms senza città highlight', SRV.isStayListing(
-  stay('Loft luminoso con terrazzo', 'https://www.airbnb.it/rooms/12345678', 'Soggiorno confortevole, wifi veloce, € 90 / notte.'), 'Milano', 'Italia'), true);
+  stay('Loft luminoso con terrazzo', 'https://www.airbnb.it/rooms/12345678', 'Soggiorno confortevole, wifi veloce, € 90 / notte.'), 'Milano', 'Italia'), false);
 eq('airbnb categoria /s/ fuori', SRV.isStayListing(
   stay('Soggiorni a Milano', 'https://www.airbnb.it/s/Milano/homes', 'Case vacanza a Milano'), 'Milano', 'Italia'), false);
 eq('booking hotel/it senza città', SRV.isStayListing(
-  stay('Hotel Aurora', 'https://www.booking.com/hotel/it/aurora.html', 'Camere con colazione, € 110 / notte.'), 'Milano', 'Italia'), true);
+  stay('Hotel Aurora', 'https://www.booking.com/hotel/it/aurora.html', 'Camere con colazione, € 110 / notte.'), 'Milano', 'Italia'), false);
 eq('booking hotel/es destinazione Italia fuori', SRV.isStayListing(
   stay('Hotel Aurora', 'https://www.booking.com/hotel/es/aurora.html', 'Camere con colazione.'), 'Milano', 'Italia'), false);
 eq('booking altra città in titolo fuori', SRV.isStayListing(
   stay('B&B a Roma centro storico', 'https://www.booking.com/hotel/it/bb-roma.html', 'Bed and breakfast accogliente.'), 'Milano', 'Italia'), false);
 eq('vrbo singolo senza città', SRV.isStayListing(
-  stay('Casa con giardino', 'https://www.vrbo.com/p1234567', 'Vacation rental, ospita 6 ospiti.'), 'Milano', 'Italia'), true);
+  stay('Casa con giardino', 'https://www.vrbo.com/p1234567', 'Vacation rental, ospita 6 ospiti.'), 'Milano', 'Italia'), false);
 eq('guida fuori anche su portale', SRV.isStayListing(
   stay('Milano travel guide: things to do', 'https://www.tripadvisor.it/Hotel_Review-g187849-d123-Reviews-Milano.html', 'Guida di viaggio Milano'), 'Milano', 'Italia'), false);
 eq('zona generica Centro non prova Milano', SRV.isStayListing(
@@ -258,10 +258,7 @@ const validator = it => SRV.isStayListing(it, 'Milano', 'Italia');
   eq('totale esterno stimato 2 notti', nav.totalEstimate, 1800);
   has('totale esterno dichiarato stimato', nav.totalNote, 'Totale stimato');
   eq('distanza fonte', nav.distanceKm, 1);
-  const casa = stays.results.find(r => /Isola/.test(r.title));
-  eq('prezzo ignoto totale null', casa.totalPrice, null);
-  has('totale ignoto dichiarato', casa.totalNote, 'non calcolabile');
-  ok('prezzo ignoto mantenuto e dichiarato', casa.unknownFilters.includes('prezzo a notte'), casa.unknownFilters);
+  ok('budget stretto prezzo ignoto escluso', !stays.results.some(r => /Isola/.test(r.title)), stays.results.map(r => r.title));
 
   // sort rating/distanza: ignoti in fondo dichiarati; filtri rating/distanza
   stays = await SRV.searchStays(new URLSearchParams({ city: 'Milano', sort: 'rating-desc', checkIn: day(7), checkOut: day(9), guests: '2' }),

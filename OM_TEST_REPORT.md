@@ -36,3 +36,35 @@ Comandi: `npm run check`, `npm test`.
 | Live nuove modifiche | non pubblicato | non dichiarare live | non verificato live | GIALLO |
 | Android/iPhone/tablet/desktop reali | dispositivo/browser reale | responsive | non eseguito in questo blocco | GIALLO |
 | Pagamenti test Stripe | credenziali test assenti | non simulare | non eseguibile | ROSSO/GIALLO |
+
+## Live test reale commit e5bff97 — 2026-12-17
+Server pubblico https://om-wordhome.onrender.com, nessuna stub nelle prove live.
+Health: HTTP 200, ok true, persistent true, Supabase configurato, email Brevo configurata, Stripe non attivo; fonti: Exa ok HTTP 200, Brave missing, Tavily unknown in health. Commit non esposto da health: e5bff97 confermato da deploy Render precedente, non dall'endpoint.
+
+### /api/stays matrice reale
+Parametri date: 2026-12-24/26, 2 adulti; budget max 100; tipi bnb/appartamento. Tutte HTTP 200, OM 0 in ogni prova, esterni = totale, fonte interrogata Exa ok; portali nelle schede variano per città. Duplicati titolo/URL esatti rilevati dal client: 0, ma duplicati semantici reali trovati sotto.
+
+| Città | Senza date | Date+2 adulti | Budget≤100 | Tipo B&B | Tipo appartamento | Con prezzo nelle 5 prove |
+|---|---:|---:|---:|---:|---:|---:|
+| Molfetta | 26 | 26 | 26 | 18 | 28 | 0 |
+| Bisceglie | 29 | 29 | 29 | 21 | 22 | 4 conteggi-prova |
+| Bari | 21 | 21 | 21 | 26 | 19 | 17 conteggi-prova |
+| Roma | 14 | 14 | 14 | 17 | 21 | 0 |
+| Milano | 22 | 22 | 22 | 24 | 26 | 0 |
+| Londra | 14 | 14 | 14 | 18 | 9 | 4 conteggi-prova |
+Tempi risposta matrice: 1.446–4.971 ms. Ricerca zero con città inesistente Zzxqvville+campeggio+budget1: HTTP 200 ma 12 risultati di altri luoghi = FALLITA prima della correzione locale.
+
+### Account live API, account test temporaneo eliminato
+Registrazione 201 emailVerified false emailDelivery sent true; /api/me 200; dashboard 200; forgot 200 emailConfigured true; logout 200; /api/me dopo logout 401; login 200; eliminazione account test 200; login dopo eliminazione 401. Verifica email reale non completata perché account test example.com non riceve posta; invio Brevo dichiarato sent dal server. Browser/mobile reale e iPhone non eseguiti dal subagent: da verificare dal parent/browser dopo deploy.
+
+### Errori live trovati e correzioni locali non ancora pubblicate
+- Budget/tipo non stretti: prezzo/tipo ignoti mantenuti. Correzione: con budget o tipo selezionati, ignoto escluso.
+- Città inesistente restituiva schede altri luoghi. Correzione: serve prova città/zona specifica in titolo/descrizione/URL.
+- Categorie: Elenco B&B provincia Roma e Visit Molfetta. Correzione: esclusi elenco/provincia/turismo/strutture.asp.
+- Duplicati semantici Rosa Termini, Atupertu, Samarelle, Mulino di Amleto. Correzione: ID canonico Airbnb/Vrbo + titolo core ripulito, doppia chiave dedupe.
+- Mobile: barra taglia titolo, etichette coperte focus, Assistente copre contenuti, Pubblica B&B coperto. Correzione CSS scroll-padding, label/input layer, padding-bottom, Assistente nascosto con modale aperta.
+- Prezzi esterni quasi assenti restano limite fonte: nessun prezzo inventato.
+
+### Test locali dopo correzioni
+npm run check OK. npm test: 1.348 passati, 0 falliti, 17 file. Nuovo test-live-fix.js 9/9. Aggiornati test-fase5.js 129 e test-master360.js 318 per regola strict/prova città.
+Delta locale da pubblicare vs e5bff97: index.html, server.js, test-fase5.js, test-master360.js, test-live-fix.js, OM_TEST_REPORT.md. Nessun push/deploy in questo blocco: collaudo live post-correzione ancora da eseguire dopo pubblicazione.
