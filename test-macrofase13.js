@@ -21,6 +21,53 @@ async function req(base, method, p, body, token, headers) {
   ok('filtro commerciale rigoroso+foto', filtered.results.length === 1 && filtered.results[0].kind === 'commerciale', filtered);
   ok('filtro terreno rigoroso', S.applySearchFilters({ results: filtered.results.concat([{ title: 'Terreno Molfetta', kind: 'terreno', priceNum: 1 }]) }, { type: 'Terreno' }).results.length === 1);
 
+  // Regressione live ee09009: mediana con numero pari = media dei due
+  // valori centrali (52.500, non 58.000; ~797 €/mq, non 967).
+  const commRows = [
+    { priceNum: 40000, sqmNum: 100, currency: 'EUR', source: 'test' },
+    { priceNum: 47000, sqmNum: 75, currency: 'EUR', source: 'test' },
+    { priceNum: 58000, sqmNum: 60, currency: 'EUR', source: 'test' },
+    { priceNum: 90000, sqmNum: 50, currency: 'EUR', source: 'test' }
+  ];
+  const commStats = S.priceStats(commRows, { currency: 'EUR' });
+  ok('mediana commerciale pari prezzo 52500', commStats.medianPrice === 52500, commStats);
+  ok('mediana commerciale pari eurMq 797', commStats.medianEurMq === 797, commStats);
+  const commFiltered = S.applySearchFilters({ results: commRows.map((r, i) => ({ ...r, title: 'Commerciale ' + i, kind: 'commerciale', eurMq: r.priceNum / r.sqmNum })) }, { type: 'Commerciale' });
+  ok('mediana filtri pari prezzo 52500', commFiltered.medianPrice === 52500, commFiltered.medianPrice);
+  ok('mediana filtri pari eurMq ~797', Math.round(commFiltered.medianEurMq) === 797, commFiltered.medianEurMq);
+  const indexHtml = fs.readFileSync(path.join(__dirname, 'index.html'), 'utf8');
+  ok('mediana homepage media valori centrali', !/Math\.floor\([^)]*length\/2\)/.test(indexHtml));
+
+  // Regressione live ee09009: budget Compra/Affitta separati e ripristinati
+  // sia dalle tab sia dai link data-mode (500000 non resta in affitto,
+  // 1000 non sovrascrive la vendita).
+  const vm = require('vm');
+  const budgetEl = { value: '500000', placeholder: '€' }, budgetMinEl = { value: '100000', placeholder: '€' };
+  const tabSale = { getAttribute: n => n === 'aria-selected' ? String(fakeDom.selected === 'sale') : null };
+  const tabRent = { getAttribute: n => n === 'aria-selected' ? String(fakeDom.selected === 'rent') : null };
+  const fakeDom = {
+    selected: 'sale', clickHandlers: [],
+    document: {
+      getElementById: id => id === 'sBudget' ? budgetEl : id === 'sBudgetMin' ? budgetMinEl : null,
+      querySelectorAll: sel => sel === '.tabs button' ? [tabSale, tabRent] : [],
+      addEventListener: (ev, fn) => { if (ev === 'click') fakeDom.clickHandlers.push(fn); }
+    },
+    localStorage: { getItem: () => null, setItem: () => {} },
+    window: {}, console, fetch, URLSearchParams, setTimeout
+  };
+  vm.runInNewContext(fs.readFileSync(path.join(__dirname, 'macro13.js'), 'utf8'), fakeDom);
+  const clickTab = tab => fakeDom.clickHandlers.forEach(fn => fn({ target: { closest: sel => sel === '.tabs button' ? tab : null } }));
+  const clickMode = mode => fakeDom.clickHandlers.forEach(fn => fn({ target: { closest: sel => sel === '[data-mode]' ? { dataset: { mode } } : null } }));
+  clickTab(tabRent); fakeDom.selected = 'rent';
+  ok('budget vendita 500000 non trascinato in affitto', budgetEl.value === '' && budgetMinEl.value === '' && budgetEl.placeholder === '€ / mese', budgetEl);
+  budgetEl.value = '1000'; budgetMinEl.value = '500';
+  clickTab(tabSale); fakeDom.selected = 'sale';
+  ok('budget affitto 1000 non sovrascrive vendita 500000', budgetEl.value === '500000' && budgetMinEl.value === '100000', budgetEl);
+  clickMode('rent'); fakeDom.selected = 'rent';
+  ok('budget affitto ripristinato 1000 via data-mode', budgetEl.value === '1000' && budgetMinEl.value === '500', budgetEl);
+  clickMode('sale'); fakeDom.selected = 'sale';
+  ok('budget vendita ripristinato 500000 via data-mode', budgetEl.value === '500000' && budgetEl.placeholder === '€', budgetEl);
+
   const port = 3341, dataFile = path.join(os.tmpdir(), 'om-m13-' + Date.now() + '.json');
   const child = spawn(process.execPath, ['server.js'], { cwd: __dirname, env: { ...process.env, PORT: String(port), OM_DATA_FILE: dataFile, SUPABASE_URL: '', SUPABASE_SERVICE_KEY: '', BRAVE_API_KEY: '', TAVILY_API_KEY: '', EXA_API_KEY: '', OM_ADMIN_TOKEN: 'test-admin-only' }, stdio: ['ignore', 'pipe', 'pipe'] });
   const base = 'http://127.0.0.1:' + port;

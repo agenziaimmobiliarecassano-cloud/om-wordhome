@@ -180,7 +180,8 @@ function priceStats(results,opts){
  const vals=rows.map(x=>x.priceNum/x.sqmNum).filter(x=>x>300&&x<30000).sort((a,b)=>a-b);
  const prices=rows.map(x=>x.priceNum).sort((a,b)=>a-b);
  const pick=(a,q)=>a.length?a[Math.min(a.length-1,Math.floor(a.length*q))]:0;
- return {count:vals.length,medianEurMq:vals.length?Math.round(pick(vals,.5)):0,q1EurMq:vals.length?Math.round(pick(vals,.25)):0,q3EurMq:vals.length?Math.round(pick(vals,.75)):0,medianPrice:prices.length?Math.round(pick(prices,.5)):0,sources:[...new Set(rows.map(x=>x.source).filter(Boolean))],generatedAt:new Date().toISOString(),note:vals.length>=3?'Calcolato dagli annunci raccolti da OM, non dato ufficiale OMI.':'Comparabili insufficienti: OM non inventa prezzi.'};
+ const median=a=>!a.length?0:(a.length%2?a[(a.length-1)/2]:(a[a.length/2-1]+a[a.length/2])/2);
+ return {count:vals.length,medianEurMq:Math.round(median(vals)),q1EurMq:vals.length?Math.round(pick(vals,.25)):0,q3EurMq:vals.length?Math.round(pick(vals,.75)):0,medianPrice:Math.round(median(prices)),sources:[...new Set(rows.map(x=>x.source).filter(Boolean))],generatedAt:new Date().toISOString(),note:vals.length>=3?'Calcolato dagli annunci raccolti da OM, non dato ufficiale OMI.':'Comparabili insufficienti: OM non inventa prezzi.'};
 }
 // Superficie in mq: metrico diretto, imperiale convertito (1 ft2 = 0,092903 mq,
 // es. Dubai "1,821 ft2" -> 169 mq). Numero intero con separatori, mai cifre
@@ -1050,7 +1051,7 @@ function applySearchFilters(out,f){
   'eurMq-asc':sortBy('eurMq',1),'eurMq-desc':sortBy('eurMq',-1),eurMq:sortBy('eurMq',1)};
  if(SORTS[F.sort])kept.sort(SORTS[F.sort]);
  else kept.sort((a,b)=>(b.omListingId?1:0)-(a.omListingId?1:0)); // OM first, ordine esistente stabile
- const med=a=>a.length?a[Math.floor(a.length/2)]:0;
+ const med=a=>!a.length?0:(a.length%2?a[(a.length-1)/2]:(a[a.length/2-1]+a[a.length/2])/2);
  const byCur={};kept.forEach(r=>{if(r.priceNum&&r.currency)(byCur[r.currency]=byCur[r.currency]||[]).push(r.priceNum)});
  const domCur=Object.keys(byCur).sort((a,b)=>byCur[b].length-byCur[a].length)[0]||out.currency||'';
  const prices=(byCur[domCur]||[]).sort((a,b)=>a-b);
@@ -1198,7 +1199,7 @@ async function search(q){
  if(zone){const zm=results.filter(r=>r.zoneMatched);if(zm.length>=5)final=zm;}
  final=dedupeSearchResults(final);
  final=rankSearchResults(final,type);
- const med=a=>a.length?a[Math.floor(a.length/2)]:0;
+ const med=a=>!a.length?0:(a.length%2?a[(a.length-1)/2]:(a[a.length/2-1]+a[a.length/2])/2);
  // Mediana solo nella valuta dominante: mai sommare euro, dollari e pesos.
  const byCur={};final.forEach(r=>{if(r.priceNum&&r.currency)(byCur[r.currency]=byCur[r.currency]||[]).push(r.priceNum)});
  const domCur=Object.keys(byCur).sort((a,b)=>byCur[b].length-byCur[a].length)[0]||'';

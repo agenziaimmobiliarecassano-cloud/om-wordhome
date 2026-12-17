@@ -40,19 +40,36 @@
     const tab = document.querySelector('[data-tab="compra"],[data-mode="sale"]');
     if (tab) tab.click();
   }));
-  let lastMode = '';
-  document.addEventListener('click', e => {
-    const modeEl = e.target.closest && e.target.closest('[data-mode]');
-    if (!modeEl) return;
-    const mode = modeEl.dataset.mode;
+  // Budget min/max separati per Compra e Affitta: cambiando modalità si
+  // salva il valore della modalità precedente e si ripristina quello della
+  // nuova (mai trascinare 500.000 in affitto né 1.000 in vendita).
+  const budgets = { sale: { min: '', max: '' }, rent: { min: '', max: '' } };
+  let currentMode = 'sale';
+  function selectedTabMode() {
+    const tabs = [...document.querySelectorAll('.tabs button')];
+    const i = tabs.findIndex(b => b.getAttribute && b.getAttribute('aria-selected') === 'true');
+    return i === 0 ? 'sale' : i === 1 ? 'rent' : '';
+  }
+  function switchBudgetMode(mode) {
+    if (mode !== 'sale' && mode !== 'rent') return;
     const budget = $('sBudget'), min = $('sBudgetMin');
-    if (mode === 'rent' && lastMode !== 'rent') {
-      if (budget && Number(String(budget.value).replace(/\D/g, '')) > 10000) budget.value = '';
-      if (min && Number(String(min.value).replace(/\D/g, '')) > 10000) min.value = '';
-      if (budget) budget.placeholder = '€ / mese';
-    }
-    if (mode === 'sale' && budget) budget.placeholder = '€';
-    lastMode = mode;
+    const prev = selectedTabMode() || currentMode;
+    if (budget) budgets[prev].max = budget.value;
+    if (min) budgets[prev].min = min.value;
+    if (budget) { budget.value = budgets[mode].max; budget.placeholder = mode === 'rent' ? '€ / mese' : '€'; }
+    if (min) { min.value = budgets[mode].min; min.placeholder = mode === 'rent' ? '€ / mese' : '€'; }
+    currentMode = mode;
+  }
+  document.addEventListener('click', e => {
+    if (!e.target.closest) return;
+    const modeEl = e.target.closest('[data-mode]');
+    if (modeEl) { switchBudgetMode(modeEl.dataset.mode); return; }
+    const tab = e.target.closest('.tabs button');
+    if (!tab) return;
+    const tabs = [...document.querySelectorAll('.tabs button')];
+    const i = tabs.indexOf(tab);
+    if (i === 0) switchBudgetMode('sale');
+    else if (i === 1) switchBudgetMode('rent');
   }, true);
   function syncFavCount() {
     let favs = [];

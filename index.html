@@ -640,7 +640,7 @@ function renderRes(){
   if(sort==='date-asc')res.sort(sby('date',1));
   if(sort==='best')res.sort((a,b2)=>(b2.omListingId?1:0)-(a.omListingId?1:0));
   const byCur={};res.forEach(x=>{if(pnum(x)&&x.currency)(byCur[x.currency]=byCur[x.currency]||[]).push(pnum(x))});const domCur=Object.keys(byCur).sort((a,b2)=>byCur[b2].length-byCur[a].length)[0]||'';const prices=(byCur[domCur]||[]).sort((a,b2)=>a-b2),emq=res.filter(x=>x.currency==='EUR'&&pnum(x)&&snum(x)).map(x=>pnum(x)/snum(x)).filter(x=>x>300&&x<30000).sort((a,b2)=>a-b2);
-  const med=a=>a.length?fmtNum(a[Math.floor(a.length/2)]):'—';
+  const med=a=>a.length?fmtNum(a.length%2?a[(a.length-1)/2]:(a[a.length/2-1]+a[a.length/2])/2):'—';
   window.OMFILTERED=res;
   const titleEl=$('omResultsTitle');if(titleEl&&window.OMSEARCH){const q=window.OMSEARCH;titleEl.textContent=res.length+' annunci per '+q.city+(q.country?' · '+q.country:'')+(res.length!==OMRES.length?' (filtrati su '+OMRES.length+' totali)':'');}
   const sources=[...new Set(res.map(x=>x.source))];
@@ -687,7 +687,7 @@ $('valForm').addEventListener('submit',async e=>{e.preventDefault();const o=$('v
   try{const j=await(await fetch('/api/search?city='+encodeURIComponent(c)+'&zone='+encodeURIComponent(z)+'&country='+encodeURIComponent($('vPaese').value||'')+'&mode=sale')).json();
   const cur=j.currency||'EUR';const vals=(j.results||[]).filter(x=>!x.currency||x.currency===cur).map(x=>{const p=x.priceNum||parseFloat(String(x.price).replace(/[^0-9]/g,''));const s=x.sqmNum||parseFloat(String(x.sqm).replace(/[^0-9]/g,''));return p&&s?p/s:0}).filter(x=>x>100&&x<100000).sort((a,b)=>a-b);
   if(vals.length<3){o.innerHTML='Dati comparabili insufficienti per una stima affidabile: OM non inventa valori e i dati OMI non sono integrati qui. Invia una richiesta a OM per un controllo manuale.';return}
-  const q1=vals[Math.floor(vals.length*.25)],q3=vals[Math.floor(vals.length*.75)],iqr=q3-q1,clean=vals.filter(x=>x>=q1-1.5*iqr&&x<=q3+1.5*iqr);const use=clean.length>=3?clean:vals;const med=use[Math.floor(use.length/2)],fmt=n=>curSym(cur)+' '+fmtNum(n);
+  const q1=vals[Math.floor(vals.length*.25)],q3=vals[Math.floor(vals.length*.75)],iqr=q3-q1,clean=vals.filter(x=>x>=q1-1.5*iqr&&x<=q3+1.5*iqr);const use=clean.length>=3?clean:vals;const med=use.length%2?use[(use.length-1)/2]:(use[use.length/2-1]+use[use.length/2])/2,fmt=n=>curSym(cur)+' '+fmtNum(n);
   o.innerHTML='<strong>Valore stimato (mediana dei comparabili ripuliti): '+fmt(med*mq*stato)+'</strong><br>Intervallo interquartile etichettato: <b>25° percentile '+fmt(use[Math.floor(use.length*.25)]*mq*stato)+'</b> – <b>75° percentile '+fmt(use[Math.floor(use.length*.75)]*mq*stato)+'</b><br><small><b>Base Valutazione OM:</b> solo comparabili ripuliti dai valori anomali (outlier fuori da 1,5×IQR esclusi): '+use.length+' su '+vals.length+' annunci con prezzo e mq. È diversa dalla pagina Prezzi €/mq, che usa tutti gli annunci raccolti senza ripulizia outlier. 25°/75° percentile non sono minimo/massimo assoluto né prezzo garantito.</small><br>Base: '+use.length+' comparabili ripuliti, '+fmt(med)+'/mq mediano · aggiornato '+new Date(j.updated||Date.now()).toLocaleDateString('it-IT')+'.<br><b>Dati OMI Agenzia delle Entrate non integrati</b> in questa stima automatica: base solo annunci comparabili raccolti da OM. Stima indicativa dai prezzi richiesti, non è una perizia.';
   }catch(err){o.textContent='Valutazione non riuscita, riprova tra poco.'}});
 </script><script>
@@ -951,7 +951,7 @@ document.getElementById('invForm').addEventListener('submit',async e=>{e.prevent
    const d=await (await fetch('/api/search?city='+encodeURIComponent(city)+'&zone='+encodeURIComponent(zone.trim())+'&country='+encodeURIComponent(country)+'&mode=sale')).json();
    const vals=(d.results||[]).filter(x=>x.priceNum&&x.sqmNum&&x.currency==='EUR').map(x=>x.priceNum/x.sqmNum).filter(x=>x>300&&x<30000).sort((a,b)=>a-b);
    if(vals.length<3){out.textContent='Comparabili €/mq insufficienti per '+city+': OM non inventa prezzi. Invia una richiesta a OM.';return}
-   const med=vals[Math.floor(vals.length/2)];
+   const med=vals.length%2?vals[(vals.length-1)/2]:(vals[vals.length/2-1]+vals[vals.length/2])/2;
    out.innerHTML='<b>'+esc(city)+(zone.trim()?' · '+esc(zone.trim()):'')+': '+fmtNum(med)+' €/mq mediano (tutti gli annunci)</b><br>Intervallo interquartile etichettato: <b>25° percentile '+fmtNum(vals[Math.floor(vals.length*.25)])+' €/mq</b> – <b>75° percentile '+fmtNum(vals[Math.floor(vals.length*.75)])+' €/mq</b> · base '+vals.length+' annunci raccolti con prezzo e mq, senza ripulizia outlier · prezzo mediano '+(d.medianPrice?'€ '+fmtNum(d.medianPrice):'non disponibile')+' · aggiornato '+new Date(d.updated||Date.now()).toLocaleDateString('it-IT')+' · fonti: '+esc([...new Set((d.results||[]).map(x=>x.source))].join(', '))+'<br><small><b>Base Prezzi €/mq:</b> tutti gli annunci raccolti. La Valutazione OM usa invece comparabili ripuliti dagli outlier: basi diverse, numeri non direttamente confrontabili. Non è un dato ufficiale OMI.</small>';
   }catch(err){out.textContent='Prezzi non disponibili ora: riprova tra poco.'}});
 })();
