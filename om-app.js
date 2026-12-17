@@ -876,8 +876,8 @@
     } catch (e) { box.innerHTML = '<p class="lead">Annunci OM non caricati: riprova tra poco.</p>'; }
   }
   function externalStayCard(r, ctx) {
-    const price = r.pricePerNight ? '<div class="price">' + money(r.pricePerNight, r.currency) + ' / notte</div>'
-      : '<div class="price">Prezzo non indicato nella fonte</div><p class="src">Verifica prezzo e disponibilità sul sito originale.</p>';
+    const price = r.pricePerNight ? '<div class="price">' + money(r.pricePerNight, r.currency) + ' / notte</div><p class="src">' + esc(r.priceNote || 'Prezzo a notte indicato nella fonte: verifica sul sito originale.') + '</p>'
+      : '<div class="price">Prezzo non indicato nella fonte</div><p class="src">' + esc(r.priceNote || 'Prezzo non indicato nella fonte: verifica prezzo e disponibilità sul sito originale.') + '</p>';
     const total = (ctx.nights > 0 && r.totalEstimate)
       ? '<p><b>Totale stimato ' + ctx.nights + ' notti: ' + money(r.totalEstimate, r.currency) + '</b>' +
         '<br><small>pulizie, tasse e disponibilità da verificare sul sito originale</small></p>' : '';

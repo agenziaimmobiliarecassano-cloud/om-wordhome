@@ -317,6 +317,10 @@ function cleanCommon(t,opts){
  t=t.replace(/\b(via|viale|corso|piazza|strada|lungomare)\s+([a-zàèéìòù])/g,(m,a,b)=>a+' '+b.toUpperCase());
  // Residui scraping Fase2: menu Tour/Foto/Planimetria, Agenzie/Pubblica,
  // contatori foto e sequenze di soli numeri (campi concatenati).
+ // Menu scheda portale "Tour Foto Street View" e varianti: boilerplate,
+ // non dichiara che tour/visita esistano davvero per quell'annuncio.
+ t=t.replace(/\b(?:tour(?:\s+virtuale)?|foto|street\s*view|google\s+street\s*view|planimetria|video|mappa|galleria|gallery)(?:\s*[-|/·,]?\s*(?:tour(?:\s+virtuale)?|foto|street\s*view|google\s+street\s*view|planimetria|video|mappa|galleria|gallery)){1,}\b/gi,' ');
+ t=t.replace(/\b(?:street\s*view|google\s+street\s*view)\b/gi,' ');
  t=t.replace(/\b(?:virtual\s+tour|tour\s+virtuale|tour|foto|planimetria|floor\s*plan|gallery|galleria)(?:\s*(?:[-|/·]\s*)?(?:virtual\s+tour|tour\s+virtuale|tour|foto|planimetria|floor\s*plan|gallery|galleria|video|mappa)){1,}\b/gi,' ');
  t=t.replace(/\bagenzie\s*[-|/·]?\s*pubblica\s+annuncio\b/gi,' ');
  t=t.replace(/\bpubblica\s+(?:il\s+tuo\s+)?annuncio\b/gi,' ');
@@ -525,6 +529,15 @@ function isCategoryPage(x,city){
    &&!/(for sale|for rent|to rent|in vendita|in affitto|bedroom|locali|mq|m2|\d)/.test(title)
    &&(descPlural||new RegExp('\\b('+pluralEn+'|city|tower|towers|heights|village|community|gardens|district|estate|residences?|developments?|properties)$').test(title)))return true;
  if(/^\d+\s+annunci\b/.test(title)||/\b\d{2,}\s+annunci\b/.test(title)||/\btutti gli annunci\b/.test(title))return true;
+ // Aggregati collaudo finale: "80 risultati", "19 immobili", pagine
+ // agenzie, "Vacanze a Milano" generico. Singolo vero con indirizzo resta.
+ if(!hasAddress&&/\b\d[\d.,]*\s+(risultati|immobili|annunci|properties|results|homes|houses|case|appartamenti|soluzioni)\b/.test(title+' '+desc.slice(0,160)))return true;
+ if(/\b(risultati|immobili|annunci)\s+(per|a|in)\b/.test(title)&&!hasAddress)return true;
+ if(/\/(agenzie|agencies|agency|elenco-agenzie|agenzie-immobiliari)(\/|$|[-.])/.test(path)&&!singleUrl)return true;
+ if(/^(agenzie( immobiliari)?|elenco agenzie|agenzie a|agenzie in|real estate agencies|agencies)\b/.test(title))return true;
+ if(/\bpagina agenzie\b|\btutte le agenzie\b|\bagenzie partner\b/.test(title)&&!hasAddress)return true;
+ if(/^(vacanze|soggiorni|hotel|bed and breakfast|b&b|case vacanza)\s+(a|in|near|vicino)\b/.test(title)&&!hasAddress)return true;
+ if(/\b(houses|homes|properties|apartments|flats)\s+for\s+(sale|rent)\s+in\b/.test(title)&&!explicitSingle)return true;
  // Pagine agenzia/campagna/sviluppatore (live Dubai 2026-12-17): anche con
  // id numerico nell'URL non sono schede singole.
  if(/\bfind\s+\d[\d.,]*\s+properties\b/.test(title)||/\b\d[\d.,]*\s+properties\s+(for sale|for rent|in|available)\b/.test(title))return true;
@@ -564,6 +577,48 @@ function isCategoryPage(x,city){
 }
 // Omonimi da escludere: Cali != California, Mosca (Russia) != Mosca, Colorado.
 const HOMONYM={cali:/california|los angeles|san francisco|san diego/i,mosca:/colorado|\bmosca, co\b|kansas/i,moscow:/colorado|idaho|\bmoscow, id\b/i,cordoba:/argentina/i,cartagena:/espana|spain|murcia/i,santiago:/chile|compostela/i,leon:/mexico|guanajuato/i,merida:/mexico|yucatan|venezuela/i,guadalajara:/mexico|jalisco/i,valencia:/venezuela|carabobo/i,cambridge:/massachusetts|boston/i,oxford:/mississippi|ohio/i,perth:/scotland|scozia/i};
+// Città stretta: comune diverso esplicito nel titolo (collaudo: Isola
+// della Scala tra i risultati Verona) = fuori, anche se la provincia o
+// "vicino a Verona" cita la città cercata. Dato ignoto non esclude:
+// viene dichiarato cityMatch:'non dichiarata' nella scheda.
+const EXTRA_COMUNI=['isola della scala','villafranca di verona','san giovanni lupatoto','bussolengo','pescantina','sommacampagna','sant ambrogio di valpolicella','san martino buon albergo','castelnuovo del garda','lazise','bardolino','peschiera del garda','valeggio sul mincio','nogara','cerea','legnago','san bonifacio','soave','monteforte d alpone','sesto san giovanni','cinisello balsamo','monza','rho','legnano','busto arsizio','gallarate','varese','como','pavia','lodi','cremona','mantova','bergamo','brescia','modugno','bitonto','giovinazzo','bisceglie','trani','barletta','andria','corato','ruvo di puglia','terlizzi','mola di bari','monopoli','polignano a mare','conversano','putignano','altamura','gravina in puglia'];
+function cityMismatch(x,city){
+ const c=norm(city||'');if(!c)return false;
+ const title=norm(x.title||''),desc=norm(x.description||'');
+ const known=[...Object.keys(CITY_COUNTRY),...EXTRA_COMUNI].filter(k=>k&&k!==c&&k.length>=4).sort((a,b)=>b.length-a.length);
+ for(const k of known){
+  if(!wordIn(title,k))continue;
+  // Il comune diverso è nel titolo: la città cercata vale solo se è
+  // anch'essa luogo esplicito nel titolo (non provincia/vicino/zona).
+  const searchedAsPlace=wordIn(title,c)&&!/provincia di|vicino a|near|zona|area|dintorni/.test(title);
+  const otherExplicit=new RegExp('(^|[^a-z0-9])(a|in|di|comune di)?\\s*'+escRe(k)+'([^a-z0-9]|$)').test(title);
+  if(otherExplicit&&!searchedAsPlace)return k;
+  if(otherExplicit&&new RegExp('provincia di\\s+'+escRe(c)).test(title+' '+desc))return k;
+ }
+ return false;
+}
+function cityMatchState(x,city){
+ const hay=norm((x.title||'')+' '+(x.description||''));
+ return wordIn(hay,norm(city||''))||(ALIAS[norm(city||'')]&&wordIn(hay,ALIAS[norm(city||'')]))?'confermata':'non dichiarata';
+}
+// Dedupe aggregati/duplicati: stesso titolo normalizzato + stesso prezzo,
+// o URL canonico simile (host+path senza query/trailing). Tiene la scheda
+// migliore (foto, descrizione più lunga); singoli veri diversi restano.
+function dedupeSearchResults(results){
+ const best=new Map(),order=[];
+ const canonUrl=u=>{try{const x=new URL(u);return x.hostname.replace(/^www\./,'')+x.pathname.replace(/\/+$/,'').toLowerCase()}catch(e){return norm(u||'')}};
+ const score=r=>(r.image?2:0)+Math.min(2,(r.description||'').length/200)+(r.priceNum?1:0);
+ for(const r of results||[]){
+  const tk=norm(r.title||'').replace(/[^a-z0-9 ]/g,'').replace(/\s+/g,' ').trim();
+  const keys=[];
+  if(tk.length>=12&&(r.priceNum||r.pricePerNight))keys.push('tp:'+tk+'|'+Math.round(r.priceNum||r.pricePerNight));
+  const cu=canonUrl(r.url);if(cu)keys.push('url:'+cu);
+  let hit=null;for(const k of keys)if(best.has(k)){hit=best.get(k);break}
+  if(!hit){const entry={r,keys};for(const k of keys)best.set(k,entry);order.push(entry);continue}
+  if(score(r)>score(hit.r)){hit.r=r;for(const k of keys)best.set(k,hit)}
+ }
+ return order.map(e=>e.r);
+}
 function isListing(x,city,country,opts){
  const hay=norm(x.title+' '+x.url+' '+(x.description||'')),c=norm(city),alt=ALIAS[c]||'';
  const titleUrl=norm(x.title+' '+x.url);
@@ -574,6 +629,7 @@ function isListing(x,city,country,opts){
  if(!inTitle&&!inDesc)return false;
  if(BAD.test(norm(x.url+' '+x.title)))return false;
  if(isCategoryPage(x,city))return false;
+ if(cityMismatch(x,city))return false;
  const hom=HOMONYM[c];if(hom&&hom.test(hay)&&!(countryEn&&wordIn(hay,countryEn)))return false;
  if(hom&&hom.test(titleUrl))return false;
  const specific=/\b(via|corso|viale|piazza|strada|street|road|avenue|tower|residence|lungomare|contrada|calle|carrera|avenida|rua|avenue|strasse|platz)\b|\d+\s?(mq|m²|locali|bedroom|habitaciones)/i.test(x.title+' '+(x.description||''));
@@ -757,12 +813,13 @@ async function search(q){
   let pps=(pn&&sn)?Math.round(pn/sn):0;
   const PPS={EUR:[300,30000],USD:[300,60000],GBP:[300,60000],CHF:[300,60000],AED:[1000,200000],JPY:[50000,10000000],RUB:[10000,3000000],COP:[500000,50000000]};
   if(!rent&&PPS[cur]&&(pps<=PPS[cur][0]||pps>=PPS[cur][1]))pps=0;
-  results.push({title:cleanTitle,url:it.url,description:desc,image,kind,kindLabel:kind==='commerciale'?'Commerciale':'',price:pn?priceFmt(pn,cur):'',priceNum:pn,currency:cur,sqm:sn?sn+' mq':'',sqmNum:sn,rooms:rn?rn+' locali':'',roomsNum:rn,eurMq:(cur==='EUR')?pps:0,pricePerSqm:pps,bathsNum:bathsNum(all),floorNum:floorNum(all),lat:geo.lat,lng:geo.lng,zoneMatched:zone?wordIn(all,zone):false,source:new URL(it.url).hostname.replace(/^www\./,'')});
+  results.push({title:cleanTitle,url:it.url,description:desc,image,kind,kindLabel:kind==='commerciale'?'Commerciale':'',cityMatch:cityMatchState({title:cleanTitle,description:desc},city),tour360Url:'',remoteVisit:null,contactAvailable:false,price:pn?priceFmt(pn,cur):'',priceNum:pn,currency:cur,sqm:sn?sn+' mq':'',sqmNum:sn,rooms:rn?rn+' locali':'',roomsNum:rn,eurMq:(cur==='EUR')?pps:0,pricePerSqm:pps,bathsNum:bathsNum(all),floorNum:floorNum(all),lat:geo.lat,lng:geo.lng,zoneMatched:zone?wordIn(all,zone):false,source:new URL(it.url).hostname.replace(/^www\./,'')});
  }}
  await Promise.all(Array.from({length:12},worker));
  // Se la zona è scelta e ci sono abbastanza annunci di quella zona, mostra solo quelli; altrimenti tutti, con quelli di zona prima.
  let final=results;
  if(zone){const zm=results.filter(r=>r.zoneMatched);if(zm.length>=5)final=zm;}
+ final=dedupeSearchResults(final);
  final=rankSearchResults(final,type);
  const med=a=>a.length?a[Math.floor(a.length/2)]:0;
  // Mediana solo nella valuta dominante: mai sommare euro, dollari e pesos.
@@ -928,12 +985,22 @@ function nightlyPrice(text){
   /(\d[\d.,]*)\s*(?:€|EUR|US\$|\$|£|AED|CHF)\s*(?:\/|per|a|al)?\s*(?:notte|night|nacht|nuit|noche|noite)\b/gi,
   /(?:€|EUR|US\$|\$|£|AED|CHF)\s?(\d[\d.,]*)\s+(?:1|una|one)\s*(?:notte|night)\b/gi,
   /(?:da|a partire da|from|starting at)\s*(?:€|EUR|US\$|\$|£|AED|CHF)\s?(\d[\d.,]*)/gi,
-  /(?:da|a partire da|from|starting at)\s*(\d[\d.,]*)\s*(?:€|EUR|US\$|\$|£|AED|CHF)/gi];
+  /(?:da|a partire da|from|starting at)\s*(\d[\d.,]*)\s*(?:€|EUR|US\$|\$|£|AED|CHF)/gi,
+  /(\d[\d.,]*)\s*(?:euro|eur|€)\s*(?:\/|a|per)?\s*(?:notte|night)\b/gi,
+  /(?:€|EUR|US\$|\$|£)\s?(\d[\d.,]*)\s*(?:nightly|per night|a notte|\/night|\/notte)\b/gi,
+  /(?:prezzo|price|tariffa|rate)\s*[:=]?\s*(?:€|EUR|US\$|\$|£)\s?(\d[\d.,]*)\s*(?:\/|a|per)?\s*(?:notte|night)?\b/gi];
  for(const re of pats){let m;while((m=re.exec(t))){
   const ctx=t.slice(Math.max(0,m.index-70),m.index+m[0].length+40);
   if(/extra|additional|linen|cleaning|pulizie|tourism|tassa|deposit|cauzione|fee|supplement/i.test(ctx))continue;
   const n=parseAmount(m[1]);if(n>=5&&n<=10000)return{pricePerNight:n,currency:currencyOf(m[0])||'EUR',priceExplicit:true};
  }}
+ // Totale esplicito per N notti ("€340 per 4 notti"): prezzo a notte
+ // derivato e dichiarato come tale, mai presentato come tariffa fonte.
+ const tot=t.match(/(?:€|EUR|US\$|\$|£)\s?(\d[\d.,]*)\s*(?:per|for)\s*(\d{1,2})\s*(?:notti|nights)\b/i)
+   ||t.match(/(\d[\d.,]*)\s*(?:€|EUR|euro)\s*(?:per|for)\s*(\d{1,2})\s*(?:notti|nights)\b/i);
+ if(tot){const total=parseAmount(tot[1]),n=parseInt(tot[2],10);
+   if(total>=10&&n>=2&&n<=60){const per=Math.round(total/n*100)/100;
+     if(per>=5&&per<=10000)return{pricePerNight:per,currency:currencyOf(tot[0])||'EUR',priceExplicit:false,priceDerived:'totale fonte €'+total+' / '+n+' notti'};}}
  return{pricePerNight:0,currency:'',priceExplicit:false};
 }
 function stayGuestsOf(text){const t=String(text||'');const m=t.match(/(?:sleeps|accommodates|accoglie|ospita)\s*(\d{1,2})\b/i)||t.match(/(?:max|maximo|fino a|up to)?\s*(\d{1,2})\s*(?:ospiti|guests|personas|persone|huespedes|voyageurs)\b/i);const n=m?parseInt(m[1]):0;return n>=1&&n<=30?n:0}
@@ -1073,10 +1140,10 @@ async function searchStays(q,deps){
   const enriched=[];let idx=0;
   async function worker(){while(idx<items.length){const it=items[idx++];
    let image=pickImageUrl(it.image||'',it.url),desc=it.description||'';
-   if(!deps.fetchItems&&(!image||desc.length<40)){try{const r=await fetch(it.url,{headers:{'user-agent':'Mozilla/5.0'},signal:AbortSignal.timeout(3000)});const h=(await r.text()).slice(0,400000);const metas=[...h.matchAll(/<meta[^>]+>/gi)].map(m=>m[0]);const meta=k=>{const m=metas.find(x=>new RegExp('(property|name)=["\']'+k+'["\']','i').test(x));return m?dec((m.match(/content=["\']([^"\']+)/i)||[])[1]||''):''};image=image||extractPageImage(h,it.url);desc=meta('og:description')||desc}catch(e){}}
+   if(!deps.fetchItems&&(!image||desc.length<40||!nightlyPrice(it.title+' '+desc).pricePerNight)){try{const r=await fetch(it.url,{headers:{'user-agent':'Mozilla/5.0'},signal:AbortSignal.timeout(3000)});const h=(await r.text()).slice(0,400000);const metas=[...h.matchAll(/<meta[^>]+>/gi)].map(m=>m[0]);const meta=k=>{const m=metas.find(x=>new RegExp('(property|name)=["\']'+k+'["\']','i').test(x));return m?dec((m.match(/content=["\']([^"\']+)/i)||[])[1]||''):''};image=image||extractPageImage(h,it.url);desc=meta('og:description')||desc}catch(e){}}
    const all=it.title+' '+desc,np=nightlyPrice(all);
    enriched.push({kind:'external',title:cleanListingTitle(it.title,{}),url:withStayParams(it.url,checkIn,checkOut,guests),description:truncateClean(cleanListingText(desc,{title:it.title}),420),image,
-    pricePerNight:np.pricePerNight,currency:np.currency||(norm(country)==='italia'?'EUR':''),priceExplicit:np.priceExplicit,
+    pricePerNight:np.pricePerNight,currency:np.currency||(norm(country)==='italia'?'EUR':''),priceExplicit:np.priceExplicit,priceDerived:np.priceDerived||'',priceNote:np.pricePerNight?(np.priceDerived?'Prezzo a notte ricavato da '+np.priceDerived+': verifica sul sito originale.':'Prezzo a notte indicato nella fonte: verifica sul sito originale.'):'Prezzo non indicato nella fonte: verifica sul sito originale.',
     totalEstimate:(nights&&np.pricePerNight)?nights*np.pricePerNight:0,
     maxGuests:stayGuestsOf(all),rating:stayRatingOf(all),
     source:new URL(it.url).hostname.replace(/^www\./,'')});
@@ -1087,7 +1154,7 @@ async function searchStays(q,deps){
   // esterne spesso non espongono servizi/camere: escludere gli ignoti
   // azzerava risultati reali e rendeva il messaggio vuoto fuorviante.
   const bedroomsOf=r=>{const m=(r.title+' '+r.description).match(/(\d{1,2})\s*(camere|bedrooms?|stanze da letto)/i);return m?parseInt(m[1],10):0};
-  external=enriched.map(r=>{
+  external=dedupeSearchResults(enriched).map(r=>{
    const text=r.title+' '+r.description,unknown=[],known=[];
    const bed=bedroomsOf(r);r.bedrooms=bed||null;
    if(bedroomsMin){if(bed&&bed<bedroomsMin)return null; if(bed)known.push('camere');else unknown.push('camere min '+bedroomsMin);}
@@ -1192,4 +1259,4 @@ const server=http.createServer(async(req,res)=>{
 });
 APP.init().then(r=>{console.log('OM store',JSON.stringify(r));if(r.failClosed){console.error('OM fail-closed: database configurato ma non caricato, server non avviato');process.exit(1)}server.listen(process.env.PORT||3000);});
 }
-module.exports={AI,APP,fetchExternalItems,getTavilyStatus:()=>tavilyStatus,getBraveStatus:()=>braveStatus,getExaStatus:()=>exaStatus,parseBraveResults,parseExaResults,norm,wordIn,priceNum,priceInfo,priceCandidates,currencyOf,sqmNum,roomsNum,isListing,isCategoryPage,search,applySearchFilters,zonesFor,CITY_COUNTRY,ALIAS,PORTALS_BY_COUNTRY,searchStays,hasAmenities,isStayListing,nightlyPrice,stayGuestsOf,stayRatingOf,stayQueries,portalSearchLinks,withStayParams,cleanListingTitle,cleanListingText,truncateClean,pickImageUrl,extractPageImage,listingKind,rankSearchResults,priceFmt,currencySymbol,groupNum,priceStats,bathsNum,floorNum,filterSearchResults,haversineKm,listingsInArea,extractGeo};
+module.exports={AI,APP,fetchExternalItems,getTavilyStatus:()=>tavilyStatus,getBraveStatus:()=>braveStatus,getExaStatus:()=>exaStatus,parseBraveResults,parseExaResults,norm,wordIn,priceNum,priceInfo,priceCandidates,currencyOf,sqmNum,roomsNum,isListing,isCategoryPage,search,applySearchFilters,zonesFor,CITY_COUNTRY,ALIAS,PORTALS_BY_COUNTRY,searchStays,hasAmenities,isStayListing,nightlyPrice,stayGuestsOf,stayRatingOf,stayQueries,portalSearchLinks,withStayParams,cleanListingTitle,cleanListingText,truncateClean,cityMismatch,cityMatchState,dedupeSearchResults,pickImageUrl,extractPageImage,listingKind,rankSearchResults,priceFmt,currencySymbol,groupNum,priceStats,bathsNum,floorNum,filterSearchResults,haversineKm,listingsInArea,extractGeo};

@@ -101,6 +101,29 @@ function assistantLang(t){
 function assistantReply(text,cityCountry){
   const raw=String(text||'').slice(0,500), t=norm(raw), lang=assistantLang(t), T=ASSISTANT_TEXT[lang]||ASSISTANT_TEXT.it;
   const out=(reply,action,extra)=>({reply,action:action||'',actionType:extra&&extra.requiresConfirm?'confirm':'navigate',requiresConfirm:!!(extra&&extra.requiresConfirm),language:lang,...(extra||{})});
+  // Frase composta (collaudo finale): "cerca trilocale Milano balcone e
+  // mutuo" non deve ridursi al solo mutuo. Intent multipli dichiarati:
+  // prepara ricerca+filtri E link mutuo/valutazione, nessuna azione sola.
+  const wantsMortgage=/mutuo|mortgage|hipoteca|credit immobilier|hypothek|financiamento/.test(t);
+  const wantsValue=/valut|vale|worth|cuanto vale|estimation|bewertung|avaliacao/.test(t);
+  const parsedMulti=parseAI(raw,cityCountry||{});
+  const wantsSearch=!!parsedMulti.city&&(/cerca|cerco|compr|affitt|looking|search|busco|cherche|suche|procuro|rent|buy|alquiler|louer|mieten|alugar/.test(t)||parsedMulti.roomsMin||parsedMulti.type||parsedMulti.features.length);
+  if(wantsSearch&&(wantsMortgage||wantsValue)){
+    const intents=['search',...(wantsMortgage?['mortgage']:[]),...(wantsValue?['valuation']:[])];
+    const actions=[{type:'search',action:'#aiForm',label:'Controlla filtri e cerca'},
+      ...(wantsMortgage?[{type:'mortgage',action:'#mutui',label:'Apri simulatore Mutuo OM'}]:[]),
+      ...(wantsValue?[{type:'valuation',action:'#valutazione',label:'Apri Valutazione OM'}]:[])];
+    let mortTxt='';
+    if(wantsMortgage){
+      const amtM=t.match(/(?:mutuo|mortgage|hipoteca|hypothek|financiamento)\s*(?:di\s*)?(?:€|eur)?\s*([\d][\d.,\s]*)/);
+      const amt=(amtM?parseFloat(amtM[1].replace(/[\s.]/g,'').replace(',','.')):0)||parseAmount(t),rateM=t.match(/(\d+(?:[.,]\d+)?)\s*%/),yearsM=t.match(/(\d{1,2})\s*(anni|years|anos|ans|jahre)/);
+      if(amt&&rateM&&yearsM){const m=mortgage({amount:amt,annualRatePct:parseFloat(rateM[1].replace(',','.')),years:parseInt(yearsM[1])});
+        if(!m.error)mortTxt=' Rata mutuo indicativa: circa € '+m.monthly.toFixed(2).replace('.',',').replace(/\B(?=(\d{3})+(?!\d))/g,'.')+'/mese per '+m.months+' rate (tasso inserito da te, non offerta di banca).';}
+      else mortTxt=' Per il mutuo ti apro il simulatore: inserisci importo, tasso e anni, OM non inventa tassi.';
+    }
+    const reply='Ho capito due richieste e le preparo entrambe, senza avviare nulla da solo: 1) ricerca casa ('+parsedMulti.understood.join(' · ')+') con filtri modificabili in Ricerca AI; 2) '+(wantsMortgage?'mutuo con simulatore OM':'valutazione OM')+'.'+mortTxt+' Controlla i filtri e premi tu “Applica filtri e cerca”; il link mutuo/valutazione resta qui sotto.';
+    return out(reply,'#aiForm',{intent:'multi',intents,actions,filters:parsedMulti,clarification:parsedMulti.needsClarification?parsedMulti.clarification:''});
+  }
   for(const k of Object.keys(GLOSSARY)) if(t.includes(k)&&!/mutuo|mortgage|hipoteca|hypothek|financiamento/.test(t))return out(GLOSSARY[k],'',{disclaimer:'Informazione generale, non un parere legale/fiscale/finanziario vincolante.'});
   if(/salva.*(ricerca|preferit)|save.*(search|favorite)|guardar.*busqueda|enregistrer.*recherche|suche speichern|guardar.*pesquisa/.test(t))
     return out(T.save,'#ricerca',{requiresConfirm:true,intent:'save-search'});
@@ -112,7 +135,7 @@ function assistantReply(text,cityCountry){
     const amt=parseAmount(t)||(t.match(/(\d[\d.,\s]{4,})/)?parseFloat(t.match(/(\d[\d.,\s]{4,})/)[1].replace(/[\s.]/g,'').replace(',','.')):0);
     const rateM=t.match(/(\d+(?:[.,]\d+)?)\s*%/), yearsM=t.match(/(\d{1,2})\s*(anni|years|anos|ans|jahre)/);
     if(amt&&rateM&&yearsM){const m=mortgage({amount:amt,annualRatePct:parseFloat(rateM[1].replace(',','.')),years:parseInt(yearsM[1])});
-      if(!m.error)return out(T.mortgageCalc.replace('{monthly}',m.monthly.toLocaleString('it-IT')).replace('{months}',m.months),'#mutui',{intent:'mortgage',mortgage:m});}
+      if(!m.error)return out(T.mortgageCalc.replace('{monthly}',m.monthly.toFixed(2).replace('.',',').replace(/\B(?=(\d{3})+(?!\d))/g,'.')).replace('{months}',m.months),'#mutui',{intent:'mortgage',mortgage:m});}
     return out(T.mortgage,'#mutui',{intent:'mortgage',clarification:'amount-rate-years'});
   }
   if(/valut|vale|worth|cuanto vale|estimation|bewertung|avaliacao/.test(t))return out(T.value,'#valutazione',{intent:'valuation'});

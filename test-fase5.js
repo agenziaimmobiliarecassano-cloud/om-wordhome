@@ -80,7 +80,8 @@ ok('AI trilocale dichiarato', parsed.understood.some(x => /trilocale = almeno 3 
 ok('AI balcone', parsed.features.includes('balcone'));
 has('output valutazione full width', index, '#valOut,#mortOut,#invOut,#priceOut{grid-column:1/-1');
 lacks('valore reale rimosso', index, 'valore reale');
-has('intervallo spiegato', index, '25° e il 75° percentile');
+has('intervallo spiegato', index, '25° percentile');
+has('intervallo spiegato 75', index, '75° percentile');
 eq('OMI non integrati una volta nel pannello+risultato', (index.match(/Dati OMI Agenzia delle Entrate/g) || []).length, 1);
 has('TAN virgola input', index, 'id="mRate" inputmode="decimal" value="3,5"');
 const mort = AI.mortgage({ amount: '160000', annualRatePct: '3,5', years: '25', fees: '2000' });

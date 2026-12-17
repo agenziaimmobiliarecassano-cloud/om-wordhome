@@ -1,0 +1,107 @@
+// Test difetti finali collaudo live Fase 6 (4aeb58c). Solo locale/fixtures.
+const fs = require('fs');
+const AI = require('./ai.js'); const SRV = require('./server.js');
+let pass = 0, fail = 0;
+const ok = (n, c, x) => { if (c) { pass++; console.log('OK  ', n); } else { fail++; console.log('FAIL', n, x == null ? '' : JSON.stringify(x).slice(0, 400)); } };
+const eq = (n, g, w) => ok(n + ' => ' + JSON.stringify(w), JSON.stringify(g) === JSON.stringify(w), g);
+const has = (n, t, needle) => eq(n + ' contiene', String(t).includes(needle), true);
+const lacks = (n, t, needle) => eq(n + ' non contiene', String(t).includes(needle), false);
+const index = fs.readFileSync(__dirname + '/index.html', 'utf8');
+const omapp = fs.readFileSync(__dirname + '/om-app.js', 'utf8');
+
+// 1 Assistente frase composta: ricerca + mutuo, non solo mutuo
+const multi = AI.assistantReply('cerca trilocale Milano balcone e mutuo', SRV.CITY_COUNTRY);
+eq('multi intent', multi.intent, 'multi');
+eq('multi intents', multi.intents, ['search', 'mortgage']);
+eq('multi filtri citta', multi.filters.city, 'Milano');
+eq('multi filtri vani', multi.filters.roomsMin, 3);
+ok('multi filtri balcone', multi.filters.features.includes('balcone'), multi.filters);
+eq('multi azioni', multi.actions.map(a => a.action), ['#aiForm', '#mutui']);
+has('multi dichiara entrambe', multi.reply, 'due richieste');
+has('multi dichiara non avvia', multi.reply, 'senza avviare nulla da solo');
+const multiCalc = AI.assistantReply('cerca bilocale Roma massimo 250000 e mutuo 200000 al 3% per 20 anni', SRV.CITY_COUNTRY);
+eq('multi calc intent', multiCalc.intent, 'multi');
+has('multi calc rata dichiarata', multiCalc.reply, '1.109,2');
+eq('solo mutuo resta mutuo', AI.assistantReply('Mutuo 200000 al 3% per 20 anni').intent, 'mortgage');
+eq('solo ricerca resta ricerca', AI.assistantReply('Trilocale a Milano con balcone', SRV.CITY_COUNTRY).intent, 'search');
+has('UI azioni multi', index, 'd.actions.map');
+has('UI multi filtri AI', index, "d.intent==='multi'");
+
+// 2 Scheda esterna tour/visita onesta + boilerplate rimosso
+has('detail sezione tour', index, 'Tour 360 e visita a distanza');
+has('detail tour non fornito', index, 'Tour 360 non fornito');
+has('detail esterno verifica originale', index, 'verifica sull’annuncio originale');
+has('detail richiedi visita OM', index, 'Richiedi visita a distanza');
+has('detail non inventa disponibilita', index, 'OM non inventa disponibilità');
+eq('boilerplate Tour Foto Street View', SRV.cleanListingText('Tour Foto Street View Trilocale luminoso con balcone a Milano'), 'Trilocale luminoso con balcone a Milano');
+lacks('boilerplate street view via', SRV.cleanListingText('Foto - Tour Virtuale - Street View - Planimetria Bilocale con terrazzo'), 'Street View');
+has('testo utile resta dopo boilerplate', SRV.cleanListingText('Tour Foto Street View Bilocale con terrazzo'), 'Bilocale con terrazzo');
+
+// 3 Aggregati/categoria/agenzia + dedupe, singoli veri restano
+const agg = [
+  ['80 risultati a Milano', 'https://portale.it/case/milano', 'Milano'],
+  ['19 immobili a Verona', 'https://portale.it/verona', 'Verona'],
+  ['Agenzie immobiliari a Milano', 'https://portale.it/agenzie/milano', 'Milano'],
+  ['Pagina agenzie Verona', 'https://portale.it/agenzie', 'Verona'],
+  ['Houses for sale in Osaka', 'https://portale.com/osaka', 'Osaka'],
+  ['Vacanze a Milano', 'https://portale.it/vacanze/milano', 'Milano'],
+  ['Case in vendita a Molfetta', 'https://portale.it/molfetta', 'Molfetta'],
+];
+agg.forEach(([title, url, city]) => eq('aggregato fuori: ' + title,
+  SRV.isCategoryPage({ title, url, description: city + ' annunci prezzo mq' }, city), true));
+eq('singolo vero resta categoria=false',
+  SRV.isCategoryPage({ title: 'Trilocale in via Roma 10 a Milano', url: 'https://portale.it/annunci/12345678', description: 'Milano 90 mq 3 locali' }, 'Milano'), false);
+eq('singolo Osaka resta',
+  SRV.isCategoryPage({ title: '3-Bedroom Apartment for Sale in Namba, Osaka', url: 'https://portale.com/property/123456', description: 'Osaka 80 sqm' }, 'Osaka'), false);
+const dup = SRV.dedupeSearchResults([
+  { title: 'Trilocale via Roma 10 Milano', url: 'https://a.it/annunci/111?utm=x', priceNum: 300000, image: '', description: 'corta' },
+  { title: 'Trilocale via Roma 10 Milano', url: 'https://b.it/annunci/222', priceNum: 300000, image: 'foto.jpg', description: 'descrizione piu lunga con balcone e ascensore' },
+  { title: 'Trilocale via Roma 10 Milano', url: 'https://c.it/annunci/333', priceNum: 310000, image: '', description: 'prezzo diverso' },
+  { title: 'Bilocale via Roma 12 Milano', url: 'https://a.it/annunci/111', priceNum: 300000, image: '', description: 'url uguale' },
+  { title: 'Bilocale via Po 5 Milano', url: 'https://d.it/annunci/444', priceNum: 300000, image: '', description: 'altro singolo stesso prezzo' },
+]);
+eq('dedupe titolo+prezzo e url simile', dup.length, 3);
+ok('dedupe tiene foto', dup.some(r => r.image === 'foto.jpg'), dup);
+ok('dedupe prezzo diverso resta', dup.some(r => r.priceNum === 310000), dup);
+
+// 4 Città stretta Isola della Scala / Verona + ignoto dichiarato
+eq('Isola della Scala mismatch', SRV.cityMismatch(
+  { title: 'Trilocale a Isola della Scala (VR)', description: 'Provincia di Verona, 90 mq' }, 'Verona'), 'isola della scala');
+eq('Isola fuori da isListing Verona', SRV.isListing(
+  { title: 'Trilocale in vendita a Isola della Scala, provincia di Verona', url: 'https://portale.it/annunci/12345678', description: 'Verona Italia 90 mq 3 locali via Roma' }, 'Verona', 'Italia'), false);
+eq('Verona vero resta', SRV.isListing(
+  { title: 'Trilocale in via Roma 10 a Verona', url: 'https://portale.it/annunci/87654321', description: 'Verona Italia 90 mq 3 locali' }, 'Verona', 'Italia'), true);
+eq('citta confermata', SRV.cityMatchState({ title: 'Trilocale Verona', description: '' }, 'Verona'), 'confermata');
+eq('citta ignota dichiarata', SRV.cityMatchState({ title: 'Trilocale luminoso', description: 'Balcone' }, 'Verona'), 'non dichiarata');
+has('UI citta non dichiarata', index, 'Città non dichiarata nella fonte');
+
+// 5 Cookie rifiuta chiude banner subito
+has('cookie choose chiude banner', index, 'if(banner)banner.hidden=true;}');
+lacks('cookie niente secondo clic Chiudi', index, "bt2.textContent='Chiudi'");
+has('cookie rifiuto handler', index, "br.onclick=()=>choose('reject-non-technical')");
+has('cookie riapri ripristina pulsanti', index, "br2.textContent='Accetto solo tecnici'".replace('br2', 'bt2'));
+
+// 6 Valutazione vs Prezzi basi spiegate, quartili etichettati
+has('valutazione base ripuliti', index, 'Base Valutazione OM');
+has('valutazione outlier esclusi', index, 'outlier fuori da 1,5×IQR esclusi');
+has('valutazione quartili etichettati', index, '25° percentile');
+has('prezzi base tutti annunci', index, 'Base Prezzi');
+has('prezzi senza ripulizia', index, 'senza ripulizia outlier');
+has('prezzi quartili etichettati', index, '75° percentile');
+has('basi diverse dichiarate', index, 'basi diverse, numeri non direttamente confrontabili');
+
+// 7 Soggiorni prezzo: estrazione migliore, derivato dichiarato, assente onesto
+eq('notte euro parola', SRV.nightlyPrice('Camera accogliente 85 euro a notte, wifi').pricePerNight, 85);
+eq('notte nightly', SRV.nightlyPrice('Lovely flat €95 nightly in Milano').pricePerNight, 95);
+eq('notte prezzo etichettato', SRV.nightlyPrice('Prezzo: € 110 a notte, colazione inclusa').pricePerNight, 110);
+const derived = SRV.nightlyPrice('Soggiorno a Milano €340 per 4 notti, 2 ospiti');
+eq('notte derivata totale', derived.pricePerNight, 85);
+eq('notte derivata non esplicita', derived.priceExplicit, false);
+has('notte derivata dichiarata', derived.priceDerived, 'totale fonte');
+eq('notte assente onesto', SRV.nightlyPrice('B&B luminoso a Milano, wifi e colazione').pricePerNight, 0);
+eq('extra non e prezzo notte', SRV.nightlyPrice('Pulizie extra €50 a notte').pricePerNight, 0);
+has('UI soggiorni priceNote', omapp, 'r.priceNote');
+has('UI soggiorni prezzo assente', omapp, 'Prezzo non indicato nella fonte');
+
+console.log('\n' + pass + ' passati, ' + fail + ' falliti');
+process.exit(fail ? 1 : 0);
