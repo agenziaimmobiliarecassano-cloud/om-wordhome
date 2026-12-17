@@ -49,7 +49,7 @@ Senza variabili d'ambiente la ricerca esterna risponde zero in modo onesto; acco
 4. Attendi stato Live.
 5. Testa su https://om-wordhome.onrender.com/ : ricerca città con conteggi, filtri vani/mq, B&B con date, tab e pulsanti account. Dichiara solo ciò che hai verificato live.
 
-Ultimo commit noto funzionante al 17/12/2026: `e5f9cf9` (deploy Render Live).
+Ultimo commit noto funzionante al 17/12/2026: `bce983a` (HANDOFF.md, deploy Render Live stesso commit); precedente `e5f9cf9` menu Pubblica.
 
 ## Regole di prodotto (non regredire)
 
@@ -68,3 +68,34 @@ Ultimo commit noto funzionante al 17/12/2026: `e5f9cf9` (deploy Render Live).
 3. Prezzi B&B numerici in scheda e pagamenti B&B non attivi.
 4. Foto/prezzi esterni parziali; valutazione debole senza OMI/comparabili sufficienti.
 5. Google Business da verificare, Search Console per il dominio Render da creare, TikTok non creato, link social da aggiornare a Render.
+
+## Endpoint principali
+
+`/api/health`, `/api/search`, `/api/stays`, `/api/zones`, `/api/ai-parse`,
+`/api/assistant`, `/api/mortgage`, `/api/costs`, `/api/investment`,
+`/api/auth/register|login|logout`, `/api/me`, `/api/me/password`,
+`/api/me/export`, `/api/listings`, `/api/my/listings`, `/api/favorites`,
+`/api/search-profiles`, `/api/notifications`, `/api/bookings`,
+`/api/service-requests`, `/api/messages`, `/api/reviews`, `/api/agencies`,
+`/api/admin/moderation`, pagina pubblica `/annuncio/:id`.
+
+## Note operative
+
+- Ricerca Exa compra/affitta: 6 query × 12, cache 6 ore; B&B 4 × 10.
+  Risparmiare crediti gratuiti: riusare cache, test essenziali, dichiarare
+  fonte esaurita invece di zero nudo.
+- Filtri vani/mq/budget rigorosi: violazione nota esclusa, dato ignoto
+  dichiarato. Anti-categoria/progetto/campagna, sanità prezzi/mq per valuta,
+  foto solo se esposte dalla fonte, mai inventate.
+- Account: scrypt, ruoli, export/cancellazione GDPR; verifica email e reset
+  via email non attivi senza SMTP gratuito approvato. Login Google assente.
+- B&B: prenotazioni OM con conferma host e anti-doppia, recensioni verificate,
+  messaggi interni, iCal export host; pagamenti e prezzi dinamici non attivi.
+- AI a regole dichiarata, non LLM. Mappa pin/link OSM, non Leaflet completa.
+- Persistenza Supabase JSONB unico + media base64: ok lancio, non scala.
+- Prima di ogni fase: audit, preservare ciò che funziona, commit separato,
+  deploy manuale, test live con conteggi, rapporto fatto/parziale/manca.
+- Se deploy rompe: redeploy commit precedente funzionante da GitHub.
+  Se Exa finisce: dichiararlo, ridurre query/cache, nessuna carta senza
+  autorizzazione del titolare. Se un segreto finisce nel repo pubblico,
+  considerarlo compromesso e ruotarlo dai pannelli ufficiali.
