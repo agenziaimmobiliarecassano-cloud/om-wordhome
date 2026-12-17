@@ -85,7 +85,9 @@ function priceCandidates(s){
   if((mult==='mila'||mult==='k')&&n<10000)n*=1000;
   if((mult==='milioni'||mult==='million')&&n<10000)n*=1000000;
   const before=s.slice(Math.max(0,m.index-50),m.index),after=s.slice(m.index+m[0].length,m.index+m[0].length+35);
-  out.push({n,currency:currencyOf(m[1]||m[4]||''),before,after,index:m.index});
+  // Codice valuta esplicito vince sul simbolo: "$ 1.800.000.000 COP" e pesos, non dollari.
+  const curTok=[m[1],m[4]].find(t=>t&&/^(AED|CHF|COP|USD|GBP|JPY|RUB|EUR)$/i.test(t))||m[1]||m[4]||'';
+  out.push({n,currency:currencyOf(curTok),before,after,index:m.index});
  }
  return out;
 }
@@ -101,13 +103,32 @@ function priceInfo(s,opts){
   if(/^\s*(di\s+)?(sconto|ribasso)\b/i.test(c.after))return false;
   return true;
  }).map(c=>({...c,score:(/\b(prezzo|price|vendita|affitto|sale|rent|venta|alquiler)\b[^€$£¥₽\d]{0,30}$/i.test(c.before)?2:0)-(/\b(da|a partire da|from|starting at)\s*$/i.test(c.before)?1:0)}));
- const plausible=cands.filter(c=>rent?(c.n>=50&&c.n<=100000):(c.n>=10000&&c.n<1e13));
+ // Tetto plausibilita per singolo annuncio, per valuta: una pagina agenzia
+ // con "AED 500.000.000" non deve diventare il prezzo di una scheda.
+ const CAP={EUR:1e8,USD:1.5e8,GBP:1e8,CHF:1e8,AED:2.5e8,JPY:2e10,RUB:1e10,COP:1e11};
+ const plausible=cands.filter(c=>rent?(c.n>=50&&c.n<=100000):(c.n>=10000&&c.n<=(CAP[c.currency]||1e8)));
  plausible.sort((a,b)=>b.score-a.score||a.index-b.index);
  return plausible[0]?{n:plausible[0].n,currency:plausible[0].currency}:{n:0,currency:''};
 }
 function priceNum(s,opts){return priceInfo(s,opts).n}
 const priceFmt=(n,cur)=>n?((cur?cur+' ':'')+Math.round(n).toLocaleString('it-IT')):'';
-function sqmNum(s){const m=String(s||'').match(/(\d{2,4})\s?(?:m²|mq|sqm|sq\.?\s?m)(?![a-z])/i);const n=m?parseInt(m[1]):0;return n>=10&&n<=5000?n:0}
+// Superficie in mq: metrico diretto, imperiale convertito (1 ft2 = 0,092903 mq,
+// es. Dubai "1,821 ft2" -> 169 mq). Numero intero con separatori, mai cifre
+// parziali di un numero piu grande; balcone/terrazzo/giardino non sono la casa.
+function sqmNum(s){
+ s=String(s||'');
+ const re=/(?<![\d.,])(\d{1,3}(?:[.,\s]\d{3})+(?:[.,]\d{1,2})?|\d+(?:[.,]\d{1,2})?)\s*(m²|m2|mq|sqm|sq\.?\s?m|square\s?(?:metres|meters)|ft²|ft2|sqft|sq\.?\s?ft|square\s?feet)(?![a-z])/gi;
+ let m;while((m=re.exec(s))){
+  const before=s.slice(Math.max(0,m.index-35),m.index),after=s.slice(m.index+m[0].length,m.index+m[0].length+25);
+  if(/(balcon\w*|terrazz\w*|terrace|giardino|garden)(\s+(area|di|of))?\s*[:=]?\s*$/i.test(before))continue;
+  if(/^\s{1,3}(balcon\w*|terrazz\w*|terrace|giardino|garden)\b/i.test(after))continue;
+  let n=parseAmountToken(m[1]);if(!n)continue;
+  if(/^(ft|sqft|sq\.?\s?ft|square\s?feet)/i.test(m[2]))n*=0.092903;
+  n=Math.round(n);
+  if(n>=10&&n<=5000)return n;
+ }
+ return 0;
+}
 function roomsNum(s){s=norm(s);if(/monolocale|studio apartment/.test(s))return 1;if(/bilocale/.test(s))return 2;if(/trilocale/.test(s))return 3;if(/quadrilocale/.test(s))return 4;const m=s.match(/\b(\d{1,2})\s?(?:locali|camere|bedrooms?|beds?|stanze|habitaciones|quartos|zimmer|pieces|pièces)\b/);const n=m?parseInt(m[1]):0;return n>=1&&n<=20?n:0}
 const BAD=/(\/news|\/blog|\/valutazione|\/agenzia\b|vendita-case\/|vendita\/residenziale|\/categorie|[?&]pag=|property-for-sale|realestateandhomes-search|\/prezzi\b|guida|come acquistare|investire a|comprare casa a|piu costoso|area guide|\/agent\b|real estate agent|\/s\/properties|apartments for sale in|homes for sale in|properties for sale in|case in vendita a|appartamenti in vendita a|immobili in vendita a|in vendita a [a-z]+ -|for sale in [a-z]+ -|appartamenti costosi|servizi immobiliari|agenzia immobiliare|annunci immobiliari \||real estate for sale in|property for sale in|casas en venta en|inmuebles en venta en|imoveis a venda em|immobilier a vendre a|immobilien in .* kaufen)/i;
 // Pagine categoria/lista dei portali (live Milano: "Quadrilocali in vendita
@@ -119,7 +140,21 @@ function isCategoryPage(x,city){
  const title=norm(x.title||'').replace(/\s*[-|]\s*(immobiliare\.it|idealista(\.it|\.com)?|casa\.it|wikicasa\.it|tecnocasa\.it|gabetti\.it|rightmove|zoopla|zillow|realtor\.com|fotocasa|bayut|propertyfinder).*$/,'').trim();
  const singleUrl=/\/(annunci|annuncio|immobile|listing|listings|inmueble|imovel|objekt|expose|homedetails|properties|property)\/[^/]*\d{4,}/.test(path)||/\/\d{6,}(\/|$|\.html)/.test(path)||/details-\d{4,}/.test(path);
  const hasAddress=/\b(via|corso|viale|piazza|strada|lungomare|contrada|street|road|avenue|calle|carrera|avenida|rua|strasse|platz)\b\s+[a-z]/.test(title);
+ const desc=norm(x.description||'');
+ // Annuncio singolo esplicito (tipologia singolare, es. "3-Bedroom Apartment
+ // for Sale in The Cove, Creek Beach, Dubai"): mai scartarlo come progetto.
+ const explicitSingle=/\b(apartment|flat|villa|townhouse|penthouse|duplex|studio|house|home|condo|bungalow|mansion)\b[^|]{0,40}\b(for sale|for rent|to rent)\b/.test(title)
+  ||/\b\d+\s*-?\s*(bed|bedroom|bath|bathroom)s?\b[^|]{0,50}\b(apartment|flat|villa|townhouse|penthouse|duplex|studio|house|home|condo)\b/.test(title);
  if(/^\d+\s+annunci\b/.test(title)||/\b\d{2,}\s+annunci\b/.test(title)||/\btutti gli annunci\b/.test(title))return true;
+ // Pagine agenzia/campagna/sviluppatore (live Dubai 2026-12-17): anche con
+ // id numerico nell'URL non sono schede singole.
+ if(/\bfind\s+\d[\d.,]*\s+properties\b/.test(title)||/\b\d[\d.,]*\s+properties\s+(for sale|for rent|in|available)\b/.test(title))return true;
+ if(/\bstarting prices?\b|\bprices? starting\b/.test(title))return true;
+ if(/\bcampaign\b/.test(title)&&!explicitSingle)return true;
+ if(/\bdevelopments?\b/.test(title)&&(/\bcampaign\b|\bstarting\b|\blaunch\b|\boff[- ]plan\b/.test(title+' '+desc))&&!explicitSingle)return true;
+ if(/\b(properties|real estate|realty|brokerage)\s*\|/.test(title)&&!explicitSingle)return true;
+ if(/\/(projects?|developments?|off-plan|new-projects|communities|community|agency|agencies|developer|developers|campaigns?)(\/|$|[-.])/.test(path)&&!explicitSingle)return true;
+ if(/\/(apartments|villas|townhouses|penthouses|properties|homes|houses|flats|condos)-for-(sale|rent)(\/|$|[-.])/.test(path))return true;
  const urlCat=/\/(vendita|affitto)-(case|appartamenti|immobili|ville|villette|uffici|locali|terreni|box|monolocali|bilocali|trilocali|quadrilocali|attici|stanze|negozi|capannoni|rustici|nuove-costruzioni)(\/|$)/.test(path)
   ||/\/(case|appartamenti|immobili|ville)-in-(vendita|affitto)(\/|$)/.test(path)
   ||/\/(vendita|affitto)\/(residenziale|commerciale|case|appartamenti)(\/|$)/.test(path)
@@ -127,10 +162,20 @@ function isCategoryPage(x,city){
   ||/\/(en-venta|en-alquiler|a-venda|para-alugar|zu-verkaufen|zu-vermieten|a-vendre|a-louer)(\/|$)/.test(path)
   ||/[?&](pag|page|pagina|ordine|criterio|sort)=/.test(norm(x.url||''));
  if(urlCat&&!singleUrl)return true;
+ // Plurale generico EN anche con aggettivo davanti ("Luxury Penthouses for
+ // Sale in Dubai"): categoria anche se l'URL ha un id; il singolare con
+ // progetto/zona ("Apartment for Sale in The Cove...") resta.
+ const pluralEn='apartments|flats|houses|homes|properties|condos|townhouses|villas|penthouses|residences|studios|duplexes|mansions|bungalows';
+ if(!explicitSingle&&new RegExp('\\b('+pluralEn+')\\b[^|]{0,60}\\b(for sale|for rent|to rent)\\b').test(title))return true;
  if(singleUrl||hasAddress)return false;
+ // Landing di progetto: titolo corto col solo nome ("Costa Brava Townhouses",
+ // "Al Habtoor City"), senza tipologia singolare/camere/prezzo nel titolo.
+ const titleWords=title.split(/\s+/).filter(Boolean);
+ if(!explicitSingle&&titleWords.length<=5&&!/(for sale|for rent|bedroom|\d)/.test(title)
+   &&new RegExp('\\b('+pluralEn+'|city|heights|towers|village|community|gardens|district|estate|developments?|properties)$').test(title))return true;
  const pluralIt='case|appartamenti|immobili|ville|villette|monolocali|bilocali|trilocali|quadrilocali|attici|loft|uffici|locali commerciali|negozi|capannoni|terreni|box|posti auto|stanze|camere|proprieta|residenze|nuove costruzioni|rustici|casali|palazzi|magazzini';
  if(new RegExp('^('+pluralIt+')\\b[^|]{0,70}\\b(in vendita|in affitto|vendita|affitto)\\b').test(title))return true;
- if(new RegExp('^(apartments|flats|houses|homes|properties|condos|townhouses|villas|real estate|property)\\b[^|]{0,70}\\b(for sale|for rent|to rent)\\b').test(title))return true;
+ if(new RegExp('^(luxury|premium|exclusive|new|best|top|modern|spacious|beautiful|stunning|affordable)?\\s*(apartments|flats|houses|homes|properties|condos|townhouses|villas|penthouses|residences|real estate|property)\\b[^|]{0,70}\\b(for sale|for rent|to rent)\\b').test(title))return true;
  if(/^(casas|departamentos|apartamentos|inmuebles|propiedades|pisos)\b[^|]{0,70}\b(en venta|en alquiler)\b/.test(title))return true;
  if(/^(imoveis|casas|apartamentos)\b[^|]{0,70}\b(a venda|para alugar)\b/.test(title))return true;
  if(/^(appartements|maisons|biens immobiliers)\b[^|]{0,70}\b(a vendre|a louer)\b/.test(title))return true;
