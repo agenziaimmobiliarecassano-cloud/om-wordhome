@@ -117,15 +117,36 @@ const priceFmt=(n,cur)=>n?((cur?cur+' ':'')+Math.round(n).toLocaleString('it-IT'
 // parziali di un numero piu grande; balcone/terrazzo/giardino non sono la casa.
 function sqmNum(s){
  s=String(s||'');
+ const t=norm(s),rooms=roomsNum(s);
+ // Sanita per tipologia (live Milano 2026-12-17: trilocale "3103 mq",
+ // concatenazione "3" locali + "103 mq" negli highlights Exa): sopra il
+ // tetto si riparsa la coda plausibile o si scarta, mai il valore assurdo.
+ const large=/\b(villa|casale|rustico|terreno|capannone|magazzino|warehouse|mansion|castello|palazzo|hotel|resort|commerciale|ufficio|office|negozio|retail|industrial\w*)\b/.test(t);
+ const cap=large?5000:/monolocale|studio apartment/.test(t)?180:/bilocale/.test(t)?350:/trilocale/.test(t)?600:/quadrilocale/.test(t)?900
+  :rooms?(rooms<=2?400:rooms*220):/\b(appartamento|apartment|flat|condo|penthouse|attico|townhouse|duplex)\b/.test(t)?1200:2500;
  const re=/(?<![\d.,])(\d{1,3}(?:[.,\s]\d{3})+(?:[.,]\d{1,2})?|\d+(?:[.,]\d{1,2})?)\s*(m²|m2|mq|sqm|sq\.?\s?m|square\s?(?:metres|meters)|ft²|ft2|sqft|sq\.?\s?ft|square\s?feet)(?![a-z])/gi;
  let m;while((m=re.exec(s))){
   const before=s.slice(Math.max(0,m.index-35),m.index),after=s.slice(m.index+m[0].length,m.index+m[0].length+25);
   if(/(balcon\w*|terrazz\w*|terrace|giardino|garden)(\s+(area|di|of))?\s*[:=]?\s*$/i.test(before))continue;
   if(/^\s{1,3}(balcon\w*|terrazz\w*|terrace|giardino|garden)\b/i.test(after))continue;
   let n=parseAmountToken(m[1]);if(!n)continue;
-  if(/^(ft|sqft|sq\.?\s?ft|square\s?feet)/i.test(m[2]))n*=0.092903;
+  const imperial=/^(ft|sqft|sq\.?\s?ft|square\s?feet)/i.test(m[2]);
+  if(imperial)n*=0.092903;
   n=Math.round(n);
-  if(n>=10&&n<=5000)return n;
+  if(n<10||n>5000)continue;
+  if(n<=cap)return n;
+  // Concatenazione numeri: "3 103 mq" (locali+mq) o "3103 mq" -> 103 mq,
+  // solo se la coda e plausibile per la tipologia; altrimenti candidato
+  // scartato e si cerca un altro mq negli highlights.
+  if(!imperial){
+   const parts=m[1].trim().split(/\s+/);
+   if(parts.length>1){const tail=parseAmountToken(parts[parts.length-1]);if(tail>=20&&tail<=cap)return Math.round(tail)}
+   const digits=m[1].replace(/[^\d]/g,'');
+   if(rooms&&digits.startsWith(String(rooms))&&digits.length>String(rooms).length){
+    const tail=parseInt(digits.slice(String(rooms).length),10);
+    if(tail>=20&&tail<=cap)return tail;
+   }
+  }
  }
  return 0;
 }
@@ -145,6 +166,22 @@ function isCategoryPage(x,city){
  // for Sale in The Cove, Creek Beach, Dubai"): mai scartarlo come progetto.
  const explicitSingle=/\b(apartment|flat|villa|townhouse|penthouse|duplex|studio|house|home|condo|bungalow|mansion)\b[^|]{0,40}\b(for sale|for rent|to rent)\b/.test(title)
   ||/\b\d+\s*-?\s*(bed|bedroom|bath|bathroom)s?\b[^|]{0,50}\b(apartment|flat|villa|townhouse|penthouse|duplex|studio|house|home|condo)\b/.test(title);
+ const pluralEn='apartments|flats|houses|homes|properties|condos|townhouses|villas|penthouses|residences|studios|duplexes|mansions|bungalows';
+ // Sottodomini campagna (live Dubai: campaigns.dubizzle.com, "Al Habtoor
+ // Tower"): landing marketing, mai scheda singola anche con id nell'URL.
+ const host=u?u.hostname.toLowerCase():'';
+ if(/(^|\.)campaigns?\./.test(host)||/^campaigns?[-.]/.test(host))return true;
+ // Titolo solo nome progetto (live Dubai: "Costa Brava" con descrizione
+ // "3 Bedroom Townhouses for Sale in Costa Brava", "Al Habtoor Tower"):
+ // titolo corto senza tipologia singolare/vendita/camere/indirizzo, e
+ // descrizione con tipologia plurale in vendita o suffisso da progetto.
+ // Vale anche se l'URL sembra singolo: va prima del return singleUrl.
+ const titleWords0=title.split(/\s+/).filter(Boolean);
+ const descPlural=new RegExp('\\b('+pluralEn+')\\b[^|]{0,60}\\b(for sale|for rent|to rent)\\b').test(desc)
+  ||new RegExp('\\b\\d+\\s*-?\\s*(bed|bedroom)s?\\s+('+pluralEn+')\\b').test(desc);
+ if(!explicitSingle&&!hasAddress&&titleWords0.length>=1&&titleWords0.length<=6
+   &&!/(for sale|for rent|to rent|in vendita|in affitto|bedroom|locali|mq|m2|\d)/.test(title)
+   &&(descPlural||new RegExp('\\b('+pluralEn+'|city|tower|towers|heights|village|community|gardens|district|estate|residences?|developments?|properties)$').test(title)))return true;
  if(/^\d+\s+annunci\b/.test(title)||/\b\d{2,}\s+annunci\b/.test(title)||/\btutti gli annunci\b/.test(title))return true;
  // Pagine agenzia/campagna/sviluppatore (live Dubai 2026-12-17): anche con
  // id numerico nell'URL non sono schede singole.
@@ -165,7 +202,6 @@ function isCategoryPage(x,city){
  // Plurale generico EN anche con aggettivo davanti ("Luxury Penthouses for
  // Sale in Dubai"): categoria anche se l'URL ha un id; il singolare con
  // progetto/zona ("Apartment for Sale in The Cove...") resta.
- const pluralEn='apartments|flats|houses|homes|properties|condos|townhouses|villas|penthouses|residences|studios|duplexes|mansions|bungalows';
  if(!explicitSingle&&new RegExp('\\b('+pluralEn+')\\b[^|]{0,60}\\b(for sale|for rent|to rent)\\b').test(title))return true;
  if(singleUrl||hasAddress)return false;
  // Landing di progetto: titolo corto col solo nome ("Costa Brava Townhouses",
@@ -340,7 +376,11 @@ async function search(q){
   if(needFetch)try{const r=await fetch(it.url,{headers:{'user-agent':'Mozilla/5.0'},signal:AbortSignal.timeout(4000)});const h=(await r.text()).slice(0,400000);const metas=[...h.matchAll(/<meta[^>]+>/gi)].map(m=>m[0]);const meta=k=>{const m=metas.find(x=>new RegExp('(property|name)=["\']'+k+'["\']','i').test(x));return m?dec((m.match(/content=["\']([^"\']+)/i)||[])[1]||''):''};const ogImg=meta('og:image')||meta('twitter:image')||'';if(ogImg&&!/logo|footer|icon|sprite|avatar/i.test(ogImg))image=ogImg;ogDesc=meta('og:description')||'';if(!image){const ims=[...h.matchAll(/https?:\/\/[^"' ]+\.(?:jpg|jpeg|png|webp)(?:\?[^"' ]*)?/gi)].map(m=>m[0]).filter(u=>!/logo|footer|icon|sprite|avatar/i.test(u));image=ims.sort((a,b)=>b.length-a.length)[0]||''}}catch(e){}
   const all=it.title+' '+ogDesc+' '+desc,pi=priceInfo(all,{rent}),pn=pi.n,sn=sqmNum(all),rn=roomsNum(all),cur=pi.currency||currencyOf(all)||(isItaly?'EUR':'');
   desc=ogDesc&&ogDesc.length>desc.length?ogDesc:desc;
-  results.push({title:it.title,url:it.url,description:desc.slice(0,420),image,price:pn?priceFmt(pn,cur):'',priceNum:pn,currency:cur,sqm:sn?sn+' mq':'',sqmNum:sn,rooms:rn?rn+' locali':'',roomsNum:rn,eurMq:(pn&&sn&&cur==='EUR')?Math.round(pn/sn):0,pricePerSqm:(pn&&sn)?Math.round(pn/sn):0,zoneMatched:zone?wordIn(all,zone):false,source:new URL(it.url).hostname.replace(/^www\./,'')});
+  // €/mq solo se coerente: in vendita EUR fuori 300-30.000 (es. 311 da mq
+  // concatenati) si omette invece di mostrarlo come dato vero.
+  let pps=(pn&&sn)?Math.round(pn/sn):0;
+  if(!rent&&cur==='EUR'&&(pps<=300||pps>=30000))pps=0;
+  results.push({title:it.title,url:it.url,description:desc.slice(0,420),image,price:pn?priceFmt(pn,cur):'',priceNum:pn,currency:cur,sqm:sn?sn+' mq':'',sqmNum:sn,rooms:rn?rn+' locali':'',roomsNum:rn,eurMq:(cur==='EUR')?pps:0,pricePerSqm:pps,zoneMatched:zone?wordIn(all,zone):false,source:new URL(it.url).hostname.replace(/^www\./,'')});
  }}
  await Promise.all(Array.from({length:12},worker));
  // Se la zona è scelta e ci sono abbastanza annunci di quella zona, mostra solo quelli; altrimenti tutti, con quelli di zona prima.
