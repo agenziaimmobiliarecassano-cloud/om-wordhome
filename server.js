@@ -282,6 +282,10 @@ function cleanCommon(t,opts){
  t=t.replace(/#(\w)/g,'$1').replace(/#/g,' ');
  t=stripPhones(t);
  t=t.replace(/\bno\s+number\b/gi,' ');
+ // Parola spezzata dallo scraping vistocasa (live 8df950d: "80 risultat i
+ // Vendita / Affitto…"): ricomponi, anche se la scheda resta altrove.
+ t=t.replace(/\brisultat\s+i\b/gi,m=>/^[A-ZÀ-Ö]/.test(m)?'Risultati':'risultati');
+ t=t.replace(/\bvendita\s*\/\s*affitto\b/gi,'Vendita/Affitto').replace(/\baffitto\s*\/\s*vendita\b/gi,'Affitto/Vendita');
  t=t.replace(/\bvedi\s+(mappa|foto|annuncio|dettagli|planimetria)\b/gi,' ');
  t=t.replace(/\b(contatta\s+(l['’])?agenzia|richiedi\s+informazioni|mostra\s+(il\s+)?numero|chiama\s+ora)\b/gi,' ');
  t=t.replace(/servizio\s+erogato\s+tra[^.]*\.?/gi,' ');
@@ -563,18 +567,32 @@ const BAD=/(\/news|\/blog|\/valutazione|\/agenzia\b|vendita-case\/|vendita\/resi
 // Pagine categoria/lista dei portali (live Milano: "Quadrilocali in vendita
 // a Milano", "Monolocali...", "Appartamenti in vendita a Milano" da Exa):
 // mai schede singole, anche se la descrizione cita mq/locali/prezzi medi.
+// Normalizzazione anti-scraping per i pattern aggregato: parole spezzate
+// ("risultat i", live 8df950d vistocasa) e slash spaziato ("Vendita /
+// Affitto") devono matchare come le forme intere. Solo parole note, mai
+// fusione generica di token (rischierebbe di creare falsi aggregati).
+function normCategoryText(s){
+ return norm(s)
+  .replace(/\brisultat\s+i\b/g,'risultati')
+  .replace(/\bvendit\s+a\b/g,'vendita').replace(/\baffitt\s+o\b/g,'affitto')
+  .replace(/\b(vendita|affitto)\s*\/\s*(vendita|affitto)\b/g,'$1/$2')
+  .replace(/\s+/g,' ').trim();
+}
 function isCategoryPage(x,city){
  let u=null;try{u=new URL(x.url)}catch(e){}
  const path=u?norm(u.pathname):norm(x.url||'');
- const title=norm(x.title||'').replace(/\s*[-|]\s*(immobiliare\.it|idealista(\.it|\.com)?|casa\.it|wikicasa\.it|tecnocasa\.it|gabetti\.it|rightmove|zoopla|zillow|realtor\.com|fotocasa|bayut|propertyfinder).*$/,'').trim();
+ const title=normCategoryText(x.title||'').replace(/\s*[-|]\s*(immobiliare\.it|idealista(\.it|\.com)?|casa\.it|wikicasa\.it|tecnocasa\.it|gabetti\.it|rightmove|zoopla|zillow|realtor\.com|fotocasa|bayut|propertyfinder).*$/,'').trim();
  const singleUrl=/\/(annunci|annuncio|immobile|listing|listings|inmueble|imovel|objekt|expose|homedetails|properties|property)\/[^/]*\d{4,}/.test(path)||/\/\d{6,}(\/|$|\.html)/.test(path)||/details-\d{4,}/.test(path);
  const hasAddress=/\b(via|corso|viale|piazza|strada|lungomare|contrada|street|road|avenue|calle|carrera|avenida|rua|strasse|platz)\b\s+[a-z]/.test(title);
- const desc=norm(x.description||'');
- // Aggregato vistocasa residuo live f312111: titolo solo "Molfetta",
- // descrizione "80 risultati Vendita/Affitto Molfetta Centro Ponente…".
- // Il pattern può stare ovunque nella descrizione (highlights concatenati),
- // non solo nei primi 160 caratteri. Singolo vero con tipologia/indirizzo
- // nel titolo resta anche se la descrizione cita genericamente risultati.
+ const desc=normCategoryText(x.description||'');
+ // Aggregato vistocasa residuo live f312111/8df950d: titolo solo
+ // "Molfetta", descrizione "80 risultat i Vendita / Affitto Molfetta
+ // Centro Ponente - Appartamento 2 vani 60 mq…" (parola spezzata e slash
+ // spaziato, normalizzati sopra; dopo il pattern può seguire un singolo
+ // estratto dalla lista, resta aggregato). Il pattern può stare ovunque
+ // nella descrizione (highlights concatenati), non solo nei primi 160
+ // caratteri. Singolo vero con tipologia/indirizzo nel titolo resta anche
+ // se la descrizione cita genericamente risultati.
  const cityNorm=norm(city||'');
  const singleSignals=hasAddress
   ||/\b(mono|bi|tri|quadri)[\s-]?local[ei]\b|\b(appartamento|villa|villetta|attico|loft|negozio|ufficio|capannone|terreno|box|apartment|flat|penthouse|townhouse|duplex|studio|house|home|condo)\b/.test(title)
@@ -582,8 +600,11 @@ function isCategoryPage(x,city){
  const descResultsSaleRent=/\b\d[\d.,]*\s+risultati\b[^.]{0,100}\b(vendita|affitto)\b/.test(desc)
   ||/\brisultati\b[^.]{0,100}\b(vendita|affitto)\b[^.]{0,100}\b\d[\d.,]*\b/.test(desc)
   ||(/\brisultati\b/.test(desc)&&/\bvendita\s*\/\s*affitto\b|\baffitto\s*\/\s*vendita\b/.test(desc));
+ // Titolo = sola città + pattern risultati/vendita-affitto = aggregato,
+ // anche se dopo il pattern la descrizione cita un singolo estratto.
+ if(cityNorm&&title===cityNorm&&descResultsSaleRent)return true;
  if(!singleSignals&&descResultsSaleRent&&(!cityNorm||wordIn(desc,cityNorm)||title===cityNorm))return true;
- if(cityNorm&&title===cityNorm&&!singleSignals&&/\b\d[\d.,]*\s+risultati\b|\brisultati\s*[:\-]?\s*\d/.test(desc))return true;
+ if(cityNorm&&title===cityNorm&&/\b\d[\d.,]*\s+risultati\b|\brisultati\s*[:\-]?\s*\d/.test(desc))return true;
  // Annuncio singolo esplicito (tipologia singolare, es. "3-Bedroom Apartment
  // for Sale in The Cove, Creek Beach, Dubai"): mai scartarlo come progetto.
  const explicitSingle=/\b(apartment|flat|villa|townhouse|penthouse|duplex|studio|house|home|condo|bungalow|mansion)\b[^|]{0,40}\b(for sale|for rent|to rent)\b/.test(title)

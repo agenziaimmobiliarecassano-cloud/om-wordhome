@@ -177,6 +177,22 @@ eq('singolo vero risultati generici resta',
   SRV.isCategoryPage({ title: 'Trilocale in via Roma 10 a Molfetta', url: 'https://portale.it/annunci/12345678', description: 'Risultati della ricerca: trilocale in vendita a Molfetta, 90 mq' }, 'Molfetta'), false);
 eq('singolo tipologia senza indirizzo resta',
   SRV.isCategoryPage({ title: 'Trilocale luminoso a Molfetta', url: 'https://portale.it/annunci/12345678', description: '80 risultati Vendita/Affitto Molfetta, ma questo annuncio e un trilocale 90 mq' }, 'Molfetta'), false);
+// Live 8df950d: parola spezzata "risultat i" + slash spaziato, singolo
+// estratto dopo il pattern: aggregato comunque.
+eq('aggregato Molfetta risultat i slash spaziato live',
+  SRV.isCategoryPage({ title: 'Molfetta', url: 'https://vistocasa.com/molfetta', description: '80 risultat i Vendita / Affitto Molfetta Centro Ponente - Appartamento 2 vani 60 mq, € 109.000' }, 'Molfetta'), true);
+eq('aggregato risultat i titolo citta senza slash',
+  SRV.isCategoryPage({ title: 'Molfetta', url: 'https://vistocasa.com/molfetta', description: '80 risultat i vendita Molfetta Centro' }, 'Molfetta'), true);
+eq('aggregato vendit a affitt o spezzati',
+  SRV.isCategoryPage({ title: 'Molfetta', url: 'https://vistocasa.com/molfetta', description: '80 risultati Vendit a / Affitt o Molfetta Centro Ponente' }, 'Molfetta'), true);
+eq('singolo vero risultat i generico resta',
+  SRV.isCategoryPage({ title: 'Appartamento 2 vani 60 mq a Molfetta', url: 'https://portale.it/annunci/12345678', description: 'Risultat i della ricerca: appartamento in vendita a Molfetta Centro Ponente' }, 'Molfetta'), false);
+eq('singolo indirizzo pattern spezzato resta',
+  SRV.isCategoryPage({ title: 'Bilocale in via Roma 10 a Molfetta', url: 'https://portale.it/annunci/12345678', description: '80 risultat i Vendita / Affitto Molfetta, bilocale 60 mq' }, 'Molfetta'), false);
+has('clean text risultat i ricomposto',
+  SRV.cleanListingText('80 risultat i Vendita / Affitto Molfetta Centro Ponente', { city: 'Molfetta' }), '80 risultati Vendita/Affitto Molfetta');
+has('clean titolo risultat i ricomposto',
+  SRV.cleanListingTitle('Risultat i a Molfetta', {}), 'Risultati a Molfetta');
 
 eq('trovacasa data-original lazy',
   SRV.extractPageImage('<img src="/assets/placeholder.png" data-original="/foto/immobile-789.jpg">', 'https://trovacasa.it/annunci/789'),
