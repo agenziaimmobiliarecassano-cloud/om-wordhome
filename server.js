@@ -340,12 +340,35 @@ const externalNote=()=>['quota','missing'].includes(exaStatus.state)&&['quota','
  :'';
 const cache=new Map();
 const SEARCH_CACHE_MS=6*60*60*1000; // 6h: ogni ricerca nuova costa crediti (Brave/Tavily)
+// Filtri utente stretti: se vani/mq/prezzo sono NOTI e violano il filtro
+// l'annuncio esce sempre. Se il dato manca non si inventa nulla: l'annuncio
+// resta (il client lo segnala come da verificare), ma nessuna violazione
+// nota viene mai mostrata.
+function applySearchFilters(out,f){
+ f=f||{};const roomsMin=Math.max(0,parseInt(f.roomsMin)||0),sqmMin=Math.max(0,parseInt(f.sqmMin)||0),budgetMax=Math.max(0,parseFloat(f.budgetMax)||0);
+ if(!roomsMin&&!sqmMin&&!budgetMax)return out;
+ const all=out.results||[];
+ const kept=all.filter(r=>
+  !(roomsMin&&r.roomsNum>0&&r.roomsNum<roomsMin)&&
+  !(sqmMin&&r.sqmNum>0&&r.sqmNum<sqmMin)&&
+  !(budgetMax&&r.priceNum>0&&r.priceNum>budgetMax));
+ const med=a=>a.length?a[Math.floor(a.length/2)]:0;
+ const byCur={};kept.forEach(r=>{if(r.priceNum&&r.currency)(byCur[r.currency]=byCur[r.currency]||[]).push(r.priceNum)});
+ const domCur=Object.keys(byCur).sort((a,b)=>byCur[b].length-byCur[a].length)[0]||out.currency||'';
+ const prices=(byCur[domCur]||[]).sort((a,b)=>a-b);
+ const emq=kept.map(r=>r.eurMq).filter(x=>x>300&&x<30000).sort((a,b)=>a-b);
+ return {...out,count:kept.length,sources:[...new Set(kept.map(r=>r.source))],currency:domCur,
+  medianPrice:med(prices),medianEurMq:med(emq),results:kept,
+  filters:{roomsMin:roomsMin||null,sqmMin:sqmMin||null,budgetMax:budgetMax||null,excludedKnown:all.length-kept.length,unknownKept:kept.filter(r=>(roomsMin&&!r.roomsNum)||(sqmMin&&!r.sqmNum)||(budgetMax&&!r.priceNum)).length},
+  note:kept.length?out.note:(out.note||'Nessun annuncio con vani/mq/prezzo noti dentro i filtri scelti: allarga i filtri o invia una richiesta a OM.')};
+}
 async function search(q){
  const city=(q.get('city')||'').slice(0,80).trim(),zone=(q.get('zone')||'').slice(0,80).trim(),rent=q.get('mode')==='rent',type=(q.get('type')||'').slice(0,30);
  let country=(q.get('country')||'').slice(0,60).trim();
  if(!country)country=CITY_COUNTRY[norm(city)]||'';
  const key=[norm(city),norm(zone),norm(country),rent?'r':'s',norm(type)].join('|');
- const hit=cache.get(key);if(hit&&Date.now()-hit.t<SEARCH_CACHE_MS)return hit.v;
+ const filters={roomsMin:q.get('roomsMin')||q.get('vani')||'',sqmMin:q.get('sqmMin')||q.get('mq')||'',budgetMax:q.get('budgetMax')||q.get('budget')||''};
+ const hit=cache.get(key);if(hit&&Date.now()-hit.t<SEARCH_CACHE_MS)return applySearchFilters(hit.v,filters);
  const countryEn=COUNTRY_EN[norm(country)]||country;
  const isItaly=norm(country)==='italia'||norm(country)==='italy';
  const cityEn=ALIAS[norm(city)]||city;
@@ -419,7 +442,7 @@ async function search(q){
  const prices=(byCur[domCur]||[]).sort((a,b)=>a-b);
  const emq=final.map(r=>r.eurMq).filter(x=>x>300&&x<30000).sort((a,b)=>a-b);
  const out={city,zone,country,count:final.length,sources:[...new Set(final.map(r=>r.source))],currency:domCur,medianPrice:med(prices),medianEurMq:med(emq),results:final,externalSource:externalSourceState(),note:final.length?'':externalNote(),updated:new Date().toISOString()};
- if(final.length)cache.set(key,{t:Date.now(),v:out});return out;
+ if(final.length)cache.set(key,{t:Date.now(),v:out});return applySearchFilters(out,filters);
 }
 // Zone suggerite per città (tendina in ricerca e valutazione).
 const ZONES={
@@ -787,4 +810,4 @@ const server=http.createServer(async(req,res)=>{
 });
 APP.init().then(r=>{console.log('OM store',JSON.stringify(r));if(r.failClosed){console.error('OM fail-closed: database configurato ma non caricato, server non avviato');process.exit(1)}server.listen(process.env.PORT||3000);});
 }
-module.exports={AI,APP,fetchExternalItems,getTavilyStatus:()=>tavilyStatus,getBraveStatus:()=>braveStatus,getExaStatus:()=>exaStatus,parseBraveResults,parseExaResults,norm,wordIn,priceNum,priceInfo,priceCandidates,currencyOf,sqmNum,roomsNum,isListing,isCategoryPage,search,zonesFor,CITY_COUNTRY,ALIAS,PORTALS_BY_COUNTRY,searchStays,hasAmenities,isStayListing,nightlyPrice,stayGuestsOf,stayRatingOf,stayQueries,portalSearchLinks,withStayParams};
+module.exports={AI,APP,fetchExternalItems,getTavilyStatus:()=>tavilyStatus,getBraveStatus:()=>braveStatus,getExaStatus:()=>exaStatus,parseBraveResults,parseExaResults,norm,wordIn,priceNum,priceInfo,priceCandidates,currencyOf,sqmNum,roomsNum,isListing,isCategoryPage,search,applySearchFilters,zonesFor,CITY_COUNTRY,ALIAS,PORTALS_BY_COUNTRY,searchStays,hasAmenities,isStayListing,nightlyPrice,stayGuestsOf,stayRatingOf,stayQueries,portalSearchLinks,withStayParams};

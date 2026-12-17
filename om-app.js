@@ -224,8 +224,14 @@
   // da sloggati aprono la finestra dei tasti in testata, da loggati scorrono all'area.
   document.addEventListener('click', e => {
     const a = e.target.closest && e.target.closest('a[href="#account"]');
-    if (!a || (user && token)) return;
+    if (!a) return;
+    const target = a.dataset.accountTarget || '';
+    if (user && token) {
+      if (target && $(target)) { e.preventDefault(); $(target).scrollIntoView({ behavior: 'smooth' }); }
+      return;
+    }
     e.preventDefault();
+    if (target) { try { sessionStorage.setItem('omAccountTarget', target); } catch (err) {} }
     openAuth(/accedi/i.test(a.textContent) && !/crea|registr/i.test(a.textContent) ? 'login' : 'register');
   });
   function renderAccount() {
@@ -269,21 +275,30 @@
   async function loadMy() {
     if (!token) return;
     try {
-      const [mine, bk, fav, msgs] = await Promise.all([api('/api/my/listings'), api('/api/bookings'), api('/api/favorites').catch(() => ({ favorites: [] })), api('/api/messages').catch(() => ({ received: [], sent: [] }))]);
+      const [mine, bk, fav, msgs, revs] = await Promise.all([api('/api/my/listings'), api('/api/bookings'), api('/api/favorites').catch(() => ({ favorites: [] })), api('/api/messages').catch(() => ({ received: [], sent: [] })), api('/api/me/export').then(d => d.reviews || []).catch(() => [])]);
       $('omMyBox').innerHTML =
-        '<h3>I tuoi annunci (' + mine.listings.length + ')</h3>' + (mine.listings.map(L =>
+        '<div class="toolbar" aria-label="Area personale OM">' +
+        '<a class="btn" href="#omMessaggi">✉️ Messaggi (' + msgs.received.length + ')</a>' +
+        '<a class="btn" href="#omRecensioni" style="background:#101826">⭐ Recensioni (' + revs.length + ')</a>' +
+        '<a class="btn" href="#omPreferiti" style="background:#101826">❤️ Preferiti (' + fav.favorites.length + ')</a>' +
+        '<a class="btn" href="#omMieiAnnunci" style="background:#101826">🏠 I tuoi annunci (' + mine.listings.length + ')</a>' +
+        '<a class="btn" href="#omPrenotazioni" style="background:#101826">🛏️ Prenotazioni (' + (bk.received.length + bk.sent.length) + ')</a></div>' +
+        '<h3 id="omMieiAnnunci">I tuoi annunci (' + mine.listings.length + ')</h3>' + (mine.listings.map(L =>
           '<div class="notif"><b>' + esc(L.title) + '</b> · ' + esc(L.city) + ' · ' + money(L.price, L.currency) + ' · ' + esc(L.status) + ' · ' + (L.views || 0) + ' visite' +
           ' <a href="/annuncio/' + L.id + '" target="_blank" rel="noopener"><b>Pagina pubblica</b></a>' +
           ' <button class="btn" type="button" data-pause="' + L.id + '" data-status="' + L.status + '">' + (L.status === 'pausa' ? 'Riattiva' : 'Pausa') + '</button>' +
           ' <button class="btn" type="button" data-del="' + L.id + '" style="background:#101826">Elimina</button>' +
           (L.operation === 'soggiorno' ? ' <a class="btn" href="/api/listings/' + L.id + '/calendar.ics">📅 Calendario iCal</a>' : '') + '</div>').join('') || '<p class="lead">Nessun annuncio pubblicato.</p>') +
-        '<h3>Messaggi tramite OM (' + msgs.received.length + ' ricevuti · ' + msgs.sent.length + ' inviati)</h3>' +
-        (msgs.received.map(m => '<div class="notif"><b>' + esc(m.listingTitle) + '</b> · ' + esc(m.fromName) + '<br>' + esc(m.text) + '<br><small>' + new Date(m.createdAt).toLocaleString('it-IT') + '</small></div>').join('') || '<p class="lead">Nessun messaggio ricevuto.</p>') +
+        '<h3 id="omMessaggi">✉️ Messaggi tramite OM (' + msgs.received.length + ' ricevuti · ' + msgs.sent.length + ' inviati)</h3>' +
+        (msgs.received.map(m => '<div class="notif"><b>' + esc(m.listingTitle) + '</b> · ' + esc(m.fromName) + '<br>' + esc(m.text) + '<br><small>' + new Date(m.createdAt).toLocaleString('it-IT') + '</small></div>').join('') || '<p class="lead">Nessun messaggio ricevuto. Per scrivere a un inserzionista apri la sua scheda in “Annunci pubblicati su OM” e tocca “✉️ Messaggio tramite OM”.</p>') +
+        (msgs.sent.length ? '<p class="lead">Inviati da te:</p>' + msgs.sent.map(m => '<div class="notif read"><b>' + esc(m.listingTitle) + '</b><br>' + esc(m.text) + '<br><small>' + new Date(m.createdAt).toLocaleString('it-IT') + '</small></div>').join('') : '') +
+        '<h3 id="omRecensioni">⭐ Le tue recensioni (' + revs.length + ')</h3>' +
+        (revs.map(r => '<div class="notif">' + '⭐'.repeat(r.stars) + ' ' + r.stars + '/5<br>' + esc(r.text) + '<br><small>' + new Date(r.createdAt).toLocaleString('it-IT') + '</small></div>').join('') || '<p class="lead">Nessuna recensione ancora: dopo una prenotazione B&amp;B confermata trovi qui sotto, nelle prenotazioni inviate, il tasto “⭐ Recensisci soggiorno”.</p>') +
         '<p><button class="btn" type="button" id="omExport" style="background:#101826">⬇️ Esporta i miei dati OM (GDPR)</button></p>' +
-        '<h3>Preferiti (' + fav.favorites.length + ')</h3>' + (fav.favorites.map(f =>
+        '<h3 id="omPreferiti">❤️ Preferiti (' + fav.favorites.length + ')</h3>' + (fav.favorites.map(f =>
           '<div class="notif"><a href="' + esc(f.url) + '" target="_blank" rel="noopener"><b>' + esc(f.title) + '</b></a>' + (f.city ? ' · ' + esc(f.city) : '') +
           ' <button class="btn" type="button" data-favdel="' + f.id + '" style="background:#101826">Rimuovi</button></div>').join('') || '<p class="lead">Nessun preferito salvato.</p>') +
-        '<h3>Richieste soggiorno ricevute (' + bk.received.length + ') · inviate (' + bk.sent.length + ')</h3>' +
+        '<h3 id="omPrenotazioni">🛏️ Richieste soggiorno ricevute (' + bk.received.length + ') · inviate (' + bk.sent.length + ')</h3>' +
         bk.received.map(b => '<div class="notif"><b>' + esc(b.listingTitle) + '</b> · ' + esc(b.name) + ' · ' + b.checkIn + ' → ' + b.checkOut +
           ' · ' + b.guests + ' ospiti · ' + money(b.quote.total, b.quote.currency) + ' · ' + esc(b.email) + ' · ' + esc(b.status) +
           (b.status === 'richiesta inviata' ? ' <button class="btn" type="button" data-bk="' + b.id + '" data-bkstatus="confermata">Conferma</button> <button class="btn" type="button" data-bk="' + b.id + '" data-bkstatus="rifiutata" style="background:#101826">Rifiuta</button>' : '') + '</div>').join('') +
@@ -316,6 +331,10 @@
           catch (e) { box.querySelector('.revOut').textContent = e.message; }
         };
       });
+      try {
+        const pending = sessionStorage.getItem('omAccountTarget');
+        if (pending && $(pending)) { sessionStorage.removeItem('omAccountTarget'); setTimeout(() => $(pending).scrollIntoView({ behavior: 'smooth' }), 150); }
+      } catch (err) {}
       document.querySelectorAll('[data-del]').forEach(btn => btn.onclick = async () => {
         if (!confirm('Eliminare questo annuncio da OM?')) return;
         await api('/api/listings/' + btn.dataset.del, { method: 'DELETE' });
