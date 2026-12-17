@@ -42,15 +42,15 @@ async function req(base, method, p, body, token, headers) {
   // sia dalle tab sia dai link data-mode (500000 non resta in affitto,
   // 1000 non sovrascrive la vendita).
   const vm = require('vm');
-  const budgetEl = { value: '500000', placeholder: '€' }, budgetMinEl = { value: '100000', placeholder: '€' };
+  const budgetEl = { id: 'sBudget', value: '500000', placeholder: '€' }, budgetMinEl = { id: 'sBudgetMin', value: '50000', placeholder: '€' };
   const tabSale = { getAttribute: n => n === 'aria-selected' ? String(fakeDom.selected === 'sale') : null };
   const tabRent = { getAttribute: n => n === 'aria-selected' ? String(fakeDom.selected === 'rent') : null };
   const fakeDom = {
-    selected: 'sale', clickHandlers: [],
+    selected: 'sale', clickHandlers: [], inputHandlers: [],
     document: {
       getElementById: id => id === 'sBudget' ? budgetEl : id === 'sBudgetMin' ? budgetMinEl : null,
       querySelectorAll: sel => sel === '.tabs button' ? [tabSale, tabRent] : [],
-      addEventListener: (ev, fn) => { if (ev === 'click') fakeDom.clickHandlers.push(fn); }
+      addEventListener: (ev, fn) => { if (ev === 'click') fakeDom.clickHandlers.push(fn); if (ev === 'input') fakeDom.inputHandlers.push(fn); }
     },
     localStorage: { getItem: () => null, setItem: () => {} },
     window: {}, console, fetch, URLSearchParams, setTimeout
@@ -58,15 +58,30 @@ async function req(base, method, p, body, token, headers) {
   vm.runInNewContext(fs.readFileSync(path.join(__dirname, 'macro13.js'), 'utf8'), fakeDom);
   const clickTab = tab => fakeDom.clickHandlers.forEach(fn => fn({ target: { closest: sel => sel === '.tabs button' ? tab : null } }));
   const clickMode = mode => fakeDom.clickHandlers.forEach(fn => fn({ target: { closest: sel => sel === '[data-mode]' ? { dataset: { mode } } : null } }));
+  // Ordine reale: listener capture macro13 PRIMA, onclick index che cambia
+  // aria-selected DOPO (clickTab/clickMode poi assegnano selected).
+  const typeBudget = (min, max) => { budgetMinEl.value = min; budgetEl.value = max;
+    fakeDom.inputHandlers.forEach(fn => fn({ target: budgetMinEl }));
+    fakeDom.inputHandlers.forEach(fn => fn({ target: budgetEl })); };
+  typeBudget('50000', '500000');
   clickTab(tabRent); fakeDom.selected = 'rent';
-  ok('budget vendita 500000 non trascinato in affitto', budgetEl.value === '' && budgetMinEl.value === '' && budgetEl.placeholder === '€ / mese', budgetEl);
-  budgetEl.value = '1000'; budgetMinEl.value = '500';
+  ok('hero Compra 50000/500000 -> Affitta azzerato', budgetEl.value === '' && budgetMinEl.value === '' && budgetEl.placeholder === '€ / mese', budgetEl);
+  typeBudget('500', '1000');
   clickTab(tabSale); fakeDom.selected = 'sale';
-  ok('budget affitto 1000 non sovrascrive vendita 500000', budgetEl.value === '500000' && budgetMinEl.value === '100000', budgetEl);
-  clickMode('rent'); fakeDom.selected = 'rent';
-  ok('budget affitto ripristinato 1000 via data-mode', budgetEl.value === '1000' && budgetMinEl.value === '500', budgetEl);
+  ok('hero Affitta 500/1000 -> Compra ripristina 50000/500000', budgetEl.value === '500000' && budgetMinEl.value === '50000', budgetEl);
+  clickTab(tabRent); fakeDom.selected = 'rent';
+  ok('hero ritorno Affitta ripristina 500/1000', budgetEl.value === '1000' && budgetMinEl.value === '500', budgetEl);
   clickMode('sale'); fakeDom.selected = 'sale';
-  ok('budget vendita ripristinato 500000 via data-mode', budgetEl.value === '500000' && budgetEl.placeholder === '€', budgetEl);
+  ok('nav data-mode sale ripristina 50000/500000', budgetEl.value === '500000' && budgetMinEl.value === '50000' && budgetEl.placeholder === '€', budgetEl);
+  clickMode('rent'); fakeDom.selected = 'rent';
+  ok('nav data-mode rent ripristina 500/1000', budgetEl.value === '1000' && budgetMinEl.value === '500', budgetEl);
+  clickMode('sale'); fakeDom.selected = 'sale';
+  ok('nav ritorno sale ripristina 50000/500000', budgetEl.value === '500000' && budgetMinEl.value === '50000', budgetEl);
+  // Anti-cache 87bfb73: il browser live eseguiva macro13.js vecchio da
+  // HTTP cache 24h + SW cache-first. Servono src versionato, no-cache, SW nuovo.
+  ok('index macro13 versionato anti-cache', indexHtml.includes('/macro13.js?v=20261217-budget2'));
+  const swJs = fs.readFileSync(path.join(__dirname, 'sw.js'), 'utf8');
+  ok('sw cache bump + js network-first', swJs.includes('om-v20261217-budget2') && swJs.includes("endsWith('.js')"));
 
   const port = 3341, dataFile = path.join(os.tmpdir(), 'om-m13-' + Date.now() + '.json');
   const child = spawn(process.execPath, ['server.js'], { cwd: __dirname, env: { ...process.env, PORT: String(port), OM_DATA_FILE: dataFile, SUPABASE_URL: '', SUPABASE_SERVICE_KEY: '', BRAVE_API_KEY: '', TAVILY_API_KEY: '', EXA_API_KEY: '', OM_ADMIN_TOKEN: 'test-admin-only' }, stdio: ['ignore', 'pipe', 'pipe'] });
@@ -76,7 +91,7 @@ async function req(base, method, p, body, token, headers) {
     const home = await (await fetch(base + '/')).text();
     ok('home professional+market+ruoli', home.includes('id="professional"') && home.includes('id="market"') && home.includes('value="professionista"') && home.includes('value="venditore"'));
     ok('home terreno+scroll margin', home.includes('<option>Terreno</option>') && home.includes('scroll-margin-top'));
-    const js = await fetch(base + '/macro13.js'); ok('macro13.js servito', js.status === 200);
+    const js = await fetch(base + '/macro13.js?v=20261217-budget2'); ok('macro13.js servito no-cache', js.status === 200 && /no-cache/.test(js.headers.get('cache-control') || ''), js.headers.get('cache-control'));
     const nf = await fetch(base + '/pagina-inesistente'); ok('404 brandizzata', nf.status === 404 && (await nf.text()).includes('Pagina non trovata'));
 
     let r = await req(base, 'GET', '/api/professionals'); ok('directory vuota onesta', r.status === 200 && r.j.professionals.length === 0);

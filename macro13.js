@@ -60,6 +60,15 @@
     if (min) { min.value = budgets[mode].min; min.placeholder = mode === 'rent' ? '€ / mese' : '€'; }
     currentMode = mode;
   }
+  // Sincronizza lo stato a ogni digitazione nella modalità selezionata:
+  // così il ripristino non dipende dall'ordine click/aria-selected.
+  document.addEventListener('input', e => {
+    if (!e.target || (e.target.id !== 'sBudget' && e.target.id !== 'sBudgetMin')) return;
+    const mode = selectedTabMode() || currentMode;
+    currentMode = mode;
+    if ($('sBudget')) budgets[mode].max = $('sBudget').value;
+    if ($('sBudgetMin')) budgets[mode].min = $('sBudgetMin').value;
+  }, true);
   document.addEventListener('click', e => {
     if (!e.target.closest) return;
     const modeEl = e.target.closest('[data-mode]');

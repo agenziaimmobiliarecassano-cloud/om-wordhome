@@ -135,7 +135,7 @@ eq('mutuo TAN parsato', mort.annualRatePct, 3.5);
     const man = await fetch(base + '/manifest.webmanifest');
     eq('manifest 200', man.status, 200); has('manifest content-type', man.headers.get('content-type') || '', 'manifest');
     eq('manifest json name', (await man.json()).short_name, 'OM');
-    const swr = await fetch(base + '/sw.js'); eq('sw 200', swr.status, 200); has('sw content foto reali', await swr.text(), 'om-v20261217-foto-reali');
+    const swr = await fetch(base + '/sw.js'); eq('sw 200', swr.status, 200); has('sw content foto reali', await swr.text(), 'om-v20261217-budget2');
     eq('icon 192 200', (await fetch(base + '/icon-192.png')).status, 200);
     eq('city milano jpg 200', (await fetch(base + '/city-milano.jpg')).status, 200);
     eq('hero jpg 200', (await fetch(base + '/hero-om.jpg')).status, 200);
