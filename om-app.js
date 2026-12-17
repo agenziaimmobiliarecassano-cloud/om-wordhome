@@ -39,6 +39,11 @@
     const b1 = $('btnCreaAccount'), b2 = $('btnAccedi'); if (!b1 || !b2) return;
     if (user && token) { b1.textContent = '👤 ' + String(user.name || 'Account').split(' ')[0]; b1.onclick = () => { location.hash = '#account'; }; b2.textContent = 'Esci'; b2.onclick = async () => { try { await api('/api/auth/logout', { method: 'POST' }); } catch (e) {} setAuth('', null); }; }
     else { b1.textContent = 'Crea account'; b1.onclick = () => openAuth('register'); b2.textContent = 'Accedi'; b2.onclick = () => openAuth('login'); }
+    document.querySelectorAll('[data-modal-auth]').forEach(b => {
+      const logged = !!(user && token);
+      b.textContent = logged ? 'Logout' : 'Accedi';
+      b.setAttribute('aria-label', logged ? 'Esci dal tuo account OM (logout)' : 'Accedi a OM');
+    });
   }
   // Flusso Vendi persistente: ricarica/chiusura scheda non deve perdere
   // né l'intento (registrazione prima, scheda dopo) né i dati compilati.
@@ -108,6 +113,59 @@
     window.addEventListener('beforeunload', saveOpenDrafts);
     window.addEventListener('pagehide', saveOpenDrafts);
   }
+  // Uscita modali: back del telefono chiude la finestra (bozza salvata),
+  // non abbandona il sito. Una sola entry history per flusso auth->pubblica.
+  let modalHistoryPushed = false;
+  function pushModalHistory(name) {
+    try {
+      if (!(history.state && history.state.omModal)) { history.pushState({ omModal: name }, '', location.href); modalHistoryPushed = true; }
+    } catch (e) {}
+  }
+  function popModalHistory(fromPop) {
+    // Chiusura manuale: goHome() sostituisce l'entry modale con #ricerca,
+    // niente history.back() asincrono che annullerebbe la home. Back fisico:
+    // popstate ha gia' lasciato l'entry, qui si chiude solo la finestra.
+    modalHistoryPushed = false;
+  }
+  function goHome() {
+    const ric = document.getElementById('ricerca');
+    try { history.replaceState(null, '', location.pathname + '#ricerca'); } catch (e) { location.hash = '#ricerca'; }
+    if (ric && ric.scrollIntoView) ric.scrollIntoView();
+    else window.scrollTo(0, 0);
+  }
+  function modalBack() {
+    // Indietro = back del telefono: popstate chiude la modale e va alla home.
+    if (modalHistoryPushed) { try { history.back(); return; } catch (e) {} }
+    if ($('publishOverlay') && $('publishOverlay').classList.contains('open')) closePublishHome();
+    else closeAuthHome();
+  }
+  function modalAccount() {
+    if ($('publishOverlay') && $('publishOverlay').classList.contains('open')) closePublish();
+    else if ($('authOverlay') && $('authOverlay').classList.contains('open')) closeAuth();
+    modalHistoryPushed = false;
+    if (token) {
+      try { history.replaceState(null, '', location.pathname + '#account'); } catch (e) { location.hash = '#account'; }
+      const a = document.getElementById('account'); if (a && a.scrollIntoView) a.scrollIntoView();
+    } else openAuth('login');
+  }
+  async function modalAuthToggle() {
+    if (user && token) {
+      saveSellDraft(); saveAuthDraft();
+      try { await api('/api/auth/logout', { method: 'POST' }); } catch (e) {}
+      setAuth('', null); renderHeaderAuth();
+      if ($('publishOverlay') && $('publishOverlay').classList.contains('open')) closePublishHome();
+      else closeAuthHome();
+    } else {
+      if ($('publishOverlay') && $('publishOverlay').classList.contains('open')) { saveSellDraft(); $('publishOverlay').classList.remove('open'); sellFlow.sellOpen = false; }
+      openAuth('login');
+    }
+  }
+  function initModalNav(prefix) {
+    if ($(prefix + 'Back')) $(prefix + 'Back').onclick = modalBack;
+    if ($(prefix + 'HomeBtn')) $(prefix + 'HomeBtn').onclick = prefix === 'publish' ? closePublishHome : closeAuthHome;
+    if ($(prefix + 'Account')) $(prefix + 'Account').onclick = modalAccount;
+    if ($(prefix + 'Auth')) $(prefix + 'Auth').onclick = modalAuthToggle;
+  }
   const AUTH_SUB = 'Crea il tuo account gratis o accedi: pubblichi annunci, salvi la scheda di ricerca e ricevi avvisi sugli immobili adatti a te.';
   function openAuth(mode, opts) {
     const ov = $('authOverlay'); if (!ov) return;
@@ -129,21 +187,26 @@
     if ($('modalResetForm')) $('modalResetForm').hidden = !reset;
     $('tabCrea').setAttribute('aria-selected', String(reg && !forgot && !reset)); $('tabAccedi').setAttribute('aria-selected', String(!reg && !forgot && !reset));
     $('authTitle').textContent = reset ? 'Nuova password OM' : forgot ? 'Password dimenticata' : reg ? 'Crea il tuo account OM' : 'Accedi a OM';
-    ov.classList.add('open'); document.body.style.overflow = 'hidden';
+    ov.classList.add('open'); document.body.style.overflow = 'hidden'; pushModalHistory('auth'); renderHeaderAuth();
     setTimeout(() => { const f = $(reset ? 'mRsPw' : forgot ? 'mFgEmail' : reg ? 'mRgName' : 'mLiEmail'); if (f) f.focus(); }, 50);
   }
-  function closeAuth(abandon) {
-    const ov = $('authOverlay'); if (ov) ov.classList.remove('open'); document.body.style.overflow = '';
+  function closeAuth(abandon, fromPop) {
+    const ov = $('authOverlay'); const wasOpen = !!(ov && ov.classList.contains('open'));
+    if (ov) ov.classList.remove('open'); document.body.style.overflow = '';
     if (abandon !== false) saveAuthDraft();
     sellFlow.authOpen = false;
     if (abandon !== false) pendingSell = false; // chiusura volontaria: niente riapertura a sorpresa
     saveSellFlow();
+    if (wasOpen && abandon !== false) popModalHistory(fromPop);
   }
+  function closeAuthHome() { closeAuth(); goHome(); }
   function initAuthModal() {
     if (!$('authOverlay')) return;
-    $('authClose').onclick = closeAuth;
-    $('authOverlay').addEventListener('click', e => { if (e.target === $('authOverlay')) closeAuth(); });
-    document.addEventListener('keydown', e => { if (e.key === 'Escape') closeAuth(); });
+    $('authClose').onclick = closeAuthHome;
+    if ($('authHome')) $('authHome').onclick = closeAuthHome;
+    initModalNav('auth'); renderHeaderAuth();
+    $('authOverlay').addEventListener('click', e => { if (e.target === $('authOverlay')) closeAuthHome(); });
+    document.addEventListener('keydown', e => { if (e.key === 'Escape' && $('authOverlay').classList.contains('open') && !($('publishOverlay') && $('publishOverlay').classList.contains('open'))) closeAuthHome(); });
     $('tabCrea').onclick = () => openAuth('register', { forSell: pendingSell });
     $('tabAccedi').onclick = () => openAuth('login', { forSell: pendingSell });
     document.querySelectorAll('[data-auth-switch]').forEach(b => b.onclick = () => openAuth(b.dataset.authSwitch, { forSell: pendingSell }));
@@ -234,7 +297,7 @@
     if ($('pbCountry') && !$('pbCountry').value) $('pbCountry').value = 'Italia';
     sellFlow.sellOpen = true; sellFlow.authOpen = false; saveSellFlow(); saveSellDraft();
     const ao = $('authOverlay'); if (ao) ao.classList.remove('open');
-    ov.classList.add('open'); document.body.style.overflow = 'hidden';
+    ov.classList.add('open'); document.body.style.overflow = 'hidden'; pushModalHistory('publish'); renderHeaderAuth();
     setTimeout(() => { const f = $('pbTitle'); if (f) f.focus(); }, 50);
     return false;
   }
@@ -276,17 +339,26 @@
     return false;
   }
   window.omOpenEditListing = openEditListing;
-  function closePublish() {
+  function closePublish(fromPop) {
+    const ov = $('publishOverlay'); const wasOpen = !!(ov && ov.classList.contains('open'));
     editingId = '';
     saveSellDraft(); // bozza conservata: riaprendo Vendi/Pubblica i dati ci sono ancora
-    const ov = $('publishOverlay'); if (ov) ov.classList.remove('open'); document.body.style.overflow = '';
+    if (ov) ov.classList.remove('open'); document.body.style.overflow = '';
     sellFlow.sellOpen = false; saveSellFlow();
+    if (wasOpen) popModalHistory(fromPop === true);
   }
+  function closePublishHome() { closePublish(); goHome(); }
   function initPublish() {
     const ov = $('publishOverlay'); if (!ov) return;
-    if ($('publishClose')) $('publishClose').onclick = closePublish;
-    ov.addEventListener('click', e => { if (e.target === ov) closePublish(); });
-    document.addEventListener('keydown', e => { if (e.key === 'Escape') closePublish(); });
+    if ($('publishClose')) $('publishClose').onclick = closePublishHome;
+    if ($('publishHome')) $('publishHome').onclick = closePublishHome;
+    initModalNav('publish'); renderHeaderAuth();
+    ov.addEventListener('click', e => { if (e.target === ov) closePublishHome(); });
+    document.addEventListener('keydown', e => { if (e.key === 'Escape' && ov.classList.contains('open')) closePublishHome(); });
+    window.addEventListener('popstate', () => {
+      if (ov.classList.contains('open')) { closePublish(true); goHome(); }
+      else if ($('authOverlay') && $('authOverlay').classList.contains('open')) { closeAuth(undefined, true); goHome(); }
+    });
     restoreDraft(SELL_FIELDS, 'sellDraft'); syncPublishOp();
     if ($('pbCountry')) $('pbCountry').addEventListener('input', syncPublishOp);
     watchDraft(SELL_FIELDS, saveSellDraft);
@@ -297,6 +369,8 @@
   window.omSaveSellDraft = saveSellDraft;
   window.omSavePublishDraft = saveSellDraft;
   window.omSaveAuthDraft = saveAuthDraft;
+  window.omClosePublishHome = closePublishHome;
+  window.omCloseAuthHome = closeAuthHome;
   initAuthModal();
   initPublish();
   // Ricarica a metà flusso: si riprende da dove si era.

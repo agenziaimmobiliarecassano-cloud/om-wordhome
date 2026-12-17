@@ -35,5 +35,23 @@ ok('quick: una sola scheda Pubblica', (quick.match(/Pubblica/g) || []).length ==
 ok('Ricerca AI OM: badge distanziato, niente OMAI', /#aiForm label\[for=aiQ\] \.badge\{margin-left:8px/.test(html) && !html.includes('OMAI'));
 ok('sezioni vuote compatte (emptyState)', html.includes('.emptyState{') && (omApp.match(/lead emptyState/g) || []).length === 2);
 
+// Uscita form Pubblica mobile: barra sticky sempre visibile, home, back, Esc
+ok('publish: barra superiore sticky', /\.modalTop\{flex-wrap:wrap;position:sticky;top:-28px;z-index:30/.test(html));
+ok('publish: Torna alla home con logo', html.includes('id="publishHome"') && html.includes('← Torna alla home'));
+ok('publish: X sticky 48px aria bozza', /\.modalTop \.authClose\{position:static[^}]*width:48px;height:48px/.test(html) && html.includes('aria-label="Chiudi il form Pubblica annuncio e torna alla home, bozza conservata"'));
+ok('auth: Torna alla home + X aria', html.includes('id="authHome"') && html.includes('aria-label="Chiudi e torna alla home"'));
+ok('logo header torna alla home aria', html.includes('aria-label="OM — Torna alla home"'));
+ok('back chiude publish/auth via popstate', omApp.includes("window.addEventListener('popstate'") && omApp.includes('closePublish(true)') && omApp.includes('closeAuth(undefined, true)'));
+ok('apertura modale pushState', omApp.includes("history.pushState({ omModal: name }") && omApp.includes("pushModalHistory('publish')") && omApp.includes("pushModalHistory('auth')"));
+ok('Esc chiude solo modale aperta', omApp.includes("e.key === 'Escape' && ov.classList.contains('open')") && omApp.includes("!($('publishOverlay') && $('publishOverlay').classList.contains('open'))"));
+ok('chiusura salva bozza prima di uscire', /function closePublish[\s\S]*?saveSellDraft\(\);[\s\S]*?classList\.remove\('open'\)/.test(omApp));
+ok('home sostituisce entry modale', omApp.includes("history.replaceState(null, '', location.pathname + '#ricerca')"));
+
+ok('modal nav Indietro/Home/Area/Accedi publish+auth', ['publishBack','publishHomeBtn','publishAccount','publishAuth','authBack','authHomeBtn','authAccount','authAuth'].every(id => html.includes('id="' + id + '"')) && (html.match(/class="modalNav"/g) || []).length === 2);
+ok('modal nav sticky dentro barra, 4 colonne 44px', /\.modalNav\{display:grid;grid-template-columns:repeat\(4,minmax\(0,1fr\)\);[^}]*flex:1 1 100%;order:3\}/.test(html) && /\.modalNav button\{min-height:44px/.test(html));
+ok('Logout se loggato Accedi se no', omApp.includes("b.textContent = logged ? 'Logout' : 'Accedi'") && omApp.includes("api('/api/auth/logout'"));
+ok('Indietro usa history back modale', omApp.includes('function modalBack()') && omApp.includes('if (modalHistoryPushed)'));
+ok('Area personale chiude salvando bozza', omApp.includes('function modalAccount()') && omApp.includes("location.pathname + '#account'"));
+
 console.log('\n' + pass + ' passati, ' + fail + ' falliti');
 process.exit(fail ? 1 : 0);
