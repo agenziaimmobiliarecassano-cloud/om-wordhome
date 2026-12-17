@@ -3,6 +3,14 @@
   const $ = id => document.getElementById(id);
   const esc = s => String(s == null ? '' : s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
   const groupNum = n => String(Math.round(+n || 0)).replace(/\B(?=(\d{3})+(?!\d))/g, '.');
+  // Importi italiani: "1.200" = 1200, "1.200,50" = 1200.5 (mai 1.2).
+  const parseItalianAmount = v => {
+    let t = String(v == null ? '' : v).trim().replace(/[^0-9.,-]/g, '');
+    if (!t) return 0;
+    if (t.includes(',')) { const parts = t.split(','); const dec = parts.pop(); t = parts.join('').replace(/\./g, '') + '.' + dec.replace(/\./g, ''); }
+    else if (/^\d{1,3}(\.\d{3})+$/.test(t)) t = t.replace(/\./g, '');
+    const n = parseFloat(t); return Number.isFinite(n) ? n : 0;
+  };
   const money = (n, cur) => ({ EUR: '€', USD: '$', GBP: '£' }[cur] || cur || '€') + ' ' + groupNum(n);
   let token = localStorage.getItem('omToken') || '';
   let user = null;
@@ -38,7 +46,7 @@
   const SELL_FLOW_KEY = 'omSellFlow';
   // La scheda Vendi È la scheda completa Pubblica annuncio (screenshot):
   // bozza di tutti i campi testo/select, mai file, mai consensi, mai password.
-  const SELL_FIELDS = ['pbOp','pbType','pbTitle','pbDesc','pbPrice','pbCurrency','pbCity','pbZone','pbCountry','pbAddress','pbLat','pbLng','pbSqm','pbRooms','pbBedrooms','pbBathrooms','pbFloor','pbEnergy','pbFeatures','pbVideoUrl','pbFloorplanUrl','pbTour360Url','pbVisitUrl','pbCin','pbGuests','pbBeds','pbCleaning','pbTax','pbMinNights','pbCheckIn','pbCheckOut','pbRules','pbCancellation','pbBlockFrom','pbBlockTo','pbPets','pbAccessibility','pbSeasonPrice','pbSeasonFrom','pbSeasonTo','pbLongPct','pbLongNights','pbEmail','pbPhone','pbWhatsapp','pbAgency'];
+  const SELL_FIELDS = ['pbOp','pbType','pbTitle','pbDesc','pbPrice','pbCurrency','pbCity','pbZone','pbCountry','pbAddress','pbLat','pbLng','pbSqm','pbRooms','pbBedrooms','pbBathrooms','pbFloor','pbEnergy','pbFeatures','pbVideoUrl','pbFloorplanUrl','pbTour360Url','pbVisitUrl','pbCin','pbStayType','pbGuests','pbBeds','pbCleaning','pbTax','pbMinNights','pbCheckIn','pbCheckOut','pbRules','pbCancellation','pbCancellationPolicy','pbBlockFrom','pbBlockTo','pbPets','pbAccessibility','pbSeasonPrice','pbSeasonFrom','pbSeasonTo','pbLongPct','pbLongNights','pbEmail','pbPhone','pbWhatsapp','pbAgency','pbPublisherType','pbCondition','pbFurnished'];
   const OLD_SELL_MAP = { sdType:'pbType', sdCity:'pbCity', sdZone:'pbZone', sdCountry:'pbCountry', sdSqm:'pbSqm', sdRooms:'pbRooms', sdPrice:'pbPrice', sdPhone:'pbPhone', sdMessage:'pbDesc' };
   const AUTH_FIELDS = ['mRgName','mRgEmail','mRgRole','mRgAgency','mRgPhone','mLiEmail'];
   function loadSellFlow() {
@@ -84,6 +92,12 @@
     const sel = $('pbOp'); if (!sel) return;
     const stay = sel.value === 'soggiorno';
     if ($('pbStayFields')) $('pbStayFields').hidden = !stay;
+    // Soggiorno: il tipo è il tipo struttura (stessa tassonomia della ricerca
+    // B&B), non il tipo immobile vendita/affitto.
+    if ($('pbTypeWrap')) $('pbTypeWrap').hidden = stay;
+    // CIN solo per strutture in Italia.
+    const country = ($('pbCountry') && $('pbCountry').value || 'Italia').trim().toLowerCase();
+    if ($('pbCinWrap')) $('pbCinWrap').hidden = !stay || !['italia', 'italy', 'it', ''].includes(country);
     if ($('pbPriceLabel')) $('pbPriceLabel').textContent = stay ? 'Prezzo a notte €' : (sel.value === 'affitto' ? 'Canone mensile €' : 'Prezzo €');
   }
   if (typeof window !== 'undefined' && window.addEventListener) {
@@ -215,6 +229,8 @@
     if ($('pbPhone') && !$('pbPhone').value) $('pbPhone').value = user.phone || '';
     if ($('pbWhatsapp') && !$('pbWhatsapp').value) $('pbWhatsapp').value = user.phone || '';
     if ($('pbAgency') && !$('pbAgency').value) $('pbAgency').value = user.agencyName || '';
+    if ($('pbPublisherType') && !editingId) $('pbPublisherType').value =
+      ['privato','agenzia','costruttore','host','investitore'].includes(role) ? role : 'privato';
     if ($('pbCountry') && !$('pbCountry').value) $('pbCountry').value = 'Italia';
     sellFlow.sellOpen = true; sellFlow.authOpen = false; saveSellFlow(); saveSellDraft();
     const ao = $('authOverlay'); if (ao) ao.classList.remove('open');
@@ -237,11 +253,14 @@
     set('pbLat', L.lat); set('pbLng', L.lng); set('pbSqm', L.sqm); set('pbRooms', L.rooms);
     set('pbBedrooms', L.bedrooms); set('pbBathrooms', L.bathrooms); set('pbFloor', L.floor);
     set('pbEnergy', L.energyClass); set('pbFeatures', (L.features || []).join(', '));
+    set('pbPublisherType', L.publisherType || L.ownerRole || 'privato');
+    set('pbCondition', L.condition || '');
+    set('pbFurnished', L.furnished === true ? '1' : L.furnished === false ? '0' : '');
     set('pbVideoUrl', L.videoUrl); set('pbFloorplanUrl', L.floorplanUrl); set('pbTour360Url', L.tour360Url); set('pbVisitUrl', L.visitExternalUrl); if ($('pbRemoteVisit')) $('pbRemoteVisit').checked = L.remoteVisit === true;
-    set('pbCin', L.cin); set('pbGuests', L.maxGuests); set('pbBeds', L.beds);
+    set('pbCin', L.cin); set('pbStayType', L.stayType || ({ 'B&B': 'bnb', Appartamento: 'appartamento', 'Casa vacanza': 'casa', Hotel: 'hotel', Agriturismo: 'agriturismo', Ostello: 'hostel' }[L.type] || 'bnb')); syncPublishOp(); set('pbGuests', L.maxGuests); set('pbBeds', L.beds);
     set('pbCleaning', L.cleaningFee); set('pbTax', L.touristTaxPerPersonNight);
     set('pbMinNights', L.minNights); set('pbCheckIn', L.checkIn); set('pbCheckOut', L.checkOut);
-    set('pbRules', L.houseRules); set('pbCancellation', L.cancellation);
+    set('pbRules', L.houseRules); set('pbCancellation', L.cancellation); set('pbCancellationPolicy', L.cancellationPolicy || 'moderata');
     set('pbPets', L.petsAllowed === true ? '1' : L.petsAllowed === false ? '0' : '');
     set('pbAccessibility', (L.accessibility || []).join(', '));
     const season = (L.seasonalPrices || [])[0] || {}; set('pbSeasonPrice', season.price); set('pbSeasonFrom', season.from); set('pbSeasonTo', season.to);
@@ -269,6 +288,7 @@
     ov.addEventListener('click', e => { if (e.target === ov) closePublish(); });
     document.addEventListener('keydown', e => { if (e.key === 'Escape') closePublish(); });
     restoreDraft(SELL_FIELDS, 'sellDraft'); syncPublishOp();
+    if ($('pbCountry')) $('pbCountry').addEventListener('input', syncPublishOp);
     watchDraft(SELL_FIELDS, saveSellDraft);
   }
   window.omOpenAuth = openAuth;
@@ -382,10 +402,75 @@
         : '<p class="lead">Nessuna notifica per ora: compila la scheda ricerca e OM ti avvisa a ogni nuovo immobile adatto.</p>';
     } catch (e) { if (/Accedi/.test(e.message)) setAuth('', null); }
   }
+  // MASTER360 P4-6 UI: serie 30gg, funnel, thread chat, calendario host.
+  const REV_CATS = [['pulizia','Pulizia'],['posizione','Posizione'],['accoglienza','Accoglienza'],['servizi','Servizi'],['qualitaPrezzo','Qualità-prezzo']];
+  const catSelects = cls => REV_CATS.map(c => '<label>' + c[1] + ' <select class="' + cls + '" data-cat="' + c[0] + '">' +
+    [5,4,3,2,1].map(n => '<option value="' + n + '">' + n + '/5</option>').join('') + '</select></label>').join(' ');
+  const readCats = box => { const o = {}; box.querySelectorAll('[data-cat]').forEach(sel => { o[sel.dataset.cat] = sel.value; }); return o; };
+  const catText = r => (r && r.categories && Object.keys(r.categories).length)
+    ? '<br><small>' + REV_CATS.filter(c => r.categories[c[0]]).map(c => c[1] + ' ' + r.categories[c[0]] + '/5').join(' · ') + '</small>' : '';
+  function renderSeries30(dash) {
+    if (!dash || !dash.series30) return '';
+    const max = Math.max(1, ...dash.series30.map(r => r.totale));
+    const bars = dash.series30.map(r => '<div title="' + r.date + ': ' + r.totale + ' eventi (view ' + r.view + ', contatti ' + r.contatto + ', visite ' + r.visita + ', prenotazioni ' + r.prenotazione + ')" style="flex:1;display:flex;flex-direction:column;justify-content:flex-end;height:64px"><div style="background:#e4572e;border-radius:3px 3px 0 0;height:' + Math.max(3, Math.round(r.totale / max * 56)) + 'px"></div></div>').join('');
+    const f = dash.funnel30 || {};
+    const funnel = (f.stages || []).map(st => '<div><b>' + st.count + '</b>' + esc(st.label) +
+      (st.rateFromViewsPct != null && st.stage !== 'views' ? ' (' + String(st.rateFromViewsPct).replace('.', ',') + '% delle view)' : '') + '</div>').join('');
+    return '<h3>📈 Ultimi 30 giorni (eventi reali registrati)</h3>' +
+      '<div style="display:flex;gap:2px;align-items:flex-end" role="img" aria-label="Serie temporale eventi ultimi 30 giorni">' + bars + '</div>' +
+      '<small>' + esc(dash.series30[0].date) + ' → ' + esc(dash.series30[dash.series30.length - 1].date) + ' · view/contatti/visite/prenotazioni dagli eventi OM</small>' +
+      '<h3>🔻 Funnel 30 giorni: views → contatti → visite/prenotazioni</h3><div class="stats">' + funnel + '</div>' +
+      '<p><button class="btn" type="button" data-exportcsv="listings">⬇️ Export CSV annunci</button> ' +
+      '<button class="btn" type="button" data-exportcsv="events" style="background:#101826">⬇️ Export CSV eventi</button></p>';
+  }
+  function renderThreads(msgs) {
+    const threads = msgs.threads || [];
+    if (!threads.length) return '<p class="lead">Nessuna conversazione: per scrivere a un inserzionista apri la sua scheda in “Annunci pubblicati su OM” e tocca “✉️ Messaggio tramite OM”.</p>';
+    return threads.map(t => '<div class="notif' + (t.unread ? '' : ' read') + '"><b>' + esc(t.listingTitle) + '</b> · con ' + esc(t.otherName || 'utente OM') +
+      (t.unread ? ' · <b>' + t.unread + ' non letti</b>' : '') +
+      t.messages.map(m => '<br>' + (m.mine ? '🟢 Tu: ' : '💬 ' + esc(m.fromName) + ': ') + esc(m.text) +
+        ' <small>' + new Date(m.createdAt).toLocaleString('it-IT') + (m.mine ? '' : (m.read ? ' · letto' : ' · non letto')) + '</small>').join('') +
+      '<br>' + (msgs.quickReplies || []).map(q => ' <button class="btn" type="button" data-reply="' + t.messages[t.messages.length - 1].id + '" data-replytext="' + esc(q) + '">' + esc(q) + '</button>').join('') +
+      ' <button class="btn" type="button" data-reply="' + t.messages[t.messages.length - 1].id + '" style="background:#101826">✉️ Rispondi</button>' +
+      (t.unread ? ' <button class="btn" type="button" data-markread="' + esc(t.threadId) + '">✔️ Segna letti</button>' : '') +
+      ' <button class="btn" type="button" data-reportmsg="' + t.messages[t.messages.length - 1].id + '" style="background:#101826">🚩 Segnala</button>' +
+      ' <button class="btn" type="button" data-blockuser="' + esc(t.otherId) + '" style="background:#101826">🚫 Blocca utente</button>' +
+      '<span id="reply-' + t.messages[t.messages.length - 1].id + '"></span></div>').join('');
+  }
+  async function renderHostCalendar(listingId, month, box) {
+    try {
+      const d = await api('/api/listings/' + listingId + '/host-calendar?month=' + encodeURIComponent(month));
+      const firstWeekday = (d.days[0].weekday + 6) % 7; // lunedì = 0
+      const colors = { disponibile: '#e7f6ec', bloccata: '#f3d9d7', prenotata: '#dbeafe', richiesta: '#fff3cd' };
+      const icons = { disponibile: '🟢', bloccata: '🚫', prenotata: '🛏️', richiesta: '⏳' };
+      box.innerHTML = '<div style="display:grid;grid-template-columns:repeat(7,1fr);gap:4px">' +
+        ['Lun','Mar','Mer','Gio','Ven','Sab','Dom'].map(x => '<div style="text-align:center"><b>' + x + '</b></div>').join('') +
+        Array.from({ length: firstWeekday }).map(() => '<div></div>').join('') +
+        d.days.map(day => '<div title="' + day.date + ' · ' + day.status + (day.guestName ? ' · ' + esc(day.guestName) : '') + '" style="background:' + colors[day.status] + ';border:1px solid #d9e0ea;border-radius:8px;padding:5px;min-height:52px">' +
+          '<b>' + Number(day.date.slice(8)) + '</b> ' + icons[day.status] + '<br><small>' + money(day.pricePerNight, day.currency) + '/notte' + (day.seasonal ? ' stagionale' : '') +
+          (day.guestName ? '<br>' + esc(day.guestName) : '') + '</small></div>').join('') + '</div>' +
+        '<small>🟢 disponibile · 🚫 bloccata · 🛏️ prenotata confermata · ⏳ richiesta pendente (scade in 48h) · prezzo/notte in ogni giorno</small>';
+    } catch (e) { box.textContent = e.message; }
+  }
+  let chatPollTimer = null, chatLastPoll = '';
+  function startChatPolling() {
+    if (chatPollTimer || !token) return;
+    chatLastPoll = new Date().toISOString();
+    chatPollTimer = setInterval(async () => {
+      if (!token || document.hidden) return; // polling leggero: solo scheda visibile
+      try {
+        const d = await api('/api/messages?since=' + encodeURIComponent(chatLastPoll));
+        chatLastPoll = d.polledAt || new Date().toISOString();
+        const badge = $('omChatBadge');
+        if (badge) badge.textContent = d.unread ? d.unread + ' non letti' : '';
+        if (d.received && d.received.length) loadMy();
+      } catch (e) {}
+    }, 30000);
+  }
   async function loadMy() {
     if (!token) return;
     try {
-      const [mine, bk, fav, msgs, revs, profs, reqs, dash, homes, visits, team] = await Promise.all([api('/api/my/listings'), api('/api/bookings'), api('/api/favorites').catch(() => ({ favorites: [] })), api('/api/messages').catch(() => ({ received: [], sent: [], quickReplies: [] })), api('/api/me/export').then(d => d.reviews || []).catch(() => []), api('/api/search-profiles').catch(() => ({ profiles: [] })), api('/api/service-requests').catch(() => ({ requests: [] })), api('/api/my/dashboard').then(d => d.dashboard).catch(() => null), api('/api/my/homes').then(d => d.homes || []).catch(() => []), api('/api/visits').catch(() => ({ sent: [], received: [] })), api('/api/team').catch(() => ({ sent: [], memberships: [] }))]);
+      const [mine, bk, fav, msgs, revs, profs, reqs, dash, homes, visits, team, myRevs, hostReport] = await Promise.all([api('/api/my/listings'), api('/api/bookings'), api('/api/favorites').catch(() => ({ favorites: [] })), api('/api/messages').catch(() => ({ received: [], sent: [], quickReplies: [] })), api('/api/me/export').then(d => d.reviews || []).catch(() => []), api('/api/search-profiles').catch(() => ({ profiles: [] })), api('/api/service-requests').catch(() => ({ requests: [] })), api('/api/my/dashboard').then(d => d.dashboard).catch(() => null), api('/api/my/homes').then(d => d.homes || []).catch(() => []), api('/api/visits').catch(() => ({ sent: [], received: [] })), api('/api/team').catch(() => ({ sent: [], memberships: [] })), api('/api/my/reviews').catch(() => ({ mine: [], onMyListings: [] })), api('/api/my/host-report').catch(() => null)]);
       myListingsCache = [...(mine.listings || []), ...(mine.shared || [])];
       renderMyHomes(homes);
       $('omMyBox').innerHTML =
@@ -393,7 +478,19 @@
           '<div><b>' + dash.listings + '</b>annunci (' + dash.published + ' online)</div><div><b>' + dash.views + '</b>visualizzazioni</div>' +
           '<div><b>' + dash.messagesReceived + '</b>contatti/messaggi</div><div><b>' + dash.favoritesOnMyListings + '</b>preferiti sui tuoi annunci</div>' +
           '<div><b>' + dash.bookingsReceived + '</b>richieste soggiorno</div><div><b>' + dash.serviceRequests + '</b>richieste OM</div>' +
+          '<div><b>' + (dash.drafts || 0) + '</b>bozze non pubbliche</div><div><b>' + (dash.expired || 0) + '</b>scaduti da rinnovare</div>' +
+          '<div><b>' + ((dash.eventCounts && dash.eventCounts.view) || 0) + '</b>view registrate</div>' +
+          '<div><b>' + ((dash.eventCounts && dash.eventCounts.contatto) || 0) + '</b>contatti registrati</div>' +
+          '<div><b>' + ((dash.eventCounts && dash.eventCounts.visita) || 0) + '</b>visite registrate</div>' +
+          '<div><b>' + ((dash.eventCounts && dash.eventCounts.prenotazione) || 0) + '</b>prenotazioni registrate</div>' +
+          '<div><b>' + ((dash.eventCounts && dash.eventCounts['cambio-prezzo']) || 0) + '</b>cambi prezzo</div>' +
           '<div><b>' + dash.reviewsOnMyListings + '</b>recensioni</div><div><b>' + dash.savedSearches + '</b>ricerche salvate</div></div>' : '') +
+        renderSeries30(dash) +
+        ((dash && dash.recentEvents && dash.recentEvents.length)
+          ? '<h3>🕘 Ultimi eventi sui tuoi annunci</h3>' + dash.recentEvents.slice(0, 10).map(e =>
+            '<div class="notif read"><b>' + esc(e.type) + '</b> · ' + esc(e.listingTitle) + '<br><small>' +
+            new Date(e.at).toLocaleString('it-IT') + '</small></div>').join('')
+          : '') +
         '<div class="toolbar" aria-label="Area personale OM">' +
         '<a class="btn" href="#omMessaggi">✉️ Messaggi (' + msgs.received.length + ')</a>' +
         '<a class="btn" href="#omRecensioni" style="background:#101826">⭐ Recensioni (' + revs.length + ')</a>' +
@@ -403,10 +500,19 @@
          '<a class="btn" href="#omPrenotazioni" style="background:#101826">🛏️ Prenotazioni (' + (bk.received.length + bk.sent.length) + ')</a>' +
         '<a class="btn" href="#omRichieste" style="background:#101826">✉️ Le mie richieste (' + (reqs.requests || []).length + ')</a></div>' +
         '<h3 id="omMieiAnnunci">I tuoi annunci (' + mine.listings.length + ')</h3>' + (mine.listings.map(L =>
-          '<div class="notif"><b>' + esc(L.title) + '</b> · ' + esc(L.city) + ' · ' + money(L.price, L.currency) + ' · ' + esc(L.status) + ' · ' + (L.views || 0) + ' visite' +
-          ' <a href="/annuncio/' + L.id + '" target="_blank" rel="noopener"><b>Pagina pubblica</b></a>' +
+          '<div class="notif"><b>' + esc(L.title || 'Bozza senza titolo') + '</b> · ' + esc(L.city) + ' · ' + (L.price ? money(L.price, L.currency) : 'prezzo da inserire') +
+          ' · <b>' + esc({ bozza: '💾 Bozza non pubblica', pubblicato: '✅ Pubblicato', pausa: '⏸️ In pausa', scaduto: '⌛ Scaduto' }[L.status] || L.status) + '</b>' +
+          ' · ' + esc(L.publisherType || L.ownerRole || 'privato') + ' · ' + (L.views || 0) + ' visite' +
+          (L.publishedAt ? '<br><small>Pubblicato il ' + new Date(L.publishedAt).toLocaleDateString('it-IT') +
+            (L.expiresAt ? ' · ' + (L.status === 'scaduto' ? 'scaduto il ' : 'scade il ') + new Date(L.expiresAt).toLocaleDateString('it-IT') + ' (90 giorni, rinnovo gratis)' : '') +
+            (L.updatedAt ? ' · ultimo aggiornamento ' + new Date(L.updatedAt).toLocaleDateString('it-IT') : '') + '</small>' : '<br><small>Bozza sul server: non visibile agli utenti finché non la pubblichi.</small>') +
+          (L.status === 'pubblicato' ? ' <a href="/annuncio/' + L.id + '" target="_blank" rel="noopener"><b>Pagina pubblica</b></a>' : '') +
           ' <button class="btn" type="button" data-edit="' + L.id + '">✏️ Modifica</button>' +
-          ' <button class="btn" type="button" data-pause="' + L.id + '" data-status="' + L.status + '">' + (L.status === 'pausa' ? 'Riattiva' : 'Pausa') + '</button>' +
+          (L.status === 'bozza' ? ' <button class="btn" type="button" data-publishdraft="' + L.id + '">📣 Pubblica bozza</button>' : '') +
+          (L.status === 'pubblicato' || L.status === 'pausa'
+            ? ' <button class="btn" type="button" data-pause="' + L.id + '" data-status="' + L.status + '">' + (L.status === 'pausa' ? 'Riattiva' : 'Pausa') + '</button>' : '') +
+          (L.status !== 'bozza' ? ' <button class="btn" type="button" data-renew="' + L.id + '">🔄 Rinnova 90 giorni</button>' : '') +
+          ' <button class="btn" type="button" data-duplicate="' + L.id + '">📋 Duplica</button>' +
           ' <button class="btn" type="button" data-del="' + L.id + '" style="background:#101826">Elimina</button>' +
           (L.operation === 'soggiorno' ? ' <a class="btn" href="/api/listings/' + L.id + '/calendar.ics">📅 Calendario iCal</a>' : '') + '</div>').join('') || '<p class="lead">Nessun annuncio pubblicato.</p>') +
         ((mine.shared && mine.shared.length) ? '<h3>👥 Annunci condivisi con te (' + mine.shared.length + ')</h3>' + mine.shared.map(L =>
@@ -431,11 +537,24 @@
         team.sent.map(t => '<div class="notif"><b>' + esc(t.email) + '</b> · ' + esc(t.role) + ' · ' + esc(t.listingTitle) + ' · permessi ' + esc(t.permissions.join(', ')) + ' · ' + esc(t.status) +
           (t.status !== 'revocato' ? ' <button class="btn" type="button" data-teamrevoke="' + t.id + '" style="background:#101826">Revoca</button>' : '') + '</div>').join('') +
         team.memberships.map(t => '<div class="notif read">Sei <b>' + esc(t.role) + '</b> per ' + esc(t.listingTitle) + ' · permessi ' + esc(t.permissions.join(', ')) + '</div>').join('') +
-        '<h3 id="omMessaggi">✉️ Messaggi tramite OM (' + msgs.received.length + ' ricevuti · ' + msgs.sent.length + ' inviati)</h3>' +
-        (msgs.received.map(m => '<div class="notif"><b>' + esc(m.listingTitle) + '</b> · ' + esc(m.fromName) + '<br>' + esc(m.text) + '<br><small>' + new Date(m.createdAt).toLocaleString('it-IT') + '</small>' + (msgs.quickReplies || []).map(q => ' <button class="btn" type="button" data-reply="' + m.id + '" data-replytext="' + esc(q) + '">' + esc(q) + '</button>').join('') + ' <button class="btn" type="button" data-reply="' + m.id + '" style="background:#101826">✉️ Rispondi</button><span id="reply-' + m.id + '"></span></div>').join('') || '<p class="lead">Nessun messaggio ricevuto. Per scrivere a un inserzionista apri la sua scheda in “Annunci pubblicati su OM” e tocca “✉️ Messaggio tramite OM”.</p>') +
-        (msgs.sent.length ? '<p class="lead">Inviati da te:</p>' + msgs.sent.map(m => '<div class="notif read"><b>' + esc(m.listingTitle) + '</b><br>' + esc(m.text) + '<br><small>' + new Date(m.createdAt).toLocaleString('it-IT') + '</small></div>').join('') : '') +
+        '<h3 id="omMessaggi">✉️ Chat tramite OM <span id="omChatBadge">' + (msgs.unread ? msgs.unread + ' non letti' : '') + '</span></h3>' +
+        '<p class="lead">Conversazioni raggruppate per annuncio e utente. Aggiornamento automatico leggero ogni 30 secondi con la scheda visibile.</p>' +
+        renderThreads(msgs) +
+        ((msgs.blocked && msgs.blocked.length) ? '<p class="lead">🚫 Utenti bloccati: ' + msgs.blocked.map(b => esc(b.name || b.userId) +
+          ' <button class="btn" type="button" data-unblockuser="' + esc(b.userId) + '">Sblocca</button>').join(' · ') + '</p>' : '') +
         '<h3 id="omRecensioni">⭐ Le tue recensioni (' + revs.length + ')</h3>' +
-        (revs.map(r => '<div class="notif">' + '⭐'.repeat(r.stars) + ' ' + r.stars + '/5<br>' + esc(r.text) + '<br><small>' + new Date(r.createdAt).toLocaleString('it-IT') + '</small></div>').join('') || '<p class="lead">Nessuna recensione ancora: dopo una prenotazione B&amp;B confermata trovi qui sotto, nelle prenotazioni inviate, il tasto “⭐ Recensisci soggiorno”.</p>') +
+        (revs.map(r => '<div class="notif">' + '⭐'.repeat(r.stars) + ' ' + r.stars + '/5 · ' + esc(r.kind || 'soggiorno') + '<br>' + esc(r.text) + catText(r) +
+          (r.hostReply ? '<br>↩️ Risposta host: ' + esc(r.hostReply.text) : '') +
+          '<br><small>' + new Date(r.createdAt).toLocaleString('it-IT') + '</small></div>').join('') ||
+          '<p class="lead">Nessuna recensione ancora: dopo il check-out di un soggiorno confermato trovi qui sotto, nelle prenotazioni inviate, il tasto “⭐ Recensisci soggiorno”. Per un inserzionista: dopo contatto o visita confermata, dalla sua scheda.</p>') +
+        '<h3>⭐ Recensioni sui tuoi annunci (' + ((myRevs && myRevs.onMyListings) || []).length + ')</h3>' +
+        (((myRevs && myRevs.onMyListings) || []).map(r => '<div class="notif">' + '⭐'.repeat(r.stars) + ' ' + r.stars + '/5 · ' + esc(r.guestName) +
+          ' · base verificata: ' + esc(r.verifiedBasis || 'soggiorno') + '<br>' + esc(r.text) + catText(r) +
+          (r.hostReply ? '<br>↩️ Tua risposta: ' + esc(r.hostReply.text) : '') +
+          '<br><small>' + new Date(r.createdAt).toLocaleString('it-IT') + (r.moderation && r.moderation !== 'pubblicata' ? ' · ' + esc(r.moderation) : '') + '</small>' +
+          ' <button class="btn" type="button" data-reviewreply="' + r.id + '">↩️ Rispondi come host</button>' +
+          ' <button class="btn" type="button" data-reviewreport="' + r.id + '" style="background:#101826">🚩 Segnala recensione</button><span id="revreply-' + r.id + '"></span></div>').join('') ||
+          '<p class="lead">Ancora nessuna recensione sui tuoi annunci.</p>') +
         '<p><button class="btn" type="button" id="omExport" style="background:#101826">⬇️ Esporta i miei dati OM (GDPR)</button></p>' +
         '<h3 id="omRicerche">🔔 Le mie ricerche salvate (' + (profs.profiles || []).length + ')</h3>' + ((profs.profiles || []).map(pr =>
           '<div class="notif' + (pr.active ? '' : ' read') + '"><b>' + esc(pr.operation) + ' · ' + esc(pr.city) + (pr.zone ? ' · ' + esc(pr.zone) : '') + '</b>' +
@@ -456,11 +575,33 @@
         ((reqs.requests || []).map(r => '<div class="notif"><b>' + esc(r.code) + ' · ' + esc(r.serviceLabel) + '</b>' + (r.city ? ' · ' + esc(r.city) : '') + '<br>' + esc(r.message) + '<br><small>' + new Date(r.createdAt).toLocaleString('it-IT') + ' · ' + esc(r.status) + (r.emailDelivery ? ' · ' + esc(r.emailDelivery) : '') + '</small></div>').join('') ||
           '<p class="lead">Nessuna richiesta salvata: usa Vendi, Investi, Mutuo o Richiedi un servizio OM.</p>') +
         '<h3 id="omPrenotazioni">🛏️ Richieste soggiorno ricevute (' + bk.received.length + ') · inviate (' + bk.sent.length + ')</h3>' +
+        '<p class="lead">Richieste pendenti: scadono automaticamente dopo 48 ore senza risposta dell’host. Pagamenti Stripe predisposti ma non attivi (config missing): nessun pagamento online, nessun hold, nessun pagamento simulato.</p>' +
         bk.received.map(b => '<div class="notif"><b>' + esc(b.listingTitle) + '</b> · ' + esc(b.name) + ' · ' + b.checkIn + ' → ' + b.checkOut +
-          ' · ' + b.guests + ' ospiti · ' + money(b.quote.total, b.quote.currency) + ' · ' + esc(b.email) + ' · ' + esc(b.status) +
-          (b.status === 'richiesta inviata' ? ' <button class="btn" type="button" data-bk="' + b.id + '" data-bkstatus="confermata">Conferma</button> <button class="btn" type="button" data-bk="' + b.id + '" data-bkstatus="rifiutata" style="background:#101826">Rifiuta</button>' : '') + '</div>').join('') +
-        bk.sent.map(b => '<div class="notif read"><b>' + esc(b.listingTitle) + '</b> · ' + b.checkIn + ' → ' + b.checkOut + ' · ' + esc(b.status) +
-          (b.status === 'confermata' ? ' <button class="btn" type="button" data-review="' + b.id + '">⭐ Recensisci soggiorno</button><span id="rev-' + b.id + '"></span>' : '') + '</div>').join('');
+          ' · ' + b.guests + ' ospiti · ' + money(b.quote.total, b.quote.currency) + ' · ' + esc(b.email) + ' · <b>' + esc(b.status) + '</b>' +
+          (b.status === 'richiesta inviata' && b.expiresAt ? '<br>⏳ Scade il ' + new Date(b.expiresAt).toLocaleString('it-IT') + ' se non rispondi (48h).' : '') +
+          '<br><small>' + esc(b.cancellationTerms || '') + '</small>' +
+          (b.cancellationOutcome ? '<br><small>Cancellata da ' + esc(b.cancellationOutcome.cancelledBy) + ': rimborso dichiarato ' + b.cancellationOutcome.refundPct + '% (' + money(b.cancellationOutcome.refundAmount, b.cancellationOutcome.currency) + '). ' + esc(b.cancellationOutcome.note) + '</small>' : '') +
+          (b.status === 'richiesta inviata' ? ' <button class="btn" type="button" data-bk="' + b.id + '" data-bkstatus="confermata">Conferma</button> <button class="btn" type="button" data-bk="' + b.id + '" data-bkstatus="rifiutata" style="background:#101826">Rifiuta</button>' : '') +
+          (b.status === 'confermata' ? ' <button class="btn" type="button" data-bk="' + b.id + '" data-bkstatus="cancellata" style="background:#101826">Cancella come host</button>' : '') + '</div>').join('') +
+        bk.sent.map(b => '<div class="notif read"><b>' + esc(b.listingTitle) + '</b> · ' + b.checkIn + ' → ' + b.checkOut + ' · <b>' + esc(b.status) + '</b>' +
+          (b.status === 'richiesta inviata' && b.expiresAt ? '<br>⏳ In attesa host: scade il ' + new Date(b.expiresAt).toLocaleString('it-IT') + ' (48h).' : '') +
+          '<br><small>' + esc(b.cancellationTerms || '') + '</small>' +
+          (b.cancellationOutcome ? '<br><small>Rimborso dichiarato ' + b.cancellationOutcome.refundPct + '% (' + money(b.cancellationOutcome.refundAmount, b.cancellationOutcome.currency) + '). ' + esc(b.cancellationOutcome.note) + '</small>' : '') +
+          (['richiesta inviata', 'confermata'].includes(b.status) ? ' <button class="btn" type="button" data-bkcancel="' + b.id + '" style="background:#101826">Cancella prenotazione</button>' : '') +
+          (b.status === 'confermata' && b.checkOut <= new Date().toISOString().slice(0, 10)
+            ? ' <button class="btn" type="button" data-review="' + b.id + '">⭐ Recensisci soggiorno</button><span id="rev-' + b.id + '"></span>'
+            : b.status === 'confermata' ? ' <small>⭐ Recensione disponibile dopo il check-out (' + b.checkOut + ').</small>' : '') + '</div>').join('') +
+        (hostReport ? '<h3>💶 Report ricavi confermati e task host</h3><div class="stats">' +
+          '<div><b>' + hostReport.revenue.confirmedCount + '</b>prenotazioni confermate</div>' +
+          '<div><b>' + hostReport.revenue.upcomingCount + '</b>in arrivo</div>' +
+          '<div><b>' + hostReport.revenue.pendingCount + '</b>richieste pendenti</div>' +
+          hostReport.revenue.byCurrency.map(c => '<div><b>' + money(c.grossTotal, c.currency) + '</b>ricavi confermati dichiarati (' + c.bookings + ' prenotazioni, ' + c.nights + ' notti)</div>').join('') +
+          '</div><p class="lead">' + esc(hostReport.revenue.note) + '</p>' +
+          '<h3>🧹 Task check-in / pulizie / risposte</h3>' +
+          (hostReport.tasks.map(t => '<div class="notif' + (t.done ? ' read' : '') + '">' +
+            (t.type === 'pulizie' ? '🧹' : t.type === 'checkin' ? '🔑' : '⏳') + ' <b>' + esc(t.date) + '</b> · ' + esc(t.label) +
+            ' · ' + esc(t.listingTitle) + ' <button class="btn" type="button" data-hosttask="' + esc(t.key) + '" data-done="' + (t.done ? '0' : '1') + '">' +
+            (t.done ? '↩️ Riapri' : '✔️ Fatto') + '</button></div>').join('') || '<p class="lead">Nessun task: compaiono da prenotazioni confermate e richieste pendenti.</p>') : '');
       $('omMyBox').innerHTML +=
         '<h3>🏠 Mia casa salvata (' + homes.length + ')</h3>' + (homes.map(h => '<div class="notif"><b>' + esc(h.label) + '</b> · ' + esc(h.city) + (h.zone ? ' · ' + esc(h.zone) : '') +
           (h.estimate ? '<br>Stima salvata: <b>' + money(h.estimate.value, 'EUR') + '</b>' + (h.estimate.basis ? ' · ' + esc(h.estimate.basis) : '') + ' · ' + new Date(h.estimate.at).toLocaleDateString('it-IT') : '<br>Nessuna stima salvata: usa Valutazione OM, OM non inventa valori.') +
@@ -483,7 +624,11 @@
           '<label class="check"><input type="checkbox" id="impConsent"> Consenso privacy</label>' +
           '<button class="go" type="submit">Importa annunci</button><div id="impOut" aria-live="polite"></div></form>' : '') +
         mine.listings.filter(L => L.operation === 'soggiorno').map(L =>
-          '<h3>📅 Calendario host: ' + esc(L.title) + '</h3><div class="notif">Bloccate: ' + ((L.blockedDates || []).map(d => d.from + '→' + d.to).join(' · ') || 'nessuna') +
+          '<h3>📅 Calendario host: ' + esc(L.title) + '</h3><div class="notif">' +
+          '<label>Mese <input type="month" class="hostCalMonth" data-hostcalmonth="' + L.id + '" value="' + new Date().toISOString().slice(0, 7) + '"></label> ' +
+          '<button class="btn" type="button" data-hostcal="' + L.id + '">Mostra calendario mensile</button>' +
+          '<div data-hostcalbox="' + L.id + '" style="margin:10px 0">Carico calendario…</div>' +
+          'Bloccate: ' + ((L.blockedDates || []).map(d => d.from + '→' + d.to).join(' · ') || 'nessuna') +
           '<br>Stagionali: ' + ((L.seasonalPrices || []).map(d => money(d.price, L.currency) + ' ' + d.from + '→' + d.to).join(' · ') || 'nessuno') +
           '<br>Sconti lunghi: ' + ((L.longStayDiscounts || []).map(d => '-' + d.pct + '% da ' + d.minNights + ' notti').join(' · ') || 'nessuno') +
           '<form class="omform" data-calform="' + L.id + '" style="grid-template-columns:repeat(auto-fit,minmax(150px,1fr))">' +
@@ -491,6 +636,9 @@
           '<div class="field"><label>Prezzo stagionale €</label><input class="calSeasonPrice" inputmode="numeric"></div>' +
           '<div class="field"><label>Stagione da</label><input type="date" class="calSeasonFrom"></div><div class="field"><label>Stagione a</label><input type="date" class="calSeasonTo"></div>' +
           '<div class="field"><label>Sconto lungo %</label><input class="calLongPct" inputmode="numeric"></div><div class="field"><label>da notti</label><input class="calLongNights" inputmode="numeric"></div>' +
+          '<div class="field"><label>Policy cancellazione</label><select class="calPolicy">' +
+          [['flessibile','Flessibile (gratuita fino a 1 giorno prima)'],['moderata','Moderata (gratuita fino a 5 giorni prima)'],['rigida','Rigida (gratuita fino a 14 giorni prima)']]
+            .map(o => '<option value="' + o[0] + '"' + ((L.cancellationPolicy || 'moderata') === o[0] ? ' selected' : '') + '>' + o[1] + '</option>').join('') + '</select></div>' +
           '<button class="go" type="submit">Salva calendario/prezzi</button></form>' +
           '<form class="omform" data-icalform="' + L.id + '" style="grid-template-columns:1fr"><div class="field"><label>Import iCal Airbnb/Booking (incolla .ics)</label><textarea class="icalText" rows="4" placeholder="BEGIN:VCALENDAR…"></textarea></div>' +
           '<button class="go" type="submit">Importa date occupate iCal</button><div class="icalOut" aria-live="polite"></div></form>' +
@@ -502,6 +650,68 @@
         try { await api('/api/messages', { method: 'POST', body: { replyToId: btn.dataset.reply, text } }); loadMy(); }
         catch (err) { alert(err.message); }
       });
+      document.querySelectorAll('[data-markread]').forEach(btn => btn.onclick = async () => {
+        try { await api('/api/messages/read', { method: 'POST', body: { threadId: btn.dataset.markread } }); } catch (e) { alert(e.message); }
+        loadMy();
+      });
+      document.querySelectorAll('[data-reportmsg]').forEach(btn => btn.onclick = async () => {
+        const reason = prompt('Perché segnali questa conversazione?');
+        if (!reason) return;
+        try { const r = await api('/api/messages/report', { method: 'POST', body: { messageId: btn.dataset.reportmsg, reason } }); alert(r.message); }
+        catch (e) { alert(e.message); }
+      });
+      document.querySelectorAll('[data-blockuser]').forEach(btn => btn.onclick = async () => {
+        if (!confirm('Bloccare questo utente? Non potrete più scrivervi tramite OM.')) return;
+        try { const r = await api('/api/users/block', { method: 'POST', body: { userId: btn.dataset.blockuser } }); alert(r.message); }
+        catch (e) { alert(e.message); }
+        loadMy();
+      });
+      document.querySelectorAll('[data-unblockuser]').forEach(btn => btn.onclick = async () => {
+        try { await api('/api/users/unblock', { method: 'POST', body: { userId: btn.dataset.unblockuser } }); } catch (e) { alert(e.message); }
+        loadMy();
+      });
+      document.querySelectorAll('[data-exportcsv]').forEach(btn => btn.onclick = async () => {
+        try {
+          const r = await fetch('/api/my/export/' + btn.dataset.exportcsv + '.csv', { headers: { authorization: 'Bearer ' + token } });
+          if (!r.ok) throw new Error('Export non riuscito.');
+          const a = document.createElement('a');
+          a.href = URL.createObjectURL(await r.blob());
+          a.download = 'om-' + (btn.dataset.exportcsv === 'listings' ? 'annunci' : 'eventi') + '.csv'; a.click(); URL.revokeObjectURL(a.href);
+        } catch (e) { alert(e.message); }
+      });
+      document.querySelectorAll('[data-hostcal]').forEach(btn => {
+        const box = document.querySelector('[data-hostcalbox="' + btn.dataset.hostcal + '"]');
+        const monthInput = document.querySelector('[data-hostcalmonth="' + btn.dataset.hostcal + '"]');
+        if (box) renderHostCalendar(btn.dataset.hostcal, monthInput ? monthInput.value : new Date().toISOString().slice(0, 7), box);
+        btn.onclick = () => { if (box) renderHostCalendar(btn.dataset.hostcal, monthInput.value, box); };
+        if (monthInput) monthInput.onchange = () => { if (box) renderHostCalendar(btn.dataset.hostcal, monthInput.value, box); };
+      });
+      document.querySelectorAll('[data-hosttask]').forEach(btn => btn.onclick = async () => {
+        try { await api('/api/my/host-tasks', { method: 'POST', body: { key: btn.dataset.hosttask, done: btn.dataset.done === '1' } }); }
+        catch (e) { alert(e.message); }
+        loadMy();
+      });
+      document.querySelectorAll('[data-bkcancel]').forEach(btn => btn.onclick = async () => {
+        if (!confirm('Cancellare questa prenotazione secondo la policy dichiarata? OM non ha incassato pagamenti.')) return;
+        try { const r = await api('/api/bookings/' + btn.dataset.bkcancel, { method: 'PATCH', body: { status: 'cancellata' } });
+          if (r.booking.cancellationOutcome) alert('Cancellata. Rimborso dichiarato ' + r.booking.cancellationOutcome.refundPct + '%. ' + r.booking.cancellationOutcome.note); }
+        catch (e) { alert(e.message); }
+        loadMy();
+      });
+      document.querySelectorAll('[data-reviewreply]').forEach(btn => btn.onclick = () => {
+        const text = prompt('Risposta pubblica come host:');
+        if (!text) return;
+        api('/api/reviews/' + btn.dataset.reviewreply + '/reply', { method: 'POST', body: { text } })
+          .then(() => loadMy()).catch(e => alert(e.message));
+      });
+      document.querySelectorAll('[data-reviewreport]').forEach(btn => btn.onclick = async () => {
+        const reason = prompt('Perché segnali questa recensione?');
+        if (!reason) return;
+        try { const r = await api('/api/reviews/' + btn.dataset.reviewreport + '/report', { method: 'POST', body: { reason } }); alert(r.message); }
+        catch (e) { alert(e.message); }
+        loadMy();
+      });
+      startChatPolling();
       document.querySelectorAll('[data-homedel]').forEach(btn => btn.onclick = async () => {
         if (!confirm('Eliminare questa casa salvata?')) return;
         await api('/api/my/homes/' + btn.dataset.homedel, { method: 'DELETE' }); loadMy();
@@ -526,7 +736,7 @@
         const seasonal = sp ? [{ price: sp, from: form.querySelector('.calSeasonFrom').value, to: form.querySelector('.calSeasonTo').value }] : (L.seasonalPrices || []);
         const pct = form.querySelector('.calLongPct').value;
         const discounts = pct ? [{ pct, minNights: form.querySelector('.calLongNights').value }] : (L.longStayDiscounts || []);
-        try { await api('/api/listings/' + form.dataset.calform + '/calendar', { method: 'PATCH', body: { blockedDates: blocked, seasonalPrices: seasonal, longStayDiscounts: discounts } }); loadMy(); loadStays(); }
+        try { await api('/api/listings/' + form.dataset.calform + '/calendar', { method: 'PATCH', body: { blockedDates: blocked, seasonalPrices: seasonal, longStayDiscounts: discounts, cancellationPolicy: form.querySelector('.calPolicy') ? form.querySelector('.calPolicy').value : undefined } }); loadMy(); loadStays(); }
         catch (err) { alert(err.message); } });
       document.querySelectorAll('[data-icalform]').forEach(form => form.onsubmit = async e => { e.preventDefault();
         try { const r = await api('/api/listings/' + form.dataset.icalform + '/calendar/import', { method: 'POST', body: { ics: form.querySelector('.icalText').value } });
@@ -555,6 +765,21 @@
       });
       document.querySelectorAll('[data-pause]').forEach(btn => btn.onclick = async () => {
         await api('/api/listings/' + btn.dataset.pause, { method: 'PATCH', body: { status: btn.dataset.status === 'pausa' ? 'pubblicato' : 'pausa' } });
+        loadMy(); loadListings(); loadStays();
+      });
+      document.querySelectorAll('[data-duplicate]').forEach(btn => btn.onclick = async () => {
+        try { const r = await api('/api/listings/' + btn.dataset.duplicate + '/duplicate', { method: 'POST' }); alert(r.note); }
+        catch (e) { alert(e.message); }
+        loadMy();
+      });
+      document.querySelectorAll('[data-renew]').forEach(btn => btn.onclick = async () => {
+        try { const r = await api('/api/listings/' + btn.dataset.renew + '/renew', { method: 'POST' }); alert(r.note); }
+        catch (e) { alert(e.message); }
+        loadMy(); loadListings(); loadStays();
+      });
+      document.querySelectorAll('[data-publishdraft]').forEach(btn => btn.onclick = async () => {
+        try { const r = await api('/api/listings/' + btn.dataset.publishdraft, { method: 'PATCH', body: { status: 'pubblicato' } }); alert(r.note || 'Bozza pubblicata su OM.'); }
+        catch (e) { alert(e.message + ' Apri Modifica, completa i dati e pubblica dalla scheda.'); }
         loadMy(); loadListings(); loadStays();
       });
       document.querySelectorAll('[data-favdel]').forEach(btn => btn.onclick = async () => {
@@ -586,10 +811,11 @@
       };
       document.querySelectorAll('[data-review]').forEach(btn => btn.onclick = () => {
         const box = $('rev-' + btn.dataset.review); if (!box) return;
-        box.innerHTML = ' <select class="revStars"><option value="5">⭐⭐⭐⭐⭐</option><option value="4">⭐⭐⭐⭐</option><option value="3">⭐⭐⭐</option><option value="2">⭐⭐</option><option value="1">⭐</option></select>' +
+        box.innerHTML = ' <select class="revStars"><option value="5">⭐⭐⭐⭐⭐</option><option value="4">⭐⭐⭐⭐</option><option value="3">⭐⭐⭐</option><option value="2">⭐⭐</option><option value="1">⭐</option></select> ' +
+          catSelects('revCat') +
           ' <input class="revText" placeholder="Com’è andato il soggiorno?" maxlength="1000"> <button class="btn" type="button" class="revGo">Invia recensione</button> <span class="revOut"></span>';
         box.querySelector('button').onclick = async () => {
-          try { await api('/api/reviews', { method: 'POST', body: { bookingId: btn.dataset.review, stars: box.querySelector('.revStars').value, text: box.querySelector('.revText').value } }); box.innerHTML = ' <b>✅ Recensione pubblicata, grazie.</b>'; loadListings(); }
+          try { await api('/api/reviews', { method: 'POST', body: { bookingId: btn.dataset.review, stars: box.querySelector('.revStars').value, categories: readCats(box), text: box.querySelector('.revText').value } }); box.innerHTML = ' <b>✅ Recensione pubblicata, grazie.</b>'; loadListings(); }
           catch (e) { box.querySelector('.revOut').textContent = e.message; }
         };
       });
@@ -644,11 +870,11 @@
   }
   const photoInput = $('pbPhotos');
   if (photoInput) photoInput.onchange = async () => {
-    const files = [...photoInput.files].slice(0, 20);
+    const files = [...photoInput.files].slice(0, 30);
     $('pbPhotoPreview').innerHTML = 'Preparo le foto…';
     const urls = await Promise.all(files.map(f => compressPhoto(f).catch(() => '')));
     $('pbPhotoPreview').innerHTML = urls.filter(Boolean).map(u => '<img src="' + u + '" alt="">').join('') +
-      '<span class="badge">' + urls.filter(Boolean).length + ' foto pronte</span>';
+      '<span class="badge">' + urls.filter(Boolean).length + ' foto pronte (max 30)' + (photoInput.files.length > 30 ? ': usate solo le prime 30' : '') + '</span>';
   };
   const geo = $('pbGeo');
   if (geo) geo.onclick = () => {
@@ -664,8 +890,32 @@
 
   // ---------- pubblicazione ----------
   const pub = $('omPublishForm');
-  if (pub) pub.onsubmit = async e => {
-    e.preventDefault();
+  let previewConfirmed = false;
+  function showPublishPreview() {
+    const box = $('pbPreview'); if (!box) return;
+    const v = id => ($(id) ? $(id).value : '');
+    const imgs = [...document.querySelectorAll('#pbPhotoPreview img')].map(i => i.src);
+    const price = parseItalianAmount(v('pbPrice'));
+    box.hidden = false;
+    box.innerHTML = '<div class="notif"><b>👁️ Anteprima annuncio (come lo vedranno gli utenti OM)</b>' +
+      (imgs.length ? '<div class="thumbs">' + imgs.map(u => '<img src="' + u + '" alt="">').join('') + '</div>' : '<p class="src">Nessuna foto caricata.</p>') +
+      '<div class="price">' + esc(v('pbCurrency') || 'EUR') + ' ' + groupNum(price) +
+      (v('pbOp') === 'soggiorno' ? ' / notte' : v('pbOp') === 'affitto' ? ' / mese' : '') + '</div>' +
+      '<h3>' + esc(v('pbTitle') || 'Titolo da inserire') + '</h3>' +
+      '<p>📍 ' + esc([v('pbZone'), v('pbCity'), v('pbCountry')].filter(Boolean).join(', ')) + '</p>' +
+      '<p>' + esc(v('pbDesc')) + '</p><p>' +
+      (v('pbSqm') ? '<span class="badge">📐 ' + esc(v('pbSqm')) + ' mq</span> ' : '') +
+      (v('pbRooms') ? '<span class="badge">🚪 ' + esc(v('pbRooms')) + ' vani</span> ' : '') +
+      (v('pbBathrooms') ? '<span class="badge">🛁 ' + esc(v('pbBathrooms')) + ' bagni</span> ' : '') +
+      (v('pbEnergy') ? '<span class="badge">⚡ Classe ' + esc(v('pbEnergy')) + '</span> ' : '') +
+      (v('pbCondition') ? '<span class="badge">' + esc(v('pbCondition')) + '</span> ' : '') +
+      (v('pbFurnished') === '1' ? '<span class="badge">Arredato</span> ' : v('pbFurnished') === '0' ? '<span class="badge">Non arredato</span> ' : '') +
+      '<span class="badge">Pubblicato da: ' + esc(v('pbPublisherType') || 'privato') + '</span></p>' +
+      '<p class="src">Controlla anteprima, poi premi di nuovo “Pubblica annuncio su OM” per confermare. Online 90 giorni, rinnovabile gratis.</p></div>';
+    box.scrollIntoView({ behavior: 'smooth', block: 'center' });
+  }
+  async function submitPublish(status) {
+    status = status === 'bozza' ? 'bozza' : 'pubblicato';
     const out = $('omPublishOut');
     saveSellDraft();
     if (!token || !user) {
@@ -674,24 +924,34 @@
       sellFlow.publishRole = opSel.value === 'soggiorno' ? 'host' : 'privato';
       sellFlow.sellOpen = false; saveSellFlow(); openAuth('register', { forSell: true }); return;
     }
-    out.textContent = editingId ? 'Salvo le modifiche…' : 'Pubblico su OM…';
+    if (status === 'pubblicato' && !previewConfirmed) {
+      showPublishPreview(); previewConfirmed = true;
+      out.innerHTML = '<b>Anteprima pronta qui sopra.</b> Se è tutto giusto premi di nuovo <b>Pubblica annuncio su OM</b> per confermare la pubblicazione.';
+      return;
+    }
+    out.textContent = status === 'bozza' ? 'Salvo bozza sul server OM…'
+      : editingId ? 'Salvo le modifiche…' : 'Pubblico su OM…';
     try {
-      const photos = await Promise.all([...$('pbPhotos').files].slice(0, 20).map(f => compressPhoto(f)));
+      const photos = await Promise.all([...$('pbPhotos').files].slice(0, 30).map(f => compressPhoto(f)));
       const videoData = $('pbVideoFile').files[0] ? await fileData($('pbVideoFile').files[0]) : '';
       const floorplan = $('pbFloorplanFile').files[0] ? await fileData($('pbFloorplanFile').files[0]) : '';
       const blocked = ($('pbBlockFrom').value && $('pbBlockTo').value) ? [{ from: $('pbBlockFrom').value, to: $('pbBlockTo').value }] : [];
       const payload = {
-        operation: opSel.value, type: $('pbType').value, title: $('pbTitle').value, description: $('pbDesc').value,
+        operation: opSel.value, type: opSel.value === 'soggiorno' ? ($('pbStayType') ? $('pbStayType').value : 'bnb') : $('pbType').value, stayType: opSel.value === 'soggiorno' && $('pbStayType') ? $('pbStayType').value : '', title: $('pbTitle').value, description: $('pbDesc').value,
         price: $('pbPrice').value, currency: $('pbCurrency').value, city: $('pbCity').value, zone: $('pbZone').value,
         country: $('pbCountry').value, address: $('pbAddress').value, lat: $('pbLat').value, lng: $('pbLng').value,
         sqm: $('pbSqm').value, rooms: $('pbRooms').value, bedrooms: $('pbBedrooms').value, bathrooms: $('pbBathrooms').value,
         floor: $('pbFloor').value, energyClass: $('pbEnergy').value,
+        condition: $('pbCondition') ? $('pbCondition').value : '',
+        furnished: $('pbFurnished') && $('pbFurnished').value ? $('pbFurnished').value === '1' : null,
+        publisherType: $('pbPublisherType') ? $('pbPublisherType').value : 'privato',
+        status,
         features: $('pbFeatures').value.split(',').map(s => s.trim()).filter(Boolean),
         photos, videoUrl: $('pbVideoUrl').value, videoData, floorplan, floorplanUrl: $('pbFloorplanUrl').value, tour360Url: $('pbTour360Url') ? $('pbTour360Url').value : '', visitExternalUrl: $('pbVisitUrl') ? $('pbVisitUrl').value : '', remoteVisit: $('pbRemoteVisit') ? $('pbRemoteVisit').checked : false,
-        cin: $('pbCin').value, maxGuests: $('pbGuests').value, beds: $('pbBeds').value, cleaningFee: $('pbCleaning').value,
+        cin: opSel.value === 'soggiorno' && ['italia', 'italy', 'it', ''].includes(($('pbCountry').value || '').trim().toLowerCase()) ? $('pbCin').value : '', maxGuests: $('pbGuests').value, beds: $('pbBeds').value, cleaningFee: $('pbCleaning').value,
         touristTaxPerPersonNight: $('pbTax').value, minNights: $('pbMinNights').value,
         checkIn: $('pbCheckIn').value, checkOut: $('pbCheckOut').value, houseRules: $('pbRules').value,
-        cancellation: $('pbCancellation').value, blockedDates: blocked,
+        cancellation: $('pbCancellation').value, cancellationPolicy: $('pbCancellationPolicy') ? $('pbCancellationPolicy').value : 'moderata', blockedDates: blocked,
         petsAllowed: $('pbPets') && $('pbPets').value ? $('pbPets').value === '1' : null,
         accessibility: $('pbAccessibility') ? $('pbAccessibility').value.split(',').map(x => x.trim()).filter(Boolean) : [],
         seasonalPrices: ($('pbSeasonPrice') && $('pbSeasonPrice').value && $('pbSeasonFrom').value && $('pbSeasonTo').value)
@@ -709,10 +969,17 @@
       const r = editingId
         ? await api('/api/listings/' + editingId, { method: 'PATCH', body: payload })
         : await api('/api/listings', { method: 'POST', body: payload });
+      if (status === 'bozza') {
+        editingId = r.listing.id; previewConfirmed = false;
+        out.innerHTML = '<b>💾 Bozza salvata sul server OM (non pubblica):</b> ' + esc(r.listing.title || 'senza titolo') +
+          '. La ritrovi in Area personale → I tuoi annunci; quando è pronta premi Pubblica.';
+        loadMy(); return;
+      }
       out.innerHTML = (editingId ? '<b>✅ Annuncio aggiornato su OM:</b> ' : '<b>✅ Annuncio pubblicato su OM:</b> ') + esc(r.listing.title) + ' · ' + esc(r.listing.city) +
-        ' · verifica in corso.' + (editingId ? '' : ' Utenti con scheda ricerca corrispondente avvisati: <b>' + r.matchesNotified + '</b>.') +
+        ' · verifica in corso. ' + esc(r.note || '') + (editingId ? '' : ' Utenti con scheda ricerca corrispondente avvisati: <b>' + r.matchesNotified + '</b>.') +
         ' <a href="/annuncio/' + r.listing.id + '" target="_blank" rel="noopener"><b>Pagina pubblica</b></a> <a href="#annunci-om"><b>Vedilo negli Annunci OM</b></a>';
-      editingId = '';
+      editingId = ''; previewConfirmed = false;
+      if ($('pbPreview')) $('pbPreview').hidden = true;
       loadListings(); loadStays(); loadMy();
       delete sellFlow.sellDraft; sellFlow.sellOpen = false; pendingSell = false; saveSellFlow();
       const doneOp = opSel.value; pub.reset();
@@ -724,7 +991,13 @@
       out.textContent = err.message;
       if (/registr|Accedi|Sessione/i.test(err.message)) { saveSellDraft(); setAuth('', null); pendingSell = true; sellFlow.publishOp = opSel.value; sellFlow.sellOpen = false; saveSellFlow(); openAuth('register', { forSell: true }); }
     }
-  };
+  }
+  if (pub) {
+    pub.onsubmit = e => { e.preventDefault(); submitPublish('pubblicato'); };
+    pub.addEventListener('input', () => { previewConfirmed = false; });
+    if ($('pbPreviewBtn')) $('pbPreviewBtn').onclick = () => { showPublishPreview(); previewConfirmed = true; };
+    if ($('pbDraftBtn')) $('pbDraftBtn').onclick = () => submitPublish('bozza');
+  }
 
   // ---------- schede annuncio / soggiorno ----------
   function videoEmbed(L) {
@@ -738,6 +1011,8 @@
     const opLabel = { vendita: 'Vendita', affitto: 'Affitto', soggiorno: 'Soggiorno B&B' }[L.operation];
     const price = money(L.price, L.currency) + (L.operation === 'soggiorno' ? ' / notte' : L.operation === 'affitto' ? ' / mese' : '');
     let total = '';
+    if (L.operation === 'soggiorno' && !(stayCtx && stayCtx.nights > 0))
+      total = '<p><small>Totale soggiorno: scegli check-in e check-out nella ricerca B&amp;B per vedere notti + pulizie + tassa di soggiorno.</small></p>';
     if (stayCtx && stayCtx.nights > 0) {
       let base = 0;
       for (let i = 0; i < stayCtx.nights; i++) { const day = new Date(Date.parse(stayCtx.checkIn) + i * 86400000).toISOString().slice(0, 10);
@@ -753,17 +1028,21 @@
     return '<article class="omcard">' +
       (L.photos && L.photos[0] ? '<img class="ph" src="' + L.photos[0] + '" alt="' + esc(L.title) + '" onerror="this.outerHTML=\'<div class=&quot;phPlaceholder&quot;><b>O<span>M</span></b><small>Foto non disponibile</small></div>\'">' : '<div class="phPlaceholder"><b>O<span>M</span></b><small>Foto non disponibile</small></div>') +
       (L.photos && L.photos.length > 1 ? '<div class="thumbs">' + L.photos.map(p => '<img src="' + p + '" alt="" onclick="this.closest(\'.omcard\').querySelector(\'.ph\').src=this.src">').join('') + '</div>' : '') +
-      '<div class="bd"><span class="badge">' + opLabel + ' · ' + esc(L.ownerRole) + (L.agencyName ? ' ' + esc(L.agencyName) : '') + '</span>' +
+      '<div class="bd"><span class="badge">' + opLabel + (L.operation === 'soggiorno' && (stayCtx && stayCtx.stayTypeLabel || L.type) ? ' · ' + esc(stayCtx && stayCtx.stayTypeLabel || L.type) : '') + ' · ' + esc(L.publisherLabel || L.publisherType || L.ownerRole) + (L.agencyName ? ' ' + esc(L.agencyName) : '') + '</span>' +
       '<div class="price">' + price + '</div><h3>' + esc(L.title) + '</h3>' +
       '<p>📍 ' + esc([L.zone, L.city, L.country].filter(Boolean).join(', ')) + (L.locationNote ? ' <small>(' + esc(L.locationNote) + ')</small>' : '') + '</p>' +
       '<p>' + esc(L.description) + '</p>' +
       '<div>' + (L.sqm ? '<span class="badge">📐 ' + L.sqm + ' mq</span>' : '') + (L.rooms ? '<span class="badge">🚪 ' + L.rooms + ' vani</span>' : '') +
       (L.bedrooms ? '<span class="badge">🛏️ ' + L.bedrooms + ' camere</span>' : '') + (L.bathrooms ? '<span class="badge">🚿 ' + L.bathrooms + (L.bathrooms === 1 ? ' bagno' : ' bagni') + '</span>' : '') +
-      (L.maxGuests ? '<span class="badge">👥 max ' + L.maxGuests + ' ospiti</span>' : '') + (L.energyClass ? '<span class="badge">⚡ ' + esc(L.energyClass) + '</span>' : '') +
+      (L.maxGuests ? '<span class="badge">👥 max ' + L.maxGuests + ' ospiti</span>' : '') + (L.energyClass ? '<span class="badge">⚡ Classe ' + esc(L.energyClass) + '</span>' : '') +
+      (L.condition ? '<span class="badge">' + esc(L.condition) + '</span>' : '') +
+      (L.furnished === true ? '<span class="badge">Arredato</span>' : L.furnished === false ? '<span class="badge">Non arredato</span>' : '') +
       (L.features || []).map(f => '<span class="badge">' + esc(f) + '</span>').join('') + '</div>' +
       (L.ownerVerified ? '<p><span class="badge">✅ Verificato OM (email + telefono)</span></p>' : '<p class="src">Inserzionista: ' + (L.ownerEmailVerified ? 'email verificata' : 'email non verificata') + ' · ' + (L.ownerPhoneVerified ? 'telefono verificato' : 'telefono non verificato') + '</p>') +
       (L.operation === 'soggiorno' ? '<p>' + (L.checkIn ? '🕒 Check-in ' + esc(L.checkIn) + ' · ' : '') + (L.checkOut ? 'Check-out ' + esc(L.checkOut) + '<br>' : '') +
-        (L.houseRules ? '📋 Regole: ' + esc(L.houseRules) + '<br>' : '') + (L.cancellation ? '↩️ Cancellazione: ' + esc(L.cancellation) + '<br>' : '') +
+        (L.houseRules ? '📋 Regole: ' + esc(L.houseRules) + '<br>' : '') +
+        '↩️ ' + esc(L.cancellationTerms || ('Cancellazione: ' + (L.cancellation || 'moderata (default OM)'))) + '<br>' +
+        (L.cancellation ? '<small>Nota host: ' + esc(L.cancellation) + '</small><br>' : '') +
         (L.petsAllowed === true ? '🐾 Animali ammessi<br>' : L.petsAllowed === false ? '🐾 Animali non ammessi<br>' : '') +
         ((L.accessibility || []).length ? '♿ Accessibilità: ' + esc(L.accessibility.join(', ')) + '<br>' : '') +
         ((L.seasonalPrices || []).length ? '📅 Prezzi stagionali: ' + L.seasonalPrices.map(d => money(d.price, L.currency) + '/notte ' + d.from + '→' + d.to).join(' · ') + '<br>' : '') +
@@ -778,10 +1057,21 @@
       (wa ? '<a href="https://wa.me/' + wa + '?text=' + encodeURIComponent('Ciao, ho visto su OM: ' + L.title) + '" target="_blank" rel="noopener">💬 WhatsApp</a>' : '') +
       (L.contactEmail ? '<a href="mailto:' + esc(L.contactEmail) + '?subject=' + encodeURIComponent('OM: ' + L.title) + '">✉️ Email</a>' : '<a href="#richiesta-servizio">✉️ Richiesta a OM</a>') + '</p>' +
       '<button class="btn" type="button" data-msg="' + L.id + '" style="background:#101826">✉️ Messaggio tramite OM</button><div id="msg-' + L.id + '"></div> ' +
+      '<button class="btn" type="button" data-advreview="' + L.id + '">⭐ Recensisci inserzionista</button><div id="advrev-' + L.id + '"></div> ' +
       (L.remoteVisit ? '<button class="btn" type="button" data-visit="' + L.id + '">🎥 Richiedi visita a distanza</button><div id="visit-' + L.id + '"></div> ' : '') +
       '<a class="btn" href="https://wa.me/?text=' + encodeURIComponent('Guarda su OM: ' + L.title + ' ' + location.origin + '/annuncio/' + L.id) + '" target="_blank" rel="noopener">💬 Condividi</a> ' +
       (L.operation === 'soggiorno' ? '<button class="btn" type="button" data-book="' + L.id + '">Richiedi prenotazione</button><div id="book-' + L.id + '"></div>' : '') +
-      '<p class="src">Pubblicato su OM da ' + esc(L.ownerName) + ' · ' + esc(L.moderation) +
+      ((L.priceHistory && L.priceHistory.length > 1)
+        ? '<p class="src">📉 Storico prezzo OM: ' + L.priceHistory.map(h =>
+            new Date(h.at).toLocaleDateString('it-IT') + ' ' + money(h.price, h.currency || L.currency)).join(' → ') + '</p>' : '') +
+      (L.operation === 'vendita' && L.price && (!L.currency || L.currency === 'EUR')
+        ? '<p>🏦 Rata mutuo stimata circa <b>' + money(Math.round((L.price * 0.8) * (0.035 / 12) / (1 - Math.pow(1 + 0.035 / 12, -300))), 'EUR') +
+          '/mese</b> (anticipo 20%, 25 anni, TAN 3,5% esempio) · <a href="#mutuo" data-mortgage="' + Math.round(L.price) + '"><b>Calcola con prezzo precompilato</b></a></p>' : '') +
+      '<p class="src">Pubblicato su OM da ' + esc(L.ownerName) +
+      (L.publishedAt ? ' il ' + new Date(L.publishedAt).toLocaleDateString('it-IT') : '') +
+      (L.updatedAt ? ' · ultimo aggiornamento ' + new Date(L.updatedAt).toLocaleDateString('it-IT') : '') +
+      (L.expiresAt ? ' · online fino al ' + new Date(L.expiresAt).toLocaleDateString('it-IT') : '') +
+      ' · ' + esc(L.moderation) +
       ' · <a href="#" data-report="' + L.id + '">Segnala annuncio</a></p></div></article>';
   }
   function renderMyHomes(homes) {
@@ -793,9 +1083,38 @@
       : '<p class="lead">Nessuna casa salvata: aggiungila dalla tua area OM qui sotto.</p>';
   }
   function bindCards(root) {
+    root.querySelectorAll('.omcard').forEach(cardEl => {
+      const imgs = [...cardEl.querySelectorAll('img.ph, .thumbs img')];
+      const photos = [...new Set(imgs.map(i => i.src).filter(Boolean))];
+      imgs.forEach(img => {
+        img.style.cursor = 'zoom-in';
+        img.title = 'Apri galleria a schermo intero';
+        img.onclick = () => {
+          const idx = Math.max(0, photos.indexOf(img.src));
+          if (window.omOpenLightbox) { window.omGallery = { photos, idx, title: img.alt || 'Foto annuncio OM' }; window.omOpenLightbox(idx); }
+          else window.open(img.src, '_blank', 'noopener');
+        };
+      });
+    });
+    root.querySelectorAll('[data-mortgage]').forEach(a => a.onclick = e => {
+      e.preventDefault();
+      if (window.omMortgagePrefill) window.omMortgagePrefill(parseFloat(a.dataset.mortgage));
+    });
     root.querySelectorAll('[data-reviews]').forEach(async box => {
       try { const d = await api('/api/reviews?listingId=' + encodeURIComponent(box.dataset.reviews));
-        box.innerHTML = d.reviews.map(r => '<p class="src">' + '⭐'.repeat(r.stars) + ' ' + esc(r.text) + ' — ' + esc(r.guestName) + '<br><small>' + esc(r.translationNote || '') + '</small></p>').join('');
+        box.innerHTML = d.reviews.map(r => '<p class="src">' + '⭐'.repeat(r.stars) + ' ' + esc(r.text) + ' — ' + esc(r.guestName) +
+          ' · base verificata: ' + esc(r.verifiedBasis || 'soggiorno') + catText(r) +
+          (r.hostReply ? '<br>↩️ Risposta host: ' + esc(r.hostReply.text) : '') +
+          '<br><small>' + esc(r.translationNote || '') + '</small> <a href="#" data-reviewreportpub="' + r.id + '">Segnala recensione</a></p>').join('') +
+          (d.categoryAverages && Object.keys(d.categoryAverages).length
+            ? '<p class="src">Medie categorie: ' + REV_CATS.filter(c => d.categoryAverages[c[0]]).map(c => c[1] + ' ' + String(d.categoryAverages[c[0]]).replace('.', ',') + '/5').join(' · ') + '</p>' : '');
+        box.querySelectorAll('[data-reviewreportpub]').forEach(a => a.onclick = async e => {
+          e.preventDefault();
+          const reason = prompt('Perché segnali questa recensione?');
+          if (!reason) return;
+          try { const r = await api('/api/reviews/' + a.dataset.reviewreportpub + '/report', { method: 'POST', body: { reason } }); a.textContent = r.message; }
+          catch (err) { a.textContent = err.message; }
+        });
       } catch (e) {}
     });
     root.querySelectorAll('[data-msg]').forEach(btn => btn.onclick = () => {
@@ -808,6 +1127,22 @@
         e.preventDefault();
         const out = box.querySelector('.msgOut'); out.textContent = 'Invio…';
         try { const r = await api('/api/messages', { method: 'POST', body: { listingId: btn.dataset.msg, text: box.querySelector('.msgText').value } }); out.innerHTML = '<b>✅ ' + esc(r.note) + '</b>'; }
+        catch (err) { out.textContent = err.message; }
+      };
+    });
+    root.querySelectorAll('[data-advreview]').forEach(btn => btn.onclick = () => {
+      const box = $('advrev-' + btn.dataset.advreview); if (!box) return;
+      if (!token) { box.innerHTML = '<p class="lead">Accedi o crea un account gratis: puoi recensire l’inserzionista dopo un contatto tramite OM o una visita confermata.</p>'; if (window.omOpenAuth) window.omOpenAuth('register'); return; }
+      box.innerHTML = '<form class="omform" style="grid-template-columns:1fr;box-shadow:none;padding:10px 0">' +
+        '<div class="field"><label>Valutazione inserzionista (solo dopo contatto o visita verificata)</label>' +
+        '<select class="advStars"><option value="5">⭐⭐⭐⭐⭐</option><option value="4">⭐⭐⭐⭐</option><option value="3">⭐⭐⭐</option><option value="2">⭐⭐</option><option value="1">⭐</option></select> ' + catSelects('advCat') + '</div>' +
+        '<div class="field"><label>Recensione</label><textarea class="advText" rows="3" maxlength="1000" placeholder="Com’è andata con l’inserzionista?"></textarea></div>' +
+        '<button class="go" type="submit" style="padding:13px">Invia recensione inserzionista</button><div class="advOut" aria-live="polite"></div></form>';
+      box.querySelector('form').onsubmit = async e => {
+        e.preventDefault(); const out = box.querySelector('.advOut'); out.textContent = 'Invio…';
+        try { await api('/api/reviews/advertiser', { method: 'POST', body: { listingId: btn.dataset.advreview,
+          stars: box.querySelector('.advStars').value, categories: readCats(box), text: box.querySelector('.advText').value } });
+          out.innerHTML = '<b>✅ Recensione inserzionista pubblicata, grazie.</b>'; loadListings(); }
         catch (err) { out.textContent = err.message; }
       };
     });
@@ -847,6 +1182,7 @@
         '<div class="field"><label>Email</label><input class="bkEmail" type="email" value="' + esc(user ? user.email : '') + '" required></div>' +
         '<div class="field"><label>Telefono</label><input class="bkPhone"></div>' +
         '<div class="field"><label>Messaggio all’host</label><input class="bkMsg" placeholder="Arriviamo nel pomeriggio…"></div>' +
+        '<p class="lead">La richiesta scade automaticamente dopo 48 ore senza risposta dell’host. Pagamenti Stripe predisposti ma non attivi: nessun pagamento online, nessun hold.</p>' +
         '<button class="go" type="submit" style="padding:13px">Invia richiesta all’host</button><div class="bkOut" aria-live="polite"></div></form>';
       box.querySelector('form').onsubmit = async e => {
         e.preventDefault();
@@ -880,11 +1216,14 @@
       : '<div class="price">Prezzo non indicato nella fonte</div><p class="src">' + esc(r.priceNote || 'Prezzo non indicato nella fonte: verifica prezzo e disponibilità sul sito originale.') + '</p>';
     const total = (ctx.nights > 0 && r.totalEstimate)
       ? '<p><b>Totale stimato ' + ctx.nights + ' notti: ' + money(r.totalEstimate, r.currency) + '</b>' +
-        '<br><small>pulizie, tasse e disponibilità da verificare sul sito originale</small></p>' : '';
+        '<br><small>' + esc(r.totalNote || 'pulizie, tasse e disponibilità da verificare sul sito originale') + '</small></p>'
+      : '<p><small>' + esc(r.totalNote || 'Totale non indicato nella fonte: verifica sul sito originale.') + '</small></p>';
     return '<article class="omcard">' +
       (r.image ? '<img class="ph" src="' + esc(r.image) + '" alt="' + esc(r.title) + '" loading="lazy" onerror="this.outerHTML=\'<div class=&quot;phPlaceholder&quot;><b>O<span>M</span></b><small>Foto nell’annuncio originale</small></div>\'">' : '<div class="phPlaceholder"><b>O<span>M</span></b><small>Foto nell’annuncio originale</small></div>') +
       '<div class="bd"><span class="badge">🌍 ' + esc(r.source) + '</span>' +
-      (r.rating ? '<span class="badge">⭐ ' + String(r.rating).replace('.', ',') + '</span>' : '') +
+      (r.stayTypeLabel ? '<span class="badge">' + esc(r.stayTypeLabel) + '</span>' : '') +
+      (r.rating ? '<span class="badge">⭐ ' + String(r.rating).replace('.', ',') + '</span>' : '<span class="badge">⭐ valutazione non indicata</span>') +
+      (r.distanceKm != null ? '<span class="badge">📍 ' + String(r.distanceKm).replace('.', ',') + ' km dal centro (fonte)</span>' : '<span class="badge">📍 distanza non indicata</span>') +
       (r.maxGuests ? '<span class="badge">👥 max ' + r.maxGuests + ' ospiti</span>' : '') + (r.bedrooms ? '<span class="badge">🛏️ ' + r.bedrooms + ' camere</span>' : '') + ((r.unknownFilters && r.unknownFilters.length) ? '<span class="badge">⚠️ Da verificare: ' + esc(r.unknownFilters.join(', ')) + '</span>' : '') +
       price + '<h3>' + esc(r.title) + '</h3>' +
       (r.description ? '<p>' + esc(r.description) + '</p>' : '') + total +
@@ -894,11 +1233,15 @@
   }
   async function loadStays() {
     const box = $('omStays'), head = $('omStaysHead'); if (!box) return;
-    const city = $('stCity').value.trim(), guests = (parseInt(($('stAdults')||{}).value)||2) + (parseInt(($('stChildren')||{}).value)||0); if($('stGuests'))$('stGuests').value=guests;
+    const city = $('stCity').value.trim();
+    const adults = parseInt(($('stAdults') || {}).value) || 2, children = parseInt(($('stChildren') || {}).value) || 0;
+    const guests = adults + children; if ($('stGuests')) $('stGuests').value = guests;
     const checkIn = $('stIn').value, checkOut = $('stOut').value, budget = $('stBudget').value.trim();
-    const q = new URLSearchParams({ guests: String(guests) });
+    const q = new URLSearchParams({ guests: String(guests), adults: String(adults), children: String(children) });
     if (city) q.set('city', city);
-    const budgetNum=budget.replace(/[^0-9.,]/g,'').replace(',','.'); if (budgetNum) q.set('budgetMax', budgetNum);
+    const budgetNum = parseItalianAmount(budget); if (budgetNum) q.set('budgetMax', String(budgetNum));
+    if ($('stRatingMin') && $('stRatingMin').value) q.set('ratingMin', $('stRatingMin').value);
+    if ($('stDistanceMax') && $('stDistanceMax').value.trim()) { const dm = parseItalianAmount($('stDistanceMax').value); if (dm) q.set('distanceMaxKm', String(dm)); }
     if ($('stType') && $('stType').value) q.set('type', $('stType').value);
     if ($('stSort') && $('stSort').value) q.set('sort', $('stSort').value);
     if ($('stBedrooms') && $('stBedrooms').value) q.set('bedroomsMin', $('stBedrooms').value);
@@ -919,37 +1262,48 @@
       if (head) head.innerHTML = city
         ? '<p class="lead"><b>' + d.count + ' soggiorni per ' + esc(d.city) + '</b> (' + d.omCount + ' su OM · ' +
           d.externalCount + ' da ' + Math.max(0, (d.sources || []).length - (d.omCount ? 1 : 0)) + ' portali esterni)' +
-          (nights ? ' · ' + nights + ' notti · ' + guests + ' ospiti' : '') + '<br><small>' + esc(d.note) + '</small></p>' +
+          (nights ? ' · ' + nights + ' notti · ' + adults + ' adulti' + (children ? ' + ' + children + ' bambini' : '') : '') + '<br><small>' + esc(d.note) + (d.sortNote ? ' ' + esc(d.sortNote) : '') + '</small></p>' +
           (portalBtns ? '<p class="acts">' + portalBtns + '</p>' : '')
         : '<p class="lead">' + esc(d.note) + '</p>';
       box.innerHTML = d.results.length ? d.results.map(r => r.kind === 'om'
-        ? card(r.listing, nights > 0 ? { nights, guests, checkIn: d.checkIn } : null)
+        ? card(r.listing, { nights, guests, checkIn: d.checkIn, stayTypeLabel: r.stayTypeLabel, rating: r.rating, distanceKm: r.distanceKm })
         : externalStayCard(r, { nights, guests })).join('')
         : (city ? '<p class="lead">' + esc(d.note || ('Nessuna scheda soggiorno utilizzabile restituita dalle fonti per ' + city + ': non significa che non esistano soggiorni; prova i portali qui sopra o un’altra destinazione.')) + ' Sei un host? <a href="#" onclick="return window.omOpenPublish?window.omOpenPublish(\'soggiorno\',{role:\'host\'}):false"><b>Pubblica il tuo B&amp;B gratis su OM.</b></a></p>' : '');
       bindCards(box);
     } catch (e) {
-      if (head) head.innerHTML = '';
+      if (head) { head.innerHTML = '<p class="lead"><b>Ricerca soggiorni non riuscita:</b> ' + esc(e.message) + ' Riprova tra poco.</p>'; head.scrollIntoView({ behavior: 'smooth', block: 'start' }); }
       box.innerHTML = '<p class="lead"><b>Ricerca soggiorni non riuscita:</b> ' + esc(e.message) + ' Riprova tra poco.</p>';
     }
   }
   const lg = $('omListGo'); if (lg) lg.onclick = loadListings;
   if ($('omListCity')) $('omListCity').addEventListener('keydown', e => { if (e.key === 'Enter') { e.preventDefault(); loadListings(); } });
   if ($('omListOp')) $('omListOp').addEventListener('change', loadListings);
-  const sf = $('omStayForm');
-  if (sf) sf.onsubmit = e => {
-    e.preventDefault();
+  // Validazione unica per invio e chip destinazione: le chip non bypassano
+  // più date/destinazione. Errori visibili vicino ai risultati + scroll lì.
+  function staySearchError(msg, focusId) {
+    const html = '<p class="lead"><b>' + esc(msg) + '</b></p>';
+    if ($('omStaysHead')) $('omStaysHead').innerHTML = html;
+    if ($('omStays')) $('omStays').innerHTML = html;
+    const head = $('omStaysHead'); if (head) head.scrollIntoView({ behavior: 'smooth', block: 'start' });
+    if (focusId && $(focusId)) $(focusId).focus();
+    return false;
+  }
+  function validateStaySearch() {
+    if (!$('stCity').value.trim())
+      return staySearchError('Destinazione obbligatoria: scrivi dove vuoi soggiornare (es. Roma, Molfetta, Dubai) oppure tocca una destinazione qui sotto.', 'stCity');
     const ci = $('stIn').value, co = $('stOut').value;
-    const todayIso=new Date().toLocaleDateString('en-CA'); if ((ci && !co) || (!ci && co) || (ci && co && co <= ci) || (ci && ci < todayIso)) {
-      $('omStays').innerHTML = '<p class="lead"><b>Date non valide:</b> scegli check-in da oggi in poi e check-out dopo il check-in.</p>';
-      return;
-    }
-    if (!$('stCity').value.trim()) {
-      $('omStaysHead').innerHTML = '<p class="lead"><b>Scrivi la destinazione</b> (es. Roma, Molfetta, Dubai) oppure tocca una destinazione qui sopra.</p>';
-      $('stCity').focus(); return;
-    }
-    loadStays();
-    const bp=$('bnbPanel')||$('ricerca'); if(bp)bp.scrollIntoView({ behavior: 'smooth' });
-  };
+    const todayIso = new Date().toLocaleDateString('en-CA');
+    if ((ci && !co) || (!ci && co) || (ci && co && co <= ci) || (ci && ci < todayIso))
+      return staySearchError('Date non valide: scegli check-in da oggi in poi e check-out dopo il check-in.', 'stIn');
+    return true;
+  }
+  function runStaySearch() {
+    if (!validateStaySearch()) return false;
+    loadStays(); // loadStays scorre ai risultati, mai indietro al pannello
+    return true;
+  }
+  const sf = $('omStayForm');
+  if (sf) sf.onsubmit = e => { e.preventDefault(); runStaySearch(); };
 
   // ---------- servizi OM: preset + modulo richiesta ----------
   document.querySelectorAll('[data-service]').forEach(a => a.addEventListener('click', () => {
@@ -995,7 +1349,7 @@
     const chips = $('stChips');
     if (chips) ['Roma', 'Milano', 'Molfetta', 'Venezia', 'Firenze', 'Napoli', 'Dubai', 'Londra', 'Parigi', 'Barcellona'].forEach(c => {
       const b = document.createElement('button'); b.type = 'button'; b.textContent = c;
-      b.onclick = () => { $('stCity').value = c; loadStays(); };
+      b.onclick = () => { $('stCity').value = c; runStaySearch(); };
       chips.appendChild(b);
     });
     const today = new Date(), iso = d => d.toISOString().slice(0, 10);

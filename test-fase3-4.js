@@ -128,11 +128,12 @@ async function req(base, method, p, body, token) {
     const revEarly = await req(base, 'POST', '/api/reviews', { bookingId: bk.j.booking.id, stars: 5, text: 'Soggiorno bellissimo, host gentile.' }, guest.j.token);
     eq('recensione prima conferma rifiutata', revEarly.status, 400);
     eq('host conferma', (await req(base, 'PATCH', '/api/bookings/' + bk.j.booking.id, { status: 'confermata' }, host.j.token)).status, 200);
+    // MASTER360 P4-6: recensione solo dopo checkout (qui checkout futuro)
     const rev = await req(base, 'POST', '/api/reviews', { bookingId: bk.j.booking.id, stars: 5, text: 'Soggiorno bellissimo, host gentile.' }, guest.j.token);
-    eq('recensione dopo conferma', rev.status, 201);
-    eq('recensione doppia rifiutata', (await req(base, 'POST', '/api/reviews', { bookingId: bk.j.booking.id, stars: 4, text: 'Seconda recensione non consentita.' }, guest.j.token)).status, 409);
+    eq('recensione prima checkout rifiutata', rev.status, 400);
+    has('recensione dopo checkout dichiarato', rev.j.error, 'dopo il check-out');
     const revs = await req(base, 'GET', '/api/reviews?listingId=' + stayId);
-    has('traduzione non attiva dichiarata', revs.j.reviews[0].translationNote, 'non attiva');
+    eq('nessuna recensione prematura pubblicata', revs.j.reviews.length, 0);
 
     // segnalazione con motivo + duplicato automatico
     eq('segnalazione senza motivo rifiutata', (await req(base, 'POST', '/api/listings/' + stayId + '/report', { reason: '' }, guest.j.token)).status, 400);

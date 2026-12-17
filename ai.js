@@ -7,7 +7,7 @@ const FEATURES=[
  ['terrazzo',/terrazz|terrace|terraza|terrasse|dachterrasse/],['balcone',/balcon|balcony|balkon/],['cantina',/cantina|cellar|keller|cave|bodega|trastero/],
  ['giardino',/giardin|garden|jardin|garten/],['piscina',/piscin|pool|piscine|schwimmbad/],
  ['ascensore',/ascensor|elevator|lift|ascenseur|aufzug|fahrstuhl/],['posto auto',/posto auto|garage|parking|parcheggio|estacionamiento|parkplatz|stellplatz|box auto/],
- ['arredato',/arredat|furnished|amueblado|meuble|moblier/],['vista mare',/vista mare|sea view|vista al mar|vue mer|meerblick|vicino al mare|near the sea|cerca del mar|pres de la mer|nahe am meer/],
+ ['arredato',/arredat|furnished|amueblado|meuble|moblier/],['vista mare',/vista mare|sea view|vista al mar|vue mer|meerblick|vicino al mare|near the sea|cerca del mar|pres de la mer|nahe am meer|\bmare\b|\bsea\b|\bmar\b|\bmer\b|\bmeer\b/],
  ['camino',/camin|fireplace|chimenea|cheminee|kamin/],['parquet',/parquet|hardwood|parkett/],
  ['luminoso',/luminos|bright|luminieux|hell/],['ristrutturato',/ristrutturat|renovated|reformado|renove|renoviert|saniert/],
  ['piano alto',/piano alto|top floor|ultimo piano|dernier etage|oberste etage|letzte etage/],['aria condizionata',/aria condizionata|air conditioning|aire acondicionado|climatisation|klimaanlage/],
@@ -17,7 +17,9 @@ const ROOMWORDS={monolocale:1,bilocale:2,trilocale:3,quadrilocale:4,studio:1};
 function parseAmount(t){
   // "massimo 180.000", "max 180k", "hasta 200 mil", "up to 250,000", "budget 150000"
   const m=t.match(/(?:massimo|max|sotto|fino a|non oltre|hasta|up to|under|below|budget|entro|meno di|no mas de|jusqu'?\s*a|moins de|maximal|bis zu|unter|hochstens)\s*(?:€|eur|euro|\$|£)?\s*([\d][\d.,\s]*)\s*(k|mila|mil|mille|thousand|tausend)?/)
-        || t.match(/(?:€|eur)\s*([\d][\d.,\s]*)\s*(k|mila|mil)?/);
+        || t.match(/(?:€|eur)\s*([\d][\d.,\s]*)\s*(k|mila|mil)?/)
+        || t.match(/\b(\d+(?:[.,]\d+)?)\s*(k|mila|mil)\b/)
+        || t.match(/\b(\d{1,3}(?:[.,]\d{3})+|\d{5,})\b/);
   if(!m)return 0;
   let v=m[1].replace(/\s/g,'').replace(/[.,](?=\d{3}\b)/g,'').replace(',','.');
   let n=parseFloat(v); if(!n)return 0;
@@ -172,18 +174,112 @@ function purchaseCostsIT({price,primaCasa=true,notaryPct=1.5,agencyPct=3}){
     note:'Stima indicativa per acquisto da privato in Italia (imposta di registro '+(primaCasa?'2% prima casa':'9%')+', min. €1.000; ipotecaria e catastale €50 ciascuna). Notaio e agenzia sono percentuali modificabili. Verifica sempre con notaio e OM.'};
 }
 
-function investment({price,rentMonthly,costsPct=20,vacancyPct=5,years=10,appreciationPct=2,initialCosts=0}){
-  price=+price;rentMonthly=+rentMonthly;costsPct=+costsPct;vacancyPct=+vacancyPct;years=+years;appreciationPct=+appreciationPct;initialCosts=+initialCosts||0;
-  if(!(price>0&&price<1e10&&rentMonthly>=0&&rentMonthly<1e7&&costsPct>=0&&costsPct<=90&&vacancyPct>=0&&vacancyPct<=90&&years>=1&&years<=50&&appreciationPct>=-10&&appreciationPct<=20&&initialCosts>=0))
+function investment({price,rentMonthly,costsPct=20,vacancyPct=5,years=10,appreciationPct=2,initialCosts=0,taxPct=0}){
+  price=+price;rentMonthly=+rentMonthly;costsPct=+costsPct;vacancyPct=+vacancyPct;years=+years;appreciationPct=+appreciationPct;initialCosts=+initialCosts||0;taxPct=(taxPct==null||taxPct==='')?0:+taxPct;
+  if(!(price>0&&price<1e10&&rentMonthly>=0&&rentMonthly<1e7&&costsPct>=0&&costsPct<=90&&vacancyPct>=0&&vacancyPct<=90&&years>=1&&years<=50&&appreciationPct>=-10&&appreciationPct<=20&&initialCosts>=0&&taxPct>=0&&taxPct<=90))
     return {error:'Dati investimento non validi'};
-  const grossYear=rentMonthly*12, effective=grossYear*(1-vacancyPct/100), costs=effective*costsPct/100, netYear=effective-costs;
-  const totalIn=price+initialCosts, futureValue=price*Math.pow(1+appreciationPct/100,years);
-  const scenario=(rentMul,appr)=>{const ny=rentMonthly*12*rentMul*(1-vacancyPct/100)*(1-costsPct/100);
-    return {netYear:Math.round(ny),netYieldPct:Math.round(ny/totalIn*10000)/100,futureValue:Math.round(price*Math.pow(1+appr/100,years))}};
-  return {grossYear:Math.round(grossYear),effectiveYear:Math.round(effective),costsYear:Math.round(costs),netYear:Math.round(netYear),
-    netMonthly:Math.round(netYear/12),grossYieldPct:Math.round(grossYear/totalIn*10000)/100,netYieldPct:Math.round(netYear/totalIn*10000)/100,
-    paybackYears:netYear>0?Math.round(totalIn/netYear*10)/10:null,futureValue:Math.round(futureValue),
-    totalNetRent:Math.round(netYear*years),scenarios:{prudente:scenario(0.85,Math.max(appreciationPct-2,-5)),medio:scenario(1,appreciationPct),ottimistico:scenario(1.15,appreciationPct+2)},
-    note:'Simulazione indicativa con i dati inseriti: non è una promessa di rendimento. Imposte, mutuo e costi reali vanno verificati caso per caso con OM.'};
+  const totalIn=price+initialCosts;
+  // Cashflow netto dichiarato: affitto lordo -> sfitto -> spese -> imposte
+  // (aliquota % inserita dall'utente sul netto dopo spese: OM non applica
+  // aliquote di legge inventate, es. cedolare/IRPEF vanno verificate).
+  const calc=(rentMul,vac,cost,appr)=>{
+    const gross=rentMonthly*12*rentMul, eff=gross*(1-vac/100), costs=eff*cost/100;
+    const beforeTax=eff-costs, tax=Math.max(0,beforeTax)*taxPct/100, net=beforeTax-tax;
+    const fv=price*Math.pow(1+appr/100,years);
+    return {grossYear:Math.round(gross),effectiveYear:Math.round(eff),costsYear:Math.round(costs),
+      taxYear:Math.round(tax),netYear:Math.round(net),netMonthly:Math.round(net/12),
+      cashflowMonthly:Math.round(net/12),netYieldPct:Math.round(net/totalIn*10000)/100,
+      roiPct:Math.round(net/totalIn*10000)/100,futureValue:Math.round(fv),
+      totalNetRent:Math.round(net*years),
+      totalReturnPct:Math.round(((net*years)+(fv-price))/totalIn*10000)/100,
+      paybackYears:net>0?Math.round(totalIn/net*10)/10:null,
+      assumptions:{rentMultiplier:rentMul,vacancyPct:Math.round(vac*10)/10,costsPct:Math.round(cost*10)/10,taxPct,appreciationPct:Math.round(appr*10)/10}};
+  };
+  const base=calc(1,vacancyPct,costsPct,appreciationPct);
+  const scenarios={
+    prudente:calc(0.85,Math.min(vacancyPct+5,90),Math.min(costsPct+5,90),Math.max(appreciationPct-2,-5)),
+    medio:base,
+    ottimistico:calc(1.15,Math.max(vacancyPct-2,0),Math.max(costsPct-3,0),appreciationPct+2)};
+  return {...base,grossYieldPct:Math.round(base.grossYear/totalIn*10000)/100,totalInvested:Math.round(totalIn),
+    inputs:{price,rentMonthly,costsPct,vacancyPct,taxPct,years,appreciationPct,initialCosts},
+    taxBasis:'Imposte = '+taxPct+'% inserito da te, applicato al netto dopo sfitto e spese. OM non applica aliquote fiscali proprie: verifica cedolare secca/IRPEF/IMU con un commercialista.',
+    scenarios,
+    note:'Simulazione indicativa con i dati inseriti (spese, sfitto e imposte dichiarati da te): non è una promessa di rendimento. Mutuo, imposte reali e costi vanno verificati caso per caso con OM.'};
 }
-if(typeof module!=='undefined')module.exports={parseAI,explainMatch,featureState,assistantReply,ASSISTANT_TEXT,mortgage,purchaseCostsIT,investment,FEATURES,GLOSSARY};
+// --- Opportunità da comparabili reali (mai OMI inventato) ---
+const medianOf=a=>{const v=[...a].filter(x=>x>0).sort((x,y)=>x-y);return v.length?(v.length%2?v[(v.length-1)/2]:(v[v.length/2-1]+v[v.length/2])/2):0};
+function opportunityScores(listings,opts={}){
+  const rows=(listings||[]).map(r=>({id:r.id||'',title:r.title||'',url:r.url||'',city:r.city||'',source:r.source||'',
+    price:+(r.priceNum||r.price)||0,sqm:+(r.sqmNum||r.sqm)||0,currency:r.currency||'EUR',
+    eurMq:(+(r.eurMq)||((+(r.priceNum||r.price)&&+(r.sqmNum||r.sqm))?Math.round((+(r.priceNum||r.price))/(+(r.sqmNum||r.sqm))):0))}))
+    .filter(r=>r.price>0);
+  const byCur={};rows.forEach(r=>(byCur[r.currency]=byCur[r.currency]||[]).push(r));
+  const cur=opts.currency||Object.keys(byCur).sort((a,b)=>byCur[b].length-byCur[a].length)[0]||'EUR';
+  const pool=byCur[cur]||[];
+  const medPrice=medianOf(pool.map(r=>r.price)), medMq=medianOf(pool.filter(r=>r.eurMq>0).map(r=>r.eurMq));
+  const basis={comparables:pool.length,comparablesEurMq:pool.filter(r=>r.eurMq>0).length,currency:cur,
+    medianPrice:Math.round(medPrice),medianEurMq:Math.round(medMq),omiIntegrated:false,
+    basisText:'Mediane calcolate solo sugli annunci reali forniti/recuperati in questa ricerca ('+pool.length+' comparabili in '+cur+'). Dati OMI NON integrati e mai inventati: punteggio indicativo, verifica immobile e prezzo alla fonte.'};
+  if(pool.length<3)return {opportunities:[],basis,error:'Comparabili reali insufficienti ('+pool.length+'): servono almeno 3 annunci con prezzo per uno scoring onesto. OM non inventa valori.'};
+  const clamp=(v,a,b)=>Math.max(a,Math.min(b,v));
+  const opportunities=pool.map(r=>{
+    const priceDiscountPct=medPrice?Math.round((1-r.price/medPrice)*1000)/10:0;
+    const eurMqDiscountPct=(medMq&&r.eurMq)?Math.round((1-r.eurMq/medMq)*1000)/10:null;
+    // Score 0-100: 50 = in linea con le mediane; €/mq pesa più del prezzo
+    // totale (un prezzo basso può essere solo un immobile piccolo).
+    let score=50+clamp(priceDiscountPct,-40,40)*0.5;
+    if(eurMqDiscountPct!=null)score=50+clamp(eurMqDiscountPct,-40,40)*0.8+clamp(priceDiscountPct,-40,40)*0.3;
+    score=Math.round(clamp(score,0,100));
+    return {...r,priceDiscountVsMedianPct:priceDiscountPct,eurMqDiscountVsMedianPct:eurMqDiscountPct,score,
+      label:score>=65?'Sotto le mediane dei comparabili':score>=45?'In linea con le mediane':'Sopra le mediane dei comparabili',
+      basis:basis.basisText};
+  }).sort((a,b)=>b.score-a.score);
+  return {opportunities,basis};
+}
+// --- Confronto top risultati + alternative se zero ---
+function compareTop(results,parsed,n=3){
+  const top=(results||[]).slice(0,Math.max(1,Math.min(n||3,5))).map((r,i)=>{
+    const m=explainMatch(r,parsed||{features:[]});
+    return {rank:i+1,title:r.title||'',url:r.url||'',priceNum:r.priceNum||r.price||null,currency:r.currency||'',
+      sqmNum:r.sqmNum||r.sqm||null,roomsNum:r.roomsNum||r.rooms||null,eurMq:r.eurMq||null,source:r.source||'',
+      matches:m.ok,contrary:m.no,unknown:m.unknown,score:m.score,
+      summary:'Corrisponde: '+(m.ok.join(', ')||'nessun criterio verificato')+'; contrario: '+(m.no.join(', ')||'nessuno')+'; da verificare (non scritto in scheda): '+(m.unknown.join(', ')||'nessuno')+'.'};
+  });
+  return {comparison:top,note:'Confronto solo sui dati dichiarati nelle schede reali: dato non scritto = da verificare, mai presentato come presente.'};
+}
+function zeroAlternatives(parsed){
+  const p=parsed||{},alts=[];
+  if(p.budgetMax)alts.push({change:'Allarga il budget del 10% (dichiarato)',filters:{...p,budgetMax:Math.round(p.budgetMax*1.1)}});
+  if(p.budgetMax)alts.push({change:'Allarga il budget del 20% (dichiarato)',filters:{...p,budgetMax:Math.round(p.budgetMax*1.2)}});
+  if(p.roomsMin>1)alts.push({change:'Riduci i vani minimi da '+p.roomsMin+' a '+(p.roomsMin-1),filters:{...p,roomsMin:p.roomsMin-1}});
+  if((p.features||[]).length)alts.push({change:'Togli il filtro caratteristiche stretto ('+p.features.join(', ')+'): le schede che non lo scrivono tornano visibili come “da verificare”',filters:{...p,features:[]}});
+  if(p.city)alts.push({change:'Allarga la zona: cerca in tutta '+p.city+' senza zona specifica',filters:{...p,zone:''}});
+  if(p.type)alts.push({change:'Togli il tipo “'+p.type+'” e guarda tutti i tipi a '+(p.city||'questa città'),filters:{...p,type:''}});
+  return {alternatives:alts,note:'Zero risultati con i filtri stretti non significa che non esistano case: OM propone allargamenti dichiarati, li applichi tu.'};
+}
+// --- Memoria dialogo semplice (sessione, stateless lato server) ---
+function mergeDialogue(prev,text,cityCountry){
+  const fresh=parseAI(text,cityCountry||{}),t=norm(text),old=(prev&&typeof prev==='object')?prev:{};
+  const merged={...fresh};const inherited=[],changed=[];
+  for(const k of ['city','country','type','budgetMax','roomsMin','sqmMin','bathsMin']){
+    if(!fresh[k]&&old[k]){merged[k]=old[k];inherited.push(k);}
+    else if(fresh[k]&&old[k]&&fresh[k]!==old[k])changed.push(k);
+  }
+  if(!fresh.features.length&&Array.isArray(old.features)&&old.features.length){merged.features=[...old.features];inherited.push('features');}
+  else if(fresh.features.length&&Array.isArray(old.features))merged.features=[...new Set([...old.features,...fresh.features])];
+  // Rimozioni esplicite: "togli il balcone", "senza terrazzo"
+  const drop=/togli|rimuovi|senza|remove|without|quita|sin|enleve|sans|ohne|entferne/.test(t);
+  if(drop)merged.features=merged.features.filter(f=>{const re=(FEATURES.find(x=>x[0]===f)||[])[1];return !(re&&re.test(t));});
+  if(/affitt|rent|alquiler|louer|mieten/.test(t))merged.mode='rent';
+  else if(/compr|buy|comprar|acheter|kaufen/.test(t))merged.mode='sale';
+  else if(old.mode)merged.mode=old.mode;
+  merged.missing=merged.city?[]:['In quale città cerchi?'];
+  merged.needsClarification=!merged.city;
+  merged.clarification=merged.city?'':'In quale città cerchi?';
+  merged.understood=[merged.city?('Città: '+merged.city+(merged.country?' ('+merged.country+')':'')):'',merged.mode==='rent'?'Affitto':'Acquisto',
+    merged.type?'Tipo: '+merged.type:'',merged.roomsMin?'Vani min: '+merged.roomsMin:'',merged.sqmMin?'Mq min: '+merged.sqmMin:'',
+    merged.budgetMax?'Budget max: '+merged.budgetMax.toLocaleString('it-IT'):'',
+    merged.features.length?'Caratteristiche: '+merged.features.join(', '):''].filter(Boolean);
+  return {filters:merged,memory:{inherited,changed,note:'Memoria di sessione: OM ricorda i filtri precedenti della conversazione e applica solo le modifiche che scrivi. Puoi correggerli sempre nei filtri.'}};
+}
+if(typeof module!=='undefined')module.exports={parseAI,explainMatch,featureState,assistantReply,ASSISTANT_TEXT,mortgage,purchaseCostsIT,investment,opportunityScores,compareTop,zeroAlternatives,mergeDialogue,medianOf,FEATURES,GLOSSARY};

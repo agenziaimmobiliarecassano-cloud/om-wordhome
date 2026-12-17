@@ -10,11 +10,243 @@ const fs = require('fs');
 const norm = s => (s || '').toString().toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/\s+/g, ' ').trim();
 const str = (v, max) => (v == null ? '' : String(v)).trim().slice(0, max || 300);
 const num = (v, min, max) => { const n = parseFloat(String(v == null ? '' : v).replace(',', '.')); return Number.isFinite(n) && n >= min && n <= max ? n : null; };
+// Importi italiani nei campi denaro: "1.200" = 1200, "1.200,50" = 1200.5
+// (mai per lat/lng, dove il punto è decimale).
+const parseItalianAmount = v => {
+  if (typeof v === 'number') return Number.isFinite(v) ? v : 0;
+  let t = String(v == null ? '' : v).trim().replace(/[^0-9.,-]/g, '');
+  if (!t || t === '-' || t === '.' || t === ',') return 0;
+  const neg = t.startsWith('-'); t = t.replace(/-/g, '');
+  if (t.includes(',')) { const parts = t.split(','); const dec = parts.pop(); t = parts.join('').replace(/\./g, '') + '.' + dec.replace(/\./g, ''); }
+  else if (/^\d{1,3}(\.\d{3})+$/.test(t)) t = t.replace(/\./g, '');
+  const n = parseFloat(t); return Number.isFinite(n) ? (neg ? -n : n) : 0;
+};
+const moneyNum = (v, min, max) => { const n = parseItalianAmount(v); return Number.isFinite(n) && n >= min && n <= max && n !== 0 ? n : (n === 0 && min <= 0 ? 0 : null); };
+// Tassonomia unica soggiorni (pubblicazione = ricerca B&B).
+const STAY_TYPES = ['bnb', 'appartamento', 'casa', 'hotel', 'agriturismo', 'hostel'];
+const STAY_TYPE_LABELS = { bnb: 'B&B', appartamento: 'Appartamento', casa: 'Casa vacanza', hotel: 'Hotel', agriturismo: 'Agriturismo', hostel: 'Ostello' };
+function canonicalStayType(v) {
+  const t = norm(v).replace(/[^a-z0-9& ]/g, '').trim();
+  if (STAY_TYPES.includes(t)) return t;
+  if (/^(b&b|bed and breakfast|bed breakfast|affittacamere|guest ?house)$/.test(t)) return 'bnb';
+  if (/^appartamento/.test(t)) return 'appartamento';
+  if (/^(casa|casa vacanza|case vacanza|villa|holiday home|vacation rental)/.test(t)) return 'casa';
+  if (/^hotel/.test(t)) return 'hotel';
+  if (/^agriturismo/.test(t)) return 'agriturismo';
+  if (/^(ostello|hostel)/.test(t)) return 'hostel';
+  return '';
+}
+const isItalyCountry = c => ['italia', 'italy', 'it'].includes(norm(c));
 const int = (v, min, max) => { const n = num(v, min, max); return n == null ? null : Math.round(n); };
 const id = p => p + '_' + crypto.randomBytes(9).toString('hex');
 const now = () => new Date().toISOString();
 const ROLES = ['visitatore', 'privato', 'agenzia', 'host'];
 const OPS = ['vendita', 'affitto', 'soggiorno'];
+// MASTER360 P2-3: categorie inserzionista, ciclo di vita annuncio, eventi.
+const PUBLISHER_TYPES = ['privato', 'agenzia', 'costruttore', 'host', 'investitore'];
+const PUBLISHER_LABELS = { privato: 'Privato', agenzia: 'Agenzia', costruttore: 'Costruttore', host: 'Host', investitore: 'Investitore' };
+const LISTING_TTL_DAYS = 90;
+const MAX_PHOTOS = 30;
+const LISTING_STATUSES = ['bozza', 'pubblicato', 'pausa', 'scaduto'];
+// MASTER360 P4-6: policy cancellazione strutturata, scadenza richieste,
+// Stripe predisposto ma NON attivo, categorie recensioni.
+const BOOKING_PENDING_HOURS = 48;
+const CANCELLATION_POLICIES = {
+  flessibile: { label: 'Flessibile', freeUntilDays: 1, lateNote: 'dopo: prima notte trattenuta secondo i termini dichiarati' },
+  moderata: { label: 'Moderata', freeUntilDays: 5, lateNote: 'dopo: rimborso dichiarato del 50% del totale' },
+  rigida: { label: 'Rigida', freeUntilDays: 14, lateNote: 'tra 14 e 7 giorni prima: rimborso dichiarato del 50%; dopo: nessun rimborso dichiarato' },
+};
+const REVIEW_CATEGORIES = ['pulizia', 'posizione', 'accoglienza', 'servizi', 'qualitaPrezzo'];
+const REVIEW_CATEGORY_LABELS = { pulizia: 'Pulizia', posizione: 'Posizione', accoglienza: 'Accoglienza', servizi: 'Servizi', qualitaPrezzo: 'Qualità-prezzo' };
+function cancellationPolicyOf(L) {
+  const declared = norm((L && L.cancellationPolicy) || '');
+  if (CANCELLATION_POLICIES[declared]) return declared;
+  const text = norm((L && L.cancellation) || '');
+  if (/rigid|strict|non rimborsabil/.test(text)) return 'rigida';
+  if (/moderat/.test(text)) return 'moderata';
+  if (/flessibil|gratuita|free cancellation/.test(text)) return 'flessibile';
+  return 'moderata';
+}
+function cancellationTerms(policy) {
+  const pol = CANCELLATION_POLICIES[policy] ? policy : 'moderata';
+  const d = CANCELLATION_POLICIES[pol];
+  return { policy: pol, label: d.label, freeUntilDays: d.freeUntilDays,
+    text: 'Cancellazione ' + d.label.toLowerCase() + ': gratuita fino a ' + d.freeUntilDays + (d.freeUntilDays === 1 ? ' giorno' : ' giorni') +
+      ' prima del check-in; ' + d.lateNote + '. Termini dichiarati dall’host: OM non incassa pagamenti, quindi nessun rimborso automatico da OM.' };
+}
+function cancellationOutcome(bk, by, at) {
+  const total = (bk.quote && bk.quote.total) || 0;
+  const currency = (bk.quote && bk.quote.currency) || 'EUR';
+  const daysBefore = Math.floor((Date.parse(bk.checkIn + 'T00:00:00Z') - (at || Date.now())) / 86400000);
+  const pol = cancellationPolicyOf(bk);
+  let refundPct;
+  if (by === 'host' || bk.status === 'richiesta inviata') refundPct = 100;
+  else if (pol === 'flessibile') refundPct = daysBefore >= 1 ? 100 : (total > 0 ? Math.max(0, Math.round((total - ((bk.quote.nightly && bk.quote.nightly[0] && bk.quote.nightly[0].price) || 0)) / total * 100)) : 100);
+  else if (pol === 'moderata') refundPct = daysBefore >= 5 ? 100 : 50;
+  else refundPct = daysBefore >= 14 ? 100 : daysBefore >= 7 ? 50 : 0;
+  const refundAmount = Math.round(total * refundPct) / 100;
+  return { policy: pol, terms: cancellationTerms(pol).text, cancelledBy: by, daysBeforeCheckIn: daysBefore,
+    refundPct, refundAmount, retainedAmount: Math.round((total - refundAmount) * 100) / 100, currency,
+    note: 'Esito secondo i termini dichiarati (' + pol + '). Nessun pagamento è stato incassato da OM: eventuali rimborsi si accordano tra ospite e host, OM non simula pagamenti o rimborsi.' };
+}
+function stripeStatus() {
+  const missing = [];
+  if (!process.env.STRIPE_SECRET_KEY) missing.push('STRIPE_SECRET_KEY');
+  if (!process.env.STRIPE_PUBLISHABLE_KEY) missing.push('STRIPE_PUBLISHABLE_KEY');
+  if (!process.env.STRIPE_WEBHOOK_SECRET) missing.push('STRIPE_WEBHOOK_SECRET');
+  return { provider: 'stripe', active: false, paymentsEnabled: false,
+    configured: missing.length === 0, status: missing.length ? 'config missing' : 'configurazione presente ma integrazione non attiva',
+    missing,
+    note: 'Pagamenti Stripe predisposti ma NON attivi su OM' + (missing.length ? ' (config missing: ' + missing.join(', ') + ')' : '') +
+      ': nessun pagamento online, nessun hold sulla carta, nessun pagamento simulato. Le richieste soggiorno si confermano senza pagamento e ci si accorda con l’host.' };
+}
+function bookingExpiresAt(bk) {
+  return bk.expiresAt || new Date(Date.parse(bk.createdAt || now()) + BOOKING_PENDING_HOURS * 3600000).toISOString();
+}
+function expirePendingBookings(at) {
+  const t = at || Date.now(); let expired = 0;
+  for (const bk of store.bookings || []) {
+    if (bk.status !== 'richiesta inviata') continue;
+    bk.expiresAt = bookingExpiresAt(bk);
+    if (Date.parse(bk.expiresAt) <= t) {
+      bk.status = 'scaduta'; bk.expiredAt = now(); bk.updatedAt = bk.expiredAt; expired++;
+      const L = store.listings.find(x => x.id === bk.listingId);
+      if (L) logEvent('prenotazione-scaduta', L, { bookingId: bk.id });
+      notify(bk.hostId, 'prenotazione', 'Richiesta soggiorno scaduta (48h senza risposta): ' + bk.listingTitle,
+        bk.checkIn + ' → ' + bk.checkOut + ' · ' + bk.guests + ' ospiti. La richiesta è scaduta automaticamente dopo 48 ore.', bk.listingId, 'app');
+      if (bk.guestId) notify(bk.guestId, 'prenotazione', 'Richiesta soggiorno scaduta: ' + bk.listingTitle,
+        'L’host non ha risposto entro 48 ore: la richiesta ' + bk.checkIn + ' → ' + bk.checkOut + ' è scaduta. Nessun pagamento effettuato.', bk.listingId, 'app');
+    }
+  }
+  if (expired) save();
+  return expired;
+}
+function isBlocked(a, b) {
+  return (store.blockedUsers || []).some(x => (x.userId === a && x.blockedId === b) || (x.userId === b && x.blockedId === a));
+}
+function parseReviewCategories(b) {
+  if (!b || b.categories == null) return { categories: {} };
+  if (typeof b.categories !== 'object' || Array.isArray(b.categories)) return { error: 'Categorie recensione non valide.' };
+  const categories = {};
+  for (const k of REVIEW_CATEGORIES) {
+    if (b.categories[k] == null || b.categories[k] === '') continue;
+    const v = int(b.categories[k], 1, 5);
+    if (!v) return { error: 'Categoria ' + REVIEW_CATEGORY_LABELS[k] + ': voto da 1 a 5.' };
+    categories[k] = v;
+  }
+  return { categories };
+}
+function publicReview(r) {
+  return { id: r.id, listingId: r.listingId, kind: r.kind || 'soggiorno', verifiedBasis: r.verifiedBasis || 'soggiorno',
+    stars: r.stars, categories: r.categories || {}, categoryLabels: REVIEW_CATEGORY_LABELS, text: r.text,
+    guestName: r.guestName, hostReply: r.hostReply || null, reports: r.reports || 0,
+    moderation: r.moderation || 'pubblicata', translation: r.translation || null,
+    translationNote: r.translationNote || 'Traduzione automatica non attiva: testo originale mostrato.', createdAt: r.createdAt };
+}
+const csvCell = v => '"' + String(v == null ? '' : v).replace(/"/g, '""') + '"';
+const toCsv = (head, rows) => [head.join(','), ...rows.map(r => r.map(csvCell).join(','))].join('\r\n') + '\r\n';
+function hostRevenue(user) {
+  expirePendingBookings();
+  const mine = (store.bookings || []).filter(b => b.hostId === user.id);
+  const confirmed = mine.filter(b => b.status === 'confermata');
+  const byCurrency = {};
+  for (const b of confirmed) {
+    const cur = (b.quote && b.quote.currency) || 'EUR';
+    byCurrency[cur] = byCurrency[cur] || { currency: cur, bookings: 0, nights: 0, grossTotal: 0 };
+    byCurrency[cur].bookings++; byCurrency[cur].nights += (b.quote && b.quote.nights) || 0;
+    byCurrency[cur].grossTotal += (b.quote && b.quote.total) || 0;
+  }
+  const today = new Date().toISOString().slice(0, 10);
+  return { confirmedCount: confirmed.length,
+    upcomingCount: confirmed.filter(b => b.checkOut >= today).length,
+    completedCount: confirmed.filter(b => b.checkOut < today).length,
+    pendingCount: mine.filter(b => b.status === 'richiesta inviata').length,
+    cancelledCount: mine.filter(b => b.status === 'cancellata').length,
+    expiredCount: mine.filter(b => b.status === 'scaduta').length,
+    byCurrency: Object.values(byCurrency),
+    note: 'Ricavi da prenotazioni confermate secondo i preventivi OM dichiarati: OM non incassa pagamenti (Stripe non attivo), quindi sono importi attesi da accordare con gli ospiti, non incassi verificati.' };
+}
+function hostTasks(user) {
+  expirePendingBookings();
+  const today = new Date().toISOString().slice(0, 10);
+  const state = {}; (store.hostTaskState || []).forEach(t => { state[t.key] = t.done === true; });
+  const tasks = [];
+  for (const b of (store.bookings || []).filter(x => x.hostId === user.id)) {
+    const mk = (type, date, label) => { const key = b.id + ':' + type;
+      tasks.push({ key, bookingId: b.id, listingId: b.listingId, listingTitle: b.listingTitle, type, date, label,
+        guestName: b.name, guests: b.guests, checkIn: b.checkIn, checkOut: b.checkOut, done: !!state[key] }); };
+    if (b.status === 'confermata') {
+      if (b.checkIn >= today) mk('checkin', b.checkIn, 'Check-in ' + b.name + ' (' + b.guests + ' ospiti)');
+      if (b.checkOut >= today) mk('pulizie', b.checkOut, 'Pulizie e riordino dopo check-out ' + b.name);
+    } else if (b.status === 'richiesta inviata') {
+      mk('risposta', bookingExpiresAt(b).slice(0, 10), 'Rispondi alla richiesta di ' + b.name + ' (scade ' + bookingExpiresAt(b).slice(0, 16).replace('T', ' ') + ')');
+    }
+  }
+  return tasks.sort((a, b) => a.date.localeCompare(b.date) || a.type.localeCompare(b.type));
+}
+function dashboardSeries(user, days) {
+  const n = days || 30, out = [], byDate = {};
+  for (let i = n - 1; i >= 0; i--) {
+    const date = new Date(Date.now() - i * 86400000).toISOString().slice(0, 10);
+    const row = { date, view: 0, contatto: 0, visita: 0, prenotazione: 0, totale: 0 };
+    out.push(row); byDate[date] = row;
+  }
+  for (const e of (store.events || []).filter(x => x.ownerId === user.id)) {
+    const row = byDate[String(e.at || '').slice(0, 10)]; if (!row) continue;
+    if (row[e.type] != null) row[e.type]++;
+    row.totale++;
+  }
+  return out;
+}
+function funnelFrom(series) {
+  const sum = k => series.reduce((a, r) => a + (r[k] || 0), 0);
+  const views = sum('view'), contacts = sum('contatto'), visits = sum('visita'), bookings = sum('prenotazione');
+  const pct = (a, b) => b > 0 ? Math.round(a / b * 1000) / 10 : null;
+  return { views, contacts, visits, bookings,
+    stages: [ { stage: 'views', label: 'Visualizzazioni', count: views },
+      { stage: 'contatti', label: 'Contatti', count: contacts, rateFromViewsPct: pct(contacts, views) },
+      { stage: 'visite', label: 'Visite', count: visits, rateFromViewsPct: pct(visits, views), rateFromContactsPct: pct(visits, contacts) },
+      { stage: 'prenotazioni', label: 'Prenotazioni', count: bookings, rateFromViewsPct: pct(bookings, views), rateFromContactsPct: pct(bookings, contacts) } ],
+    note: 'Funnel dagli eventi registrati su OM negli ultimi 30 giorni: conteggi reali, nessuna stima inventata.' };
+}
+
+const publisherTypeOf = (b, user) => {
+  const t = norm((b && b.publisherType) || '');
+  if (PUBLISHER_TYPES.includes(t)) return t;
+  const role = norm((user && user.role) || (b && b.ownerRole) || '');
+  return PUBLISHER_TYPES.includes(role) ? role : 'privato';
+};
+const expiryFrom = at => new Date(Date.parse(at || now()) + LISTING_TTL_DAYS * 86400000).toISOString();
+const publishedAtOf = L => L.publishedAt || (L.status === 'bozza' ? null : L.createdAt || null);
+const expiresAtOf = L => L.expiresAt || (publishedAtOf(L) ? expiryFrom(publishedAtOf(L)) : null);
+const isExpiredListing = (L, at) => L.status === 'pubblicato' && !!expiresAtOf(L) && Date.parse(expiresAtOf(L)) <= (at || Date.now());
+const effectiveStatus = (L, at) => isExpiredListing(L, at) ? 'scaduto' : (L.status || 'pubblicato');
+const isLiveListing = (L, at) => L.status === 'pubblicato' && !isExpiredListing(L, at);
+const priceHistoryOf = L => (Array.isArray(L.priceHistory) && L.priceHistory.length)
+  ? L.priceHistory : (L.price ? [{ price: L.price, currency: L.currency || 'EUR', at: publishedAtOf(L) || L.createdAt || now() }] : []);
+// Event log datato in store (base dashboard): view/contatto/visita/
+// prenotazione/cambio-prezzo + ciclo di vita. Mai dati personali extra.
+function logEvent(type, L, meta) {
+  if (!L) return null;
+  if (!Array.isArray(store.events)) store.events = [];
+  const e = { id: id('evt'), type, listingId: L.id, listingTitle: L.title || '', ownerId: L.ownerId || '',
+    at: now(), ...(meta || {}) };
+  store.events.unshift(e);
+  if (store.events.length > 20000) store.events.length = 20000;
+  return e;
+}
+const floorNumberOf = L => {
+  if (L.floor == null || L.floor === '') return null;
+  if (typeof L.floor === 'number') return L.floor;
+  const t = norm(L.floor);
+  if (/terra|ground/.test(t)) return 0;
+  const m = t.match(/-?\d{1,2}/);
+  return m ? parseInt(m[0], 10) : null;
+};
+const energyClassOf = v => {
+  const t = String(v || '').toUpperCase().replace(/[^A-G0-9]/g, '');
+  return /^(A[1-4]?|B|C|D|E|F|G)$/.test(t) ? t : '';
+};
 const EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/;
 // Email automatiche OM: mittente unico autorizzato. Invio configurato SOLO
 // da variabili ambiente su Render, mai chiavi nel codice:
@@ -103,35 +335,119 @@ async function sendResetEmail(u) {
   return sendEmail(u.email, t.resetSubject, t.reset(u.name, publicBase() + '/?reset=' + raw));
 }
 
-function emptyStore() { return { users: [], sessions: {}, listings: [], profiles: [], notifications: [], bookings: [], serviceRequests: [], contacts: [], favorites: [], reviews: [], messages: [], myHomes: [], reportLog: [], visits: [], teamInvites: [] }; }
+function emptyStore() { return { _v: 0, users: [], sessions: {}, listings: [], profiles: [], notifications: [], bookings: [], serviceRequests: [], contacts: [], favorites: [], reviews: [], messages: [], myHomes: [], reportLog: [], visits: [], teamInvites: [], events: [], blockedUsers: [], hostTaskState: [] }; }
 let store = emptyStore();
 const DATA_FILE = process.env.OM_DATA_FILE || '';
 if (DATA_FILE) { try { store = Object.assign(emptyStore(), JSON.parse(fs.readFileSync(DATA_FILE, 'utf8'))); } catch (e) { /* primo avvio */ } }
 const SB_URL = (process.env.SUPABASE_URL || '').replace(/\/+$/, '');
 const SB_KEY = process.env.SUPABASE_SERVICE_KEY || '';
 const SB_ON = !!(SB_URL && SB_KEY);
-let saveTimer = null, saving = false, saveAgain = false, sbLoaded = false, sbError = '';
-const sbHeaders = () => SB_KEY.startsWith('sb_') ? { apikey: SB_KEY } : { apikey: SB_KEY, authorization: 'Bearer ' + SB_KEY };
-async function sbSave() {
-  if (saving) { saveAgain = true; return; }
-  saving = true;
-  try {
-    const r = await fetch(SB_URL + '/rest/v1/om_store', {
-      method: 'POST',
-      headers: { ...sbHeaders(), 'content-type': 'application/json', prefer: 'resolution=merge-duplicates' }, signal: AbortSignal.timeout(10000),
-      body: JSON.stringify({ id: 'main', data: store, updated_at: now() })
-    });
-    if (!r.ok) console.error('OM supabase save', r.status, (await r.text()).slice(0, 200));
-  } catch (e) { console.error('OM supabase save', e.message); }
-  saving = false;
-  if (saveAgain) { saveAgain = false; sbSave(); }
+let saveTimer = null, sbLoaded = false, sbError = '';
+// --- Log strutturati (JSON, mai segreti) ---
+const recentLogs = [];
+function logStructured(level, event, meta) {
+  const clean = {};
+  for (const [k, v] of Object.entries(meta || {})) {
+    if (/key|token|password|secret|auth|cookie/i.test(k)) continue;
+    clean[k] = typeof v === 'string' ? v.slice(0, 300) : v;
+  }
+  const entry = { ts: now(), level, event, ...clean };
+  recentLogs.unshift(entry); if (recentLogs.length > 100) recentLogs.length = 100;
+  (level === 'error' ? console.error : console.log)(JSON.stringify(entry));
+  return entry;
 }
+// --- Store save: coda serializzata + version + optimistic check ---
+// Ogni save() incrementa store._v e accoda UNA scrittura alla volta:
+// niente scritture parallele che si sovrascrivono. Su Supabase l'update è
+// condizionato alla versione base caricata/salvata (data->>_v = base):
+// se un'altra istanza ha scritto nel frattempo, OM NON sovrascrive in
+// silenzio: registra il conflitto nei log strutturati e lo espone in
+// /api/health. File locale: scrittura atomica tmp+rename.
+let saveQueue = Promise.resolve(), savePending = 0, baseVersion = 0;
+let lastSaveAt = null, lastSaveError = '', saveConflict = null;
+const sbHeaders = () => SB_KEY.startsWith('sb_') ? { apikey: SB_KEY } : { apikey: SB_KEY, authorization: 'Bearer ' + SB_KEY };
+async function sbSave(snapshot, version) {
+  const body = JSON.stringify({ id: 'main', data: snapshot, updated_at: now() });
+  // Update ottimistico condizionato alla versione base.
+  const patch = await fetch(SB_URL + '/rest/v1/om_store?id=eq.main&data->>_v=eq.' + baseVersion, {
+    method: 'PATCH',
+    headers: { ...sbHeaders(), 'content-type': 'application/json', prefer: 'return=representation' },
+    signal: AbortSignal.timeout(10000), body: JSON.stringify({ data: snapshot, updated_at: now() })
+  });
+  if (patch.ok) {
+    const rows = await patch.json().catch(() => []);
+    if (Array.isArray(rows) && rows.length) { baseVersion = version; return; }
+    // Nessuna riga aggiornata: o riga assente/legacy senza _v, o conflitto.
+    const chk = await fetch(SB_URL + '/rest/v1/om_store?id=eq.main&select=data', { headers: sbHeaders(), signal: AbortSignal.timeout(10000) });
+    const cur = chk.ok ? await chk.json().catch(() => []) : [];
+    const remoteV = cur && cur[0] && cur[0].data ? cur[0].data._v : undefined;
+    if (remoteV != null && remoteV !== baseVersion) {
+      saveConflict = { at: now(), baseVersion, remoteVersion: remoteV, localVersion: version };
+      logStructured('error', 'store-save-conflict', saveConflict);
+      throw new Error('store conflict: remote _v=' + remoteV + ' base=' + baseVersion);
+    }
+    // Riga assente o legacy senza _v: prima scrittura con upsert.
+  } else if (patch.status !== 400 && patch.status !== 404) {
+    throw new Error('supabase save ' + patch.status);
+  }
+  const r = await fetch(SB_URL + '/rest/v1/om_store', {
+    method: 'POST',
+    headers: { ...sbHeaders(), 'content-type': 'application/json', prefer: 'resolution=merge-duplicates' },
+    signal: AbortSignal.timeout(10000), body
+  });
+  if (!r.ok) throw new Error('supabase save ' + r.status);
+  baseVersion = version;
+}
+let saveWaiters = [];
 function save() {
-  clearTimeout(saveTimer);
-  saveTimer = setTimeout(() => {
-    if (DATA_FILE) { try { fs.writeFileSync(DATA_FILE, JSON.stringify(store)); } catch (e) { console.error('OM save', e.message); } }
-    if (SB_ON && sbLoaded) sbSave();
-  }, 50);
+  store._v = (store._v || 0) + 1;
+  // Debounce coalescente: raffiche di save() = una scrittura in coda con
+  // lo snapshot più recente; la coda serializza comunque le scritture.
+  return new Promise(resolve => {
+    saveWaiters.push(resolve);
+    clearTimeout(saveTimer);
+    saveTimer = setTimeout(() => {
+      const waiters = saveWaiters; saveWaiters = [];
+      savePending++;
+      saveQueue = saveQueue.then(async () => {
+        try {
+          const snapshot = JSON.parse(JSON.stringify(store));
+          const version = snapshot._v || 0;
+          if (DATA_FILE) {
+            const tmp = DATA_FILE + '.tmp';
+            fs.writeFileSync(tmp, JSON.stringify(snapshot));
+            fs.renameSync(tmp, DATA_FILE);
+          }
+          if (SB_ON && sbLoaded) await sbSave(snapshot, version);
+          lastSaveAt = now(); lastSaveError = '';
+        } catch (e) {
+          lastSaveError = e.message;
+          logStructured('error', 'store-save-failed', { error: e.message });
+        } finally { savePending--; waiters.forEach(w => w()); }
+      });
+    }, 50);
+  });
+}
+const flushSave = async () => { while (saveWaiters.length || savePending) await Promise.all([saveQueue, new Promise(r => setTimeout(r, 60))]); };
+function storeDiagnostics() {
+  return { version: store._v || 0, baseVersion, queuePending: savePending,
+    persistent: SB_ON && sbLoaded, supabaseConfigured: SB_ON, dataFile: !!DATA_FILE,
+    lastSaveAt, lastSaveError: lastSaveError || null, conflict: saveConflict,
+    counts: { users: store.users.length, listings: store.listings.length,
+      bookings: (store.bookings || []).length, messages: (store.messages || []).length } };
+}
+function emailStatus() {
+  const cfg = emailConfig();
+  return { configured: cfg.configured, provider: cfg.provider, from: cfg.from };
+}
+function backupExport() {
+  const data = JSON.parse(JSON.stringify(store));
+  delete data.sessions; // le sessioni non si esportano: al restore si riaccede
+  const checksum = crypto.createHash('sha256').update(JSON.stringify(data)).digest('hex');
+  return { om: 'home', kind: 'om-backup', exportedAt: now(), storeVersion: store._v || 0,
+    counts: storeDiagnostics().counts, checksumSha256: checksum,
+    note: 'Backup admin OM: contiene dati personali e hash password (mai password in chiaro). Conservalo in luogo sicuro; sessioni escluse.',
+    data };
 }
 // Da chiamare prima di listen(): carica lo store persistente, se configurato.
 async function init() {
@@ -142,9 +458,10 @@ async function init() {
     if (!r.ok) throw new Error('load ' + r.status);
     const rows = await r.json();
     if (rows && rows[0] && rows[0].data) store = Object.assign(emptyStore(), rows[0].data);
+    baseVersion = store._v || 0;
     sbLoaded = true;
     return { persistent: true, users: store.users.length, listings: store.listings.length };
-  } catch (e) { sbError = e.message; console.error('OM supabase load', e.message); return { persistent: false, error: e.message, failClosed: true }; }
+  } catch (e) { sbError = e.message; logStructured('error', 'store-load-failed', { error: e.message }); return { persistent: false, error: e.message, failClosed: true }; }
 }
 
 // ---------- account ----------
@@ -203,42 +520,54 @@ const isHttps = s => /^https:\/\/[^\s]{4,500}$/.test(s || '');
 function validateListing(b, user) {
   const L = {
     id: id('ann'), ownerId: user.id, ownerName: user.name, ownerRole: user.role,
-    agencyName: user.role === 'agenzia' ? (str(b.agencyName, 120) || user.agencyName) : '',
-    operation: OPS.includes(b.operation) ? b.operation : '',
+    publisherType: publisherTypeOf(b, user),
+    agencyName: (user.role === 'agenzia' || publisherTypeOf(b, user) === 'agenzia') ? (str(b.agencyName, 120) || user.agencyName || '') : '',
+    operation: OPS.includes(b.operation) ? b.operation : (b.status === 'bozza' ? 'vendita' : ''),
     title: str(b.title, 140), description: str(b.description, 4000),
-    type: str(b.type, 40) || 'Appartamento',
-    price: num(b.price, 1, 1e10), currency: str(b.currency, 3).toUpperCase() || 'EUR',
+    type: str(b.type, 40) || 'Appartamento', stayType: '',
+    price: moneyNum(b.price, 1, 1e10), currency: str(b.currency, 3).toUpperCase() || 'EUR',
     city: str(b.city, 80), zone: str(b.zone, 80), country: str(b.country, 60) || 'Italia',
     address: str(b.address, 160),
     lat: num(b.lat, -90, 90), lng: num(b.lng, -180, 180),
     sqm: int(b.sqm, 5, 100000), rooms: int(b.rooms, 1, 100), bedrooms: int(b.bedrooms, 0, 100),
-    bathrooms: int(b.bathrooms, 0, 100), floor: str(b.floor, 30), energyClass: str(b.energyClass, 10),
+    bathrooms: int(b.bathrooms, 0, 100), floor: str(b.floor, 30), energyClass: energyClassOf(b.energyClass),
+    condition: str(b.condition || b.stato, 40),
+    furnished: (b.furnished === true || b.furnished === '1' || b.arredato === true || b.arredato === '1') ? true
+      : (b.furnished === false || b.furnished === '0' || b.arredato === false || b.arredato === '0') ? false : null,
     features: Array.isArray(b.features) ? b.features.map(f => str(f, 40)).filter(Boolean).slice(0, 30) : [],
     photos: [], videoUrl: '', videoData: '', floorplan: '', floorplanUrl: '', tour360Url: '', remoteVisit: b.remoteVisit === true, visitExternalUrl: '',
     contactEmail: norm(b.contactEmail), contactPhone: str(b.contactPhone, 30),
     whatsapp: str(b.whatsapp, 30),
     // soggiorni / B&B
     cin: str(b.cin, 40).toUpperCase(), maxGuests: int(b.maxGuests, 1, 100), beds: int(b.beds, 1, 100),
-    cleaningFee: num(b.cleaningFee, 0, 100000) || 0, touristTaxPerPersonNight: num(b.touristTaxPerPersonNight, 0, 1000) || 0,
+    cleaningFee: moneyNum(b.cleaningFee, 0, 100000) || 0, touristTaxPerPersonNight: moneyNum(b.touristTaxPerPersonNight, 0, 1000) || 0,
     minNights: int(b.minNights, 1, 365) || 1, checkIn: str(b.checkIn, 20), checkOut: str(b.checkOut, 20),
     houseRules: str(b.houseRules, 1000), cancellation: str(b.cancellation, 500),
+    cancellationPolicy: CANCELLATION_POLICIES[norm(b.cancellationPolicy)] ? norm(b.cancellationPolicy) : '',
     blockedDates: Array.isArray(b.blockedDates) ? b.blockedDates.filter(d => d && /^\d{4}-\d{2}-\d{2}$/.test(d.from) && /^\d{4}-\d{2}-\d{2}$/.test(d.to) && d.from <= d.to).slice(0, 100) : [],
-    seasonalPrices: Array.isArray(b.seasonalPrices) ? b.seasonalPrices.filter(d => d && /^\d{4}-\d{2}-\d{2}$/.test(d.from) && /^\d{4}-\d{2}-\d{2}$/.test(d.to) && d.from <= d.to && num(d.price, 1, 1e7)).map(d => ({ from: d.from, to: d.to, price: num(d.price, 1, 1e7) })).slice(0, 50) : [],
+    seasonalPrices: Array.isArray(b.seasonalPrices) ? b.seasonalPrices.filter(d => d && /^\d{4}-\d{2}-\d{2}$/.test(d.from) && /^\d{4}-\d{2}-\d{2}$/.test(d.to) && d.from <= d.to && moneyNum(d.price, 1, 1e7)).map(d => ({ from: d.from, to: d.to, price: moneyNum(d.price, 1, 1e7) })).slice(0, 50) : [],
     longStayDiscounts: Array.isArray(b.longStayDiscounts) ? b.longStayDiscounts.filter(d => d && int(d.minNights, 2, 365) && num(d.pct, 1, 90)).map(d => ({ minNights: int(d.minNights, 2, 365), pct: num(d.pct, 1, 90) })).slice(0, 10) : [],
     petsAllowed: b.petsAllowed === true ? true : b.petsAllowed === false ? false : null,
     accessibility: Array.isArray(b.accessibility) ? b.accessibility.map(f => str(f, 60)).filter(Boolean).slice(0, 20) : [],
-    views: 0, status: 'pubblicato', moderation: 'verifica in corso', createdAt: now(),
+    views: 0, status: b.status === 'bozza' ? 'bozza' : 'pubblicato', moderation: 'verifica in corso',
+    createdAt: now(), updatedAt: now(),
+    publishedAt: b.status === 'bozza' ? null : now(),
+    expiresAt: b.status === 'bozza' ? null : expiryFrom(now()),
+    renewedAt: null, priceHistory: [],
   };
+  const isDraft = L.status === 'bozza';
   if (!L.operation) return { error: 'Scegli vendita, affitto o soggiorno B&B.' };
-  if (L.title.length < 8) return { error: 'Titolo troppo corto (almeno 8 caratteri).' };
-  if (L.description.length < 30) return { error: 'Descrizione troppo corta (almeno 30 caratteri): racconta l’immobile.' };
-  if (!L.price) return { error: L.operation === 'soggiorno' ? 'Inserisci il prezzo a notte.' : 'Inserisci il prezzo.' };
-  if (!L.city) return { error: 'Inserisci la città.' };
+  // Bozza server: si salva anche incompleta e NON è pubblica; tutti i
+  // controlli pieni scattano alla pubblicazione (status pubblicato).
+  if (!isDraft && L.title.length < 8) return { error: 'Titolo troppo corto (almeno 8 caratteri).' };
+  if (!isDraft && L.description.length < 30) return { error: 'Descrizione troppo corta (almeno 30 caratteri): racconta l’immobile.' };
+  if (!isDraft && !L.price) return { error: L.operation === 'soggiorno' ? 'Inserisci il prezzo a notte.' : 'Inserisci il prezzo.' };
+  if (!isDraft && !L.city) return { error: 'Inserisci la città.' };
   if (L.contactEmail && !EMAIL_RE.test(L.contactEmail)) return { error: 'Email di contatto non valida.' };
-  if (b.truthful !== true) return { error: 'Dichiara che l’annuncio è vero e che puoi pubblicarlo.' };
-  if (b.consent !== true) return { error: 'Serve il consenso privacy.' };
+  if (!isDraft && b.truthful !== true) return { error: 'Dichiara che l’annuncio è vero e che puoi pubblicarlo.' };
+  if (!isDraft && b.consent !== true) return { error: 'Serve il consenso privacy.' };
   const photos = Array.isArray(b.photos) ? b.photos : [];
-  if (photos.length > 20) return { error: 'Massimo 20 foto.' };
+  if (photos.length > MAX_PHOTOS) return { error: 'Massimo ' + MAX_PHOTOS + ' foto.' };
   for (const p of photos) {
     if (typeof p !== 'string' || !IMG_RE.test(p) || p.length > 1200000) return { error: 'Una foto non è valida o è troppo pesante: riprova, OM le riduce in automatico.' };
     L.photos.push(p);
@@ -258,9 +587,18 @@ function validateListing(b, user) {
   if (b.tour360Url) { if (!isHttps(str(b.tour360Url, 500))) return { error: 'Link tour virtuale 360 non valido: serve un link https fornito da te (Matterport, Kuula, Google Street View o simile). OM non inventa tour.' }; L.tour360Url = str(b.tour360Url, 500); }
   if (b.visitExternalUrl) { if (!isHttps(str(b.visitExternalUrl, 500))) return { error: 'Link visita video non valido (https): inserisci il link della tua stanza video o lascialo vuoto, OM genera la pagina visita.' }; L.visitExternalUrl = str(b.visitExternalUrl, 500); }
   if (L.operation === 'soggiorno') {
-    if (norm(L.country) === 'italia' && !L.cin) return { error: 'Per i soggiorni in Italia il codice CIN è obbligatorio.' };
-    if (!L.maxGuests) return { error: 'Indica quanti ospiti può accogliere.' };
-  }
+    // Tipo struttura allineato alla ricerca B&B; valori legacy (B&B,
+    // Appartamento, Villa...) vengono canonicalizzati, gli altri rifiutati.
+    L.stayType = canonicalStayType(b.stayType || b.type);
+    if (!L.stayType && !isDraft) return { error: 'Scegli il tipo di struttura: B&B, appartamento, casa vacanza, hotel, agriturismo o ostello.' };
+    if (L.stayType) L.type = STAY_TYPE_LABELS[L.stayType];
+    // CIN: obbligatorio solo per soggiorni in Italia, mai richiesto né
+    // conservato per strutture all'estero.
+    if (isItalyCountry(L.country)) { if (!L.cin && !isDraft) return { error: 'Per i soggiorni in Italia il codice CIN è obbligatorio.' }; }
+    else L.cin = '';
+    if (!L.maxGuests && !isDraft) return { error: 'Indica quanti ospiti può accogliere.' };
+    L.cancellationPolicy = cancellationPolicyOf(L);
+  } else { L.stayType = ''; L.cin = ''; L.cancellationPolicy = ''; }
   // Contatti nel testo pubblico rimossi (regole OM: richieste tramite OM,
   // numero/email solo nei campi contatto scelti dall'inserzionista) e foto
   // duplicate scartate; l'annuncio segnala cosa e stato ripulito.
@@ -277,9 +615,10 @@ function validateListing(b, user) {
     const eurMq = L.price / L.sqm;
     if (eurMq < 200 || eurMq > 40000) L.warnings.push('Prezzo al mq insolito (' + Math.round(eurMq).toLocaleString('it-IT') + ' €/mq): controlla prezzo e superficie.');
   }
-  const dup = store.listings.find(x => x.id !== L.id && x.status === 'pubblicato' && norm(x.title) === norm(L.title) && norm(x.city) === norm(L.city) && x.price === L.price);
+  const dup = store.listings.find(x => x.id !== L.id && isLiveListing(x) && norm(x.title) === norm(L.title) && norm(x.city) === norm(L.city) && x.price === L.price);
   if (dup) { L.warnings.push('Possibile duplicato di un annuncio già su OM: segnalato automaticamente per verifica.'); L.moderation = 'segnalato automatico: possibile duplicato'; }
   if (L.warnings.some(w => /insolito|duplicato/.test(w)) && L.moderation === 'verifica in corso') L.moderation = 'segnalato automatico: prezzo o duplicato da verificare';
+  L.priceHistory = L.price ? [{ price: L.price, currency: L.currency, at: L.publishedAt || L.createdAt }] : [];
   L.mapUrl = (L.lat != null && L.lng != null)
     ? 'https://www.openstreetmap.org/?mlat=' + L.lat + '&mlon=' + L.lng + '#map=16/' + L.lat + '/' + L.lng
     : 'https://www.openstreetmap.org/search?query=' + encodeURIComponent([L.address, L.zone, L.city, L.country].filter(Boolean).join(', '));
@@ -292,7 +631,7 @@ function validateProfile(b, user) {
     id: id('ric'), userId: user.id,
     operation: OPS.includes(b.operation) ? b.operation : 'vendita',
     city: str(b.city, 80), zone: str(b.zone, 80), country: str(b.country, 60),
-    type: str(b.type, 40), budgetMax: num(b.budgetMax, 1, 1e10), budgetMin: num(b.budgetMin, 1, 1e10),
+    type: str(b.type, 40), budgetMax: moneyNum(b.budgetMax, 1, 1e10), budgetMin: moneyNum(b.budgetMin, 1, 1e10),
     roomsMin: int(b.roomsMin, 1, 100), sqmMin: int(b.sqmMin, 5, 100000), bathroomsMin: int(b.bathroomsMin, 1, 100),
     freeText: str(b.freeText, 500), frequency: ['subito', 'giornaliera', 'settimanale'].includes(b.frequency) ? b.frequency : 'subito',
     features: Array.isArray(b.features) ? b.features.map(f => str(f, 40)).filter(Boolean).slice(0, 20) : [],
@@ -308,7 +647,11 @@ function matchReasons(P, L) {
   if (norm(P.city) !== norm(L.city)) return null;
   const r = ['città ' + L.city];
   if (P.zone) { if (!norm(L.zone).includes(norm(P.zone)) && !norm(L.address + ' ' + L.description).includes(norm(P.zone))) return null; r.push('zona ' + P.zone); }
-  if (P.type && norm(P.type) !== norm(L.type)) return null;
+  if (P.type) {
+    const pStay = canonicalStayType(P.type), lStay = L.stayType || canonicalStayType(L.type);
+    if (L.operation === 'soggiorno' && pStay && lStay) { if (pStay !== lStay) return null; }
+    else if (norm(P.type) !== norm(L.type)) return null;
+  }
   if (P.budgetMax && L.price > P.budgetMax) return null;
   if (P.budgetMin && L.price < P.budgetMin) return null;
   if (P.bathroomsMin && !(L.bathrooms >= P.bathroomsMin)) return null;
@@ -377,6 +720,7 @@ function alertForProfile(P, L, reasons) {
   return 1;
 }
 function runMatchesForListing(L) {
+  if (!isLiveListing(L)) return 0;
   let created = 0;
   for (const P of store.profiles) {
     if (!P.active || P.userId === L.ownerId) continue;
@@ -389,7 +733,7 @@ function runMatchesForListing(L) {
 function runMatchesForProfile(P) {
   let created = 0;
   for (const L of store.listings) {
-    if (L.status !== 'pubblicato' || L.ownerId === P.userId) continue;
+    if (!isLiveListing(L) || L.ownerId === P.userId) continue;
     const reasons = matchReasons(P, L);
     if (!reasons) continue;
     created += alertForProfile(P, L, reasons);
@@ -463,8 +807,10 @@ function parseXmlListings(text) {
 }
 const QUICK_REPLIES = ['Buongiorno, è ancora disponibile?', 'Possiamo fissare una visita?', 'Può inviarmi maggiori informazioni?', 'Grazie, la ricontatto presto.'];
 function createBooking(b, user) {
-  const L = store.listings.find(x => x.id === b.listingId && x.operation === 'soggiorno' && x.status === 'pubblicato');
+  expirePendingBookings();
+  const L = store.listings.find(x => x.id === b.listingId && x.operation === 'soggiorno' && isLiveListing(x));
   if (!L) return { error: 'Soggiorno non trovato.' };
+  if (user && isBlocked(user.id, L.ownerId)) return { error: 'Non puoi inviare richieste a questo host: uno dei due ha bloccato l’altro su OM.' };
   const checkIn = str(b.checkIn, 10), checkOut = str(b.checkOut, 10);
   const guests = int(b.guests, 1, 100);
   const name = str(b.name, 80) || (user ? user.name : ''), email = norm(b.email) || (user ? user.email : '');
@@ -481,9 +827,14 @@ function createBooking(b, user) {
     guestId: user ? user.id : '', name, email, phone: str(b.phone, 30), message: str(b.message, 1000),
     checkIn, checkOut, guests, quote: stayQuote(L, checkIn, checkOut, guests),
     status: 'richiesta inviata', createdAt: now(),
-    note: 'Nessun pagamento online: l’host conferma o rifiuta, poi vi accordate. Pagamenti solo dopo verifica legale/fiscale.',
+    expiresAt: new Date(Date.now() + BOOKING_PENDING_HOURS * 3600000).toISOString(),
+    cancellationPolicy: cancellationPolicyOf(L), cancellationTerms: cancellationTerms(cancellationPolicyOf(L)).text,
+    payment: { provider: 'stripe', active: false, status: stripeStatus().status, hold: false },
+    note: 'Nessun pagamento online e nessun hold: l’host conferma o rifiuta entro 48 ore, altrimenti la richiesta scade automaticamente. Poi vi accordate direttamente. ' +
+      cancellationTerms(cancellationPolicyOf(L)).text + ' ' + stripeStatus().note,
   };
   store.bookings.unshift(bk);
+  logEvent('prenotazione', L, { bookingId: bk.id, checkIn, checkOut, guests });
   if (user) { store.messages = store.messages || []; store.messages.unshift({ id: id('msg'), listingId: L.id, listingTitle: L.title, fromId: user.id, fromName: user.name, toId: L.ownerId, bookingId: bk.id, text: 'Richiesta soggiorno ' + checkIn + ' → ' + checkOut + ', ' + guests + ' ospiti.' + (bk.message ? ' ' + bk.message : ''), read: false, createdAt: now() }); }
   notify(L.ownerId, 'prenotazione', 'Richiesta di soggiorno: ' + L.title,
     name + ' · ' + checkIn + ' → ' + checkOut + ' · ' + guests + ' ospiti · totale stimato ' + bk.quote.currency + ' ' +
@@ -581,14 +932,188 @@ function readBody(req) {
     req.on('error', reject);
   });
 }
-const listingRating = listingId => { const rs = (store.reviews || []).filter(r => r.listingId === listingId); return rs.length ? { ratingAvg: Math.round(rs.reduce((a, r) => a + r.stars, 0) / rs.length * 10) / 10, reviewsCount: rs.length } : { ratingAvg: 0, reviewsCount: 0 }; };
+const listingRating = listingId => { const rs = (store.reviews || []).filter(r => r.listingId === listingId && r.moderation !== 'nascosta');
+  const categoryAverages = {};
+  for (const k of REVIEW_CATEGORIES) { const vals = rs.map(r => r.categories && r.categories[k]).filter(v => v >= 1 && v <= 5);
+    if (vals.length) categoryAverages[k] = Math.round(vals.reduce((a, v) => a + v, 0) / vals.length * 10) / 10; }
+  return rs.length ? { ratingAvg: Math.round(rs.reduce((a, r) => a + r.stars, 0) / rs.length * 10) / 10, reviewsCount: rs.length, categoryAverages, categoryLabels: REVIEW_CATEGORY_LABELS } : { ratingAvg: 0, reviewsCount: 0, categoryAverages, categoryLabels: REVIEW_CATEGORY_LABELS }; };
 const publicListing = L => { const { ownerId, reports, address, lat, lng, ...pub } = L; const owner = store.users.find(u => u.id === ownerId);
   const aLat = lat != null ? Math.round(lat * 100) / 100 : null, aLng = lng != null ? Math.round(lng * 100) / 100 : null;
   const mapUrl = (aLat != null && aLng != null) ? 'https://www.openstreetmap.org/?mlat=' + aLat + '&mlon=' + aLng + '#map=14/' + aLat + '/' + aLng
     : 'https://www.openstreetmap.org/search?query=' + encodeURIComponent([L.zone, L.city, L.country].filter(Boolean).join(', '));
-  return { ...pub, ...listingRating(L.id), lat: aLat, lng: aLng, mapUrl, locationNote: 'Posizione approssimata (zona/città): indirizzo esatto solo dall’inserzionista.',
+  return { ...pub, ...listingRating(L.id), lat: aLat, lng: aLng, mapUrl,
+    publisherType: publisherTypeOf(L, null), publisherLabel: PUBLISHER_LABELS[publisherTypeOf(L, null)],
+    cancellationPolicy: L.operation === 'soggiorno' ? cancellationPolicyOf(L) : '',
+    cancellationTerms: L.operation === 'soggiorno' ? cancellationTerms(cancellationPolicyOf(L)).text : '',
+    condition: L.condition || '', furnished: L.furnished === true ? true : L.furnished === false ? false : null,
+    energyClass: energyClassOf(L.energyClass), floorNum: floorNumberOf(L),
+    publishedAt: publishedAtOf(L), expiresAt: expiresAtOf(L), updatedAt: L.updatedAt || L.createdAt || null,
+    status: effectiveStatus(L), priceHistory: priceHistoryOf(L),
+    pricePerSqm: (L.price && L.sqm) ? Math.round(L.price / L.sqm) : 0, locationNote: 'Posizione approssimata (zona/città): indirizzo esatto solo dall’inserzionista.',
     ownerVerified: !!(owner && owner.emailVerified !== false && owner.phoneVerified === true),
     ownerEmailVerified: !!(owner && owner.emailVerified !== false), ownerPhoneVerified: !!(owner && owner.phoneVerified === true) }; };
+
+// ---------- MASTER360 P2: ricerca OM server (full-text semplice) ----------
+// Solo annunci pubblicati e non scaduti. Filtri numerici: dato ignoto =
+// escluso e contato in filters.excludedUnknown (mai presentato come ok).
+// Classe energetica/stato/arredato: solo se dichiarati. Ordinamenti con
+// ignoti in fondo. Paginazione limit/offset (limit max 100).
+const paramOf = (q, keys) => {
+  for (const k of keys) {
+    const v = q && typeof q.get === 'function' ? q.get(k) : (q ? q[k] : undefined);
+    if (v != null && String(v).trim() !== '') return String(v).trim();
+  }
+  return '';
+};
+function listingSearchText(L) {
+  return norm([L.title, L.description, L.city, L.zone, L.country, L.type, L.stayType,
+    L.agencyName, L.ownerName, PUBLISHER_LABELS[publisherTypeOf(L, null)], L.condition,
+    L.energyClass ? 'classe ' + L.energyClass : '', L.furnished === true ? 'arredato' : '',
+    (L.features || []).join(' '), (L.accessibility || []).join(' ')].filter(Boolean).join(' '));
+}
+function searchListings(q) {
+  q = q || {};
+  const numP = keys => { const v = paramOf(q, keys); const n = v ? parseItalianAmount(v) : 0; return n > 0 ? n : null; };
+  const intP = keys => { const v = paramOf(q, keys); const n = parseInt(v, 10); return Number.isFinite(n) && n >= 0 && v !== '' ? n : null; };
+  const F = {
+    q: paramOf(q, ['q', 'query', 'text', 'keyword']),
+    city: paramOf(q, ['city']), zone: paramOf(q, ['zone']), country: paramOf(q, ['country']),
+    operation: paramOf(q, ['operation']), type: paramOf(q, ['type']),
+    priceMin: numP(['priceMin', 'budgetMin']), priceMax: numP(['priceMax', 'budgetMax', 'budget']),
+    sqmMin: numP(['sqmMin', 'mqMin', 'mq']), sqmMax: numP(['sqmMax', 'mqMax']),
+    roomsMin: intP(['roomsMin', 'vaniMin', 'vani']), roomsMax: intP(['roomsMax', 'vaniMax']),
+    bathsMin: intP(['bathsMin', 'bathroomsMin']), bathsMax: intP(['bathsMax', 'bathroomsMax']),
+    floorMin: intP(['floorMin']), floorMax: intP(['floorMax']),
+    floor: paramOf(q, ['floor']),
+    energyClass: energyClassOf(paramOf(q, ['energyClass', 'energy'])),
+    condition: paramOf(q, ['condition', 'stato']),
+    furnished: paramOf(q, ['furnished', 'arredato']),
+    publisherType: PUBLISHER_TYPES.includes(norm(paramOf(q, ['publisherType']))) ? norm(paramOf(q, ['publisherType'])) : '',
+    publishedAfter: paramOf(q, ['publishedAfter', 'dateFrom']),
+    publishedBefore: paramOf(q, ['publishedBefore', 'dateTo']),
+    publishedWithinDays: intP(['publishedWithinDays', 'publishedDays']),
+    guests: intP(['guests']), bedroomsMin: intP(['bedroomsMin']),
+    pets: paramOf(q, ['pets']), freeCancellation: paramOf(q, ['freeCancellation']),
+    accessibility: paramOf(q, ['accessibility']),
+    checkIn: paramOf(q, ['checkIn']), checkOut: paramOf(q, ['checkOut']),
+    sort: paramOf(q, ['sort']) || 'relevance',
+  };
+  const limitRaw = intP(['limit']);
+  const limit = Math.min(100, Math.max(1, limitRaw == null ? 50 : limitRaw));
+  const offset = Math.max(0, intP(['offset']) || 0);
+  const tokens = norm(F.q).split(' ').filter(t => t.length >= 2);
+  const afterMs = F.publishedWithinDays != null && F.publishedWithinDays > 0
+    ? Date.now() - F.publishedWithinDays * 86400000
+    : (F.publishedAfter ? Date.parse(F.publishedAfter) : null);
+  const beforeMs = F.publishedBefore ? Date.parse(F.publishedBefore) + 86399999 : null;
+  let excludedUnknown = 0, excludedKnown = 0;
+  const range = (value, min, max, allowZero) => {
+    if (min == null && max == null) return 'ok';
+    if (value == null || (value === 0 && !allowZero)) return 'unknown';
+    if (min != null && value < min) return 'known';
+    if (max != null && value > max) return 'known';
+    return 'ok';
+  };
+  const scored = [];
+  for (const L of store.listings) {
+    if (!isLiveListing(L)) continue;
+    // filtri categorici / testo
+    if (F.city && norm(L.city) !== norm(F.city)) { excludedKnown++; continue; }
+    if (F.zone && !norm(L.zone + ' ' + L.description).includes(norm(F.zone))) { excludedKnown++; continue; }
+    if (F.country && norm(L.country) !== norm(F.country)) { excludedKnown++; continue; }
+    if (F.operation && L.operation !== F.operation) { excludedKnown++; continue; }
+    if (F.type) {
+      const qt = canonicalStayType(F.type);
+      if (!(norm(L.type) === norm(F.type) || (qt && (L.stayType || canonicalStayType(L.type)) === qt))) { excludedKnown++; continue; }
+    }
+    if (F.publisherType && publisherTypeOf(L, null) !== F.publisherType) { excludedKnown++; continue; }
+    const hay = listingSearchText(L);
+    if (tokens.length && !tokens.every(t => hay.includes(t))) { excludedKnown++; continue; }
+    if (F.guests && !(L.maxGuests >= F.guests)) { excludedKnown++; continue; }
+    if (F.bedroomsMin && !(L.bedrooms >= F.bedroomsMin)) { excludedKnown++; continue; }
+    if (F.pets === '1' && !(L.petsAllowed === true || /animali ammessi|pet friendly/i.test((L.houseRules || '') + ' ' + (L.features || []).join(' ')))) { excludedKnown++; continue; }
+    if (F.freeCancellation === '1' && cancellationPolicyOf(L) !== 'flessibile' && !/gratuita|free cancellation/i.test(L.cancellation || '')) { excludedKnown++; continue; }
+    if (F.accessibility === '1' && !((L.accessibility || []).length || /accessibil|senza barriere|ascensore/i.test((L.features || []).join(' ') + ' ' + L.description))) { excludedKnown++; continue; }
+    if (F.checkIn && F.checkOut && L.operation === 'soggiorno' && !stayAvailable(L, F.checkIn, F.checkOut)) { excludedKnown++; continue; }
+    // numerici intervallo: ignoto escluso e contato
+    const checks = [
+      range(L.price || null, F.priceMin, F.priceMax),
+      range(L.sqm || null, F.sqmMin, F.sqmMax),
+      range(L.rooms || null, F.roomsMin, F.roomsMax),
+      range(L.bathrooms == null ? null : L.bathrooms, F.bathsMin, F.bathsMax, true),
+      range(floorNumberOf(L), F.floorMin, F.floorMax, true),
+    ];
+    if (F.floor === 'terra') checks.push(floorNumberOf(L) == null ? 'unknown' : floorNumberOf(L) === 0 ? 'ok' : 'known');
+    if (F.floor === 'alto') checks.push(floorNumberOf(L) == null ? 'unknown' : floorNumberOf(L) >= 3 ? 'ok' : 'known');
+    if (/^\d+$/.test(F.floor)) checks.push(floorNumberOf(L) == null ? 'unknown' : floorNumberOf(L) === parseInt(F.floor, 10) ? 'ok' : 'known');
+    // dichiarati soltanto
+    if (F.energyClass) checks.push(!energyClassOf(L.energyClass) ? 'unknown' : energyClassOf(L.energyClass) === F.energyClass ? 'ok' : 'known');
+    if (F.condition) checks.push(!L.condition ? 'unknown' : norm(L.condition).includes(norm(F.condition)) ? 'ok' : 'known');
+    if (F.furnished === '1' || F.furnished === 'true') checks.push(L.furnished == null ? 'unknown' : L.furnished === true ? 'ok' : 'known');
+    if (F.furnished === '0' || F.furnished === 'false') checks.push(L.furnished == null ? 'unknown' : L.furnished === false ? 'ok' : 'known');
+    const pubMs = Date.parse(publishedAtOf(L) || L.createdAt || '');
+    if (afterMs != null && Number.isFinite(afterMs)) checks.push(!Number.isFinite(pubMs) ? 'unknown' : pubMs >= afterMs ? 'ok' : 'known');
+    if (beforeMs != null && Number.isFinite(beforeMs)) checks.push(!Number.isFinite(pubMs) ? 'unknown' : pubMs <= beforeMs ? 'ok' : 'known');
+    if (checks.includes('unknown')) { excludedUnknown++; continue; }
+    if (checks.includes('known')) { excludedKnown++; continue; }
+    const score = tokens.reduce((a, t) => a + (norm(L.title).includes(t) ? 3 : 1), 0)
+      + ((L.photos || []).length ? 1 : 0);
+    scored.push({ L, score });
+  }
+  const val = (x, k) => {
+    const L = x.L;
+    if (k === 'price') return L.price || null;
+    if (k === 'sqm') return L.sqm || null;
+    if (k === 'eurMq') return (L.price && L.sqm) ? L.price / L.sqm : null;
+    if (k === 'date') { const t = Date.parse(publishedAtOf(L) || L.createdAt || ''); return Number.isFinite(t) ? t : null; }
+    return null;
+  };
+  const sortBy = (k, dir) => (a, b) => {
+    const va = val(a, k), vb = val(b, k);
+    if (va == null && vb == null) return b.score - a.score;
+    if (va == null) return 1; // ignoti in fondo, sempre
+    if (vb == null) return -1;
+    return dir * (va - vb) || b.score - a.score;
+  };
+  const SORTS = {
+    'price-asc': sortBy('price', 1), 'price-desc': sortBy('price', -1),
+    'pAsc': sortBy('price', 1), 'pDesc': sortBy('price', -1),
+    'sqm-asc': sortBy('sqm', 1), 'sqm-desc': sortBy('sqm', -1), 'mq': sortBy('sqm', -1),
+    'date-desc': sortBy('date', -1), 'date-asc': sortBy('date', 1), 'newest': sortBy('date', -1),
+    'eurMq-asc': sortBy('eurMq', 1), 'eurMq-desc': sortBy('eurMq', -1), 'eurMq': sortBy('eurMq', 1),
+  };
+  if (SORTS[F.sort]) scored.sort(SORTS[F.sort]);
+  else scored.sort((a, b) => b.score - a.score || sortBy('date', -1)(a, b));
+  const total = scored.length;
+  const page = scored.slice(offset, offset + limit);
+  return {
+    count: page.length, total, limit, offset,
+    hasMore: offset + page.length < total,
+    sort: SORTS[F.sort] ? F.sort : 'relevance',
+    filters: { ...F, excludedUnknown, excludedKnown,
+      unknownNote: excludedUnknown ? excludedUnknown + ' annunci OM esclusi perché un dato filtrato non è dichiarato (prezzo/mq/vani/bagni/piano/classe/stato/arredato/data): OM non li presenta come compatibili.' : '' },
+    listings: page.map(x => publicListing(x.L)),
+  };
+}
+// Annunci simili OM: stessa città/operazione prima, vicinanza prezzo/mq/vani.
+function similarListings(L, limit) {
+  const n = Math.min(12, Math.max(1, limit || 6));
+  return store.listings.filter(x => x.id !== L.id && isLiveListing(x))
+    .map(x => {
+      let score = 0;
+      if (norm(x.city) === norm(L.city)) score += 40;
+      if (x.operation === L.operation) score += 25;
+      if (norm(x.type) === norm(L.type)) score += 10;
+      if (L.zone && norm(x.zone) === norm(L.zone)) score += 10;
+      if (L.price && x.price) score += Math.max(0, 15 - Math.abs(Math.log(x.price / L.price)) * 10);
+      if (L.sqm && x.sqm) score += Math.max(0, 10 - Math.abs(x.sqm - L.sqm) / 10);
+      if (L.rooms && x.rooms) score += Math.max(0, 6 - Math.abs(x.rooms - L.rooms) * 2);
+      return { x, score };
+    })
+    .filter(y => y.score >= 40)
+    .sort((a, b) => b.score - a.score)
+    .slice(0, n).map(y => publicListing(y.x));
+}
 
 // ---------- Fase 6: squadra/co-host + visite a distanza ----------
 const TEAM_ROLES = { cohost: ['view','edit','calendar','bookings','visits'], collaboratore: ['view','edit','visits'], 'sola-lettura': ['view'] };
@@ -672,35 +1197,34 @@ async function handle(req, res, u) {
       save(); json(200, { ok: true, message: 'Password reimpostata: accedi con la nuova password.' }); return true;
     }
     if (p === '/api/me' && req.method === 'GET') { const user = needAuth(); if (user) json(200, { user: publicUser(user) }); return true; }
+    // Stripe: predisposizione dichiarata, NON attiva. Nessun checkout simulato.
+    if (p === '/api/payments/stripe/status' && req.method === 'GET') { json(200, stripeStatus()); return true; }
+    if ((p === '/api/payments/stripe/checkout' || p === '/api/payments/checkout') && req.method === 'POST') {
+      const st = stripeStatus();
+      json(501, { error: 'Pagamenti non attivi su OM: ' + st.note, code: 'STRIPE_NOT_ACTIVE', ...st }); return true;
+    }
 
     if (p === '/api/listings' && req.method === 'GET') {
-      const q = u.searchParams;
-      let out = store.listings.filter(L => L.status === 'pubblicato');
-      if (q.get('city')) out = out.filter(L => norm(L.city) === norm(q.get('city')));
-      if (q.get('operation')) out = out.filter(L => L.operation === q.get('operation'));
-      if (q.get('type')) out = out.filter(L => norm(L.type) === norm(q.get('type')));
-      if (q.get('budgetMax')) out = out.filter(L => L.price <= parseFloat(q.get('budgetMax')));
-      if (q.get('guests')) out = out.filter(L => (L.maxGuests || 0) >= parseInt(q.get('guests')));
-      if (q.get('bedroomsMin')) out = out.filter(L => (L.bedrooms || 0) >= parseInt(q.get('bedroomsMin')));
-      if (q.get('pets') === '1') out = out.filter(L => L.petsAllowed === true || /animali ammessi|pet friendly/i.test((L.houseRules || '') + ' ' + (L.features || []).join(' ')));
-      if (q.get('freeCancellation') === '1') out = out.filter(L => /gratuita|free cancellation/i.test(L.cancellation || ''));
-      if (q.get('accessibility') === '1') out = out.filter(L => (L.accessibility || []).length || /accessibil|senza barriere|ascensore/i.test((L.features || []).join(' ') + ' ' + L.description));
-      if (q.get('checkIn') && q.get('checkOut')) out = out.filter(L => L.operation !== 'soggiorno' || stayAvailable(L, q.get('checkIn'), q.get('checkOut')));
-      json(200, { count: out.length, listings: out.map(publicListing) }); return true;
+      json(200, searchListings(u.searchParams)); return true;
     }
     if (p === '/api/listings' && req.method === 'POST') {
       const user = needAuth(); if (!user) return true;
-      if (emailConfig().configured && user.emailVerified === false) {
+      const body = await readBody(req);
+      if (body.status !== 'bozza' && emailConfig().configured && user.emailVerified === false) {
         json(403, { error: 'Verifica prima la tua email per pubblicare: ti abbiamo scritto da ' + EMAIL_FROM + ' (controlla anche lo spam) oppure chiedi un nuovo invio dalla tua area OM.', code: 'EMAIL_NOT_VERIFIED' });
         return true;
       }
       if (rateLimited(req, 'listing', 30)) { json(429, { error: 'Troppi annunci in poco tempo.' }); return true; }
-      const r = validateListing(await readBody(req), user);
+      const r = validateListing(body, user);
       if (r.error) { json(400, r); return true; }
       store.listings.unshift(r.listing);
       const matches = runMatchesForListing(r.listing);
+      logEvent(r.listing.status === 'bozza' ? 'bozza' : 'pubblicazione', r.listing, { price: r.listing.price, currency: r.listing.currency });
       save();
-      json(201, { listing: r.listing, matchesNotified: matches }); return true;
+      json(201, { listing: r.listing, matchesNotified: matches,
+        note: r.listing.status === 'bozza' ? 'Bozza salvata sul server OM: non è pubblica finché non la pubblichi.'
+          : 'Annuncio pubblicato su OM: scade tra ' + LISTING_TTL_DAYS + ' giorni (' + String(r.listing.expiresAt).slice(0, 10) + '), rinnovabile gratis dalla tua area.' });
+      return true;
     }
     const del = p.match(/^\/api\/listings\/([\w-]+)$/);
     if (del && req.method === 'DELETE') {
@@ -708,7 +1232,41 @@ async function handle(req, res, u) {
       const i = store.listings.findIndex(L => L.id === del[1]);
       const admin = process.env.OM_ADMIN_TOKEN && req.headers['x-om-admin'] === process.env.OM_ADMIN_TOKEN;
       if (i < 0 || (store.listings[i].ownerId !== user.id && !admin)) { json(404, { error: 'Annuncio non trovato o non tuo.' }); return true; }
-      store.listings.splice(i, 1); save(); json(200, { ok: true }); return true;
+      logEvent('eliminazione', store.listings[i], {}); store.listings.splice(i, 1); save(); json(200, { ok: true, note: 'Annuncio eliminato da OM.' }); return true;
+    }
+    const dupOne = p.match(/^\/api\/listings\/([\w-]+)\/duplicate$/);
+    if (dupOne && req.method === 'POST') {
+      const user = needAuth(); if (!user) return true;
+      const src = store.listings.find(x => x.id === dupOne[1]);
+      if (!src || !teamAccess(user, src, 'edit')) { json(404, { error: 'Annuncio non trovato o senza permesso.' }); return true; }
+      const copy = JSON.parse(JSON.stringify(src));
+      copy.id = id('ann'); copy.title = (src.title + ' (copia)').slice(0, 140);
+      copy.status = 'bozza'; copy.views = 0; copy.reports = 0; copy.moderation = 'verifica in corso';
+      copy.createdAt = now(); copy.updatedAt = now(); copy.publishedAt = null; copy.expiresAt = null; copy.renewedAt = null;
+      copy.duplicatedFrom = src.id;
+      copy.priceHistory = copy.price ? [{ price: copy.price, currency: copy.currency, at: copy.createdAt }] : [];
+      store.listings.unshift(copy);
+      logEvent('duplicazione', copy, { duplicatedFrom: src.id });
+      save();
+      json(201, { listing: copy, note: 'Copia creata come bozza non pubblica: modificala e pubblicala quando è pronta.' });
+      return true;
+    }
+    const renewOne = p.match(/^\/api\/listings\/([\w-]+)\/renew$/);
+    if (renewOne && req.method === 'POST') {
+      const user = needAuth(); if (!user) return true;
+      const L = store.listings.find(x => x.id === renewOne[1]);
+      if (!L || !teamAccess(user, L, 'edit')) { json(404, { error: 'Annuncio non trovato o senza permesso.' }); return true; }
+      if (L.status === 'bozza') { json(400, { error: 'È una bozza: pubblicala prima, poi potrai rinnovarla.' }); return true; }
+      const r = validateListing({ ...L, status: 'pubblicato', truthful: true, consent: true }, user);
+      if (r.error) { json(400, r); return true; }
+      L.status = 'pubblicato'; L.renewedAt = now(); L.updatedAt = now();
+      if (!L.publishedAt) L.publishedAt = now();
+      L.expiresAt = expiryFrom(now());
+      logEvent('rinnovo', L, { expiresAt: L.expiresAt });
+      const matches = runMatchesForListing(L);
+      save();
+      json(200, { listing: L, matchesNotified: matches, note: 'Annuncio rinnovato gratis: online altri ' + LISTING_TTL_DAYS + ' giorni, fino al ' + L.expiresAt.slice(0, 10) + '.' });
+      return true;
     }
     const rep = p.match(/^\/api\/listings\/([\w-]+)\/report$/);
     if (rep && req.method === 'POST') {
@@ -756,9 +1314,15 @@ async function handle(req, res, u) {
     }
     if (p === '/api/bookings' && req.method === 'GET') {
       const user = needAuth(); if (!user) return true;
+      expirePendingBookings();
+      const withTerms = b => ({ ...b, expiresAt: bookingExpiresAt(b),
+        cancellationPolicy: cancellationPolicyOf(b), cancellationTerms: cancellationTerms(cancellationPolicyOf(b)).text,
+        payment: { provider: 'stripe', active: false, status: stripeStatus().status, hold: false } });
       json(200, {
-        sent: store.bookings.filter(b => b.guestId === user.id),
-        received: store.bookings.filter(b => b.hostId === user.id || teamAccess(user, store.listings.find(x => x.id === b.listingId), 'bookings')),
+        sent: store.bookings.filter(b => b.guestId === user.id).map(withTerms),
+        received: store.bookings.filter(b => b.hostId === user.id || teamAccess(user, store.listings.find(x => x.id === b.listingId), 'bookings')).map(withTerms),
+        pendingHours: BOOKING_PENDING_HOURS, payments: stripeStatus(),
+        note: 'Le richieste pendenti scadono automaticamente dopo 48 ore senza risposta dell’host. Nessun pagamento online e nessun hold su OM.',
       }); return true;
     }
 
@@ -778,38 +1342,61 @@ async function handle(req, res, u) {
     }
     if (p === '/api/my/listings' && req.method === 'GET') {
       const user = needAuth(); if (!user) return true;
-      json(200, { listings: store.listings.filter(L => L.ownerId === user.id), shared: store.listings.filter(L => L.ownerId !== user.id && teamAccess(user, L, 'view')).map(L => ({ ...L, sharedAccess: (store.teamInvites || []).filter(t => t.status === 'attivo' && t.acceptedBy === user.id && (!t.listingId || t.listingId === L.id)).map(t => t.permissions).flat() })) }); return true;
+      json(200, { listings: store.listings.filter(L => L.ownerId === user.id).map(L => ({ ...L, status: effectiveStatus(L), publishedAt: publishedAtOf(L), expiresAt: expiresAtOf(L), priceHistory: priceHistoryOf(L) })), shared: store.listings.filter(L => L.ownerId !== user.id && teamAccess(user, L, 'view')).map(L => ({ ...L, sharedAccess: (store.teamInvites || []).filter(t => t.status === 'attivo' && t.acceptedBy === user.id && (!t.listingId || t.listingId === L.id)).map(t => t.permissions).flat() })) }); return true;
     }
 
     // P0/P1 audit 2026-12-16: modifica/pausa annuncio, pagina pubblica, preferiti,
     // conferma prenotazioni host, gestione scheda ricerca, account GDPR.
     const one = p.match(/^\/api\/listings\/([\w-]+)$/);
     if (one && req.method === 'GET') {
-      const L = store.listings.find(x => x.id === one[1] && x.status === 'pubblicato');
-      if (!L) { json(404, { error: 'Annuncio non trovato.' }); return true; }
-      L.views = (L.views || 0) + 1; save();
-      json(200, { listing: publicListing(L) }); return true;
+      const L = store.listings.find(x => x.id === one[1] && isLiveListing(x));
+      if (!L) { json(404, { error: 'Annuncio non trovato, in bozza/pausa o scaduto.' }); return true; }
+      L.views = (L.views || 0) + 1;
+      logEvent('view', L, {});
+      save();
+      json(200, { listing: publicListing(L), similar: similarListings(L, 6) }); return true;
     }
     if (one && req.method === 'PATCH') {
       const user = needAuth(); if (!user) return true;
       const L = store.listings.find(x => x.id === one[1]);
       if (!L || !teamAccess(user, L, 'edit')) { json(404, { error: 'Annuncio non trovato o senza permesso di modifica.' }); return true; }
       const b = await readBody(req);
-      if (L.ownerId === user.id && emailConfig().configured && user.emailVerified === false && b.status !== 'pausa') {
-        json(403, { error: 'Verifica prima la tua email per modificare o riattivare l’annuncio: controlla la posta da ' + EMAIL_FROM + ' o chiedi un nuovo invio dalla tua area OM.', code: 'EMAIL_NOT_VERIFIED' });
+      const targetStatus = b.status !== undefined ? b.status : effectiveStatus(L);
+      if (!['pubblicato', 'pausa', 'bozza'].includes(targetStatus)) { json(400, { error: 'Stato non valido: usa bozza, pubblicato o pausa.' }); return true; }
+      if (L.ownerId === user.id && emailConfig().configured && user.emailVerified === false && targetStatus === 'pubblicato') {
+        json(403, { error: 'Verifica prima la tua email per pubblicare o riattivare l’annuncio: controlla la posta da ' + EMAIL_FROM + ' o chiedi un nuovo invio dalla tua area OM.', code: 'EMAIL_NOT_VERIFIED' });
         return true;
       }
-      if (b.status !== undefined) {
-        if (!['pubblicato', 'pausa'].includes(b.status)) { json(400, { error: 'Stato non valido.' }); return true; }
-        L.status = b.status;
-      }
-      const merged = { ...L, ...b, truthful: true, consent: true, photos: b.photos !== undefined ? b.photos : L.photos,
+      const prev = { price: L.price, currency: L.currency, status: effectiveStatus(L),
+        publishedAt: publishedAtOf(L), expiresAt: expiresAtOf(L), createdAt: L.createdAt,
+        views: L.views || 0, priceHistory: priceHistoryOf(L), renewedAt: L.renewedAt || null,
+        duplicatedFrom: L.duplicatedFrom || '' };
+      const merged = { ...L, ...b, status: targetStatus, truthful: true, consent: true, photos: b.photos !== undefined ? b.photos : L.photos,
         videoData: b.videoData !== undefined ? b.videoData : L.videoData, floorplan: b.floorplan !== undefined ? b.floorplan : L.floorplan, tour360Url: b.tour360Url !== undefined ? b.tour360Url : (L.tour360Url || ''), remoteVisit: b.remoteVisit !== undefined ? b.remoteVisit : L.remoteVisit === true, visitExternalUrl: b.visitExternalUrl !== undefined ? b.visitExternalUrl : (L.visitExternalUrl || '') };
       const r = validateListing(merged, user);
       if (r.error) { json(400, r); return true; }
-      Object.assign(L, r.listing, { id: L.id, ownerId: L.ownerId, ownerName: L.ownerName, ownerRole: L.ownerRole, agencyName: L.agencyName, createdAt: L.createdAt, views: L.views || 0, status: L.status, updatedAt: now() });
-      if (L.status === 'pubblicato') runMatchesForListing(L);
-      save(); json(200, { listing: L }); return true;
+      const publishing = targetStatus === 'pubblicato' && prev.status !== 'pubblicato';
+      Object.assign(L, r.listing, { id: L.id, ownerId: L.ownerId, ownerName: L.ownerName, ownerRole: L.ownerRole,
+        createdAt: prev.createdAt, views: prev.views, status: targetStatus, updatedAt: now(),
+        publishedAt: targetStatus === 'bozza' ? null : (prev.publishedAt || now()),
+        expiresAt: targetStatus === 'bozza' ? null
+          : (publishing || !prev.expiresAt || Date.parse(prev.expiresAt) <= Date.now() ? expiryFrom(now()) : prev.expiresAt),
+        renewedAt: publishing && prev.status === 'scaduto' ? now() : prev.renewedAt,
+        duplicatedFrom: prev.duplicatedFrom || undefined,
+        priceHistory: prev.priceHistory });
+      if (L.price && !prev.price) {
+        L.priceHistory = [{ price: L.price, currency: L.currency, at: L.publishedAt || now() }];
+      } else if (L.price && prev.price && (L.price !== prev.price || L.currency !== prev.currency)) {
+        L.priceHistory = [...prev.priceHistory, { price: L.price, currency: L.currency, previousPrice: prev.price || null, at: now() }];
+        logEvent('cambio-prezzo', L, { price: L.price, previousPrice: prev.price || null, currency: L.currency });
+      }
+      if (publishing) logEvent('pubblicazione', L, { price: L.price, currency: L.currency, expiresAt: L.expiresAt });
+      if (targetStatus === 'bozza' && prev.status !== 'bozza') logEvent('bozza', L, {});
+      const matches = isLiveListing(L) ? runMatchesForListing(L) : 0;
+      save(); json(200, { listing: L, matchesNotified: matches,
+        note: targetStatus === 'bozza' ? 'Bozza salvata sul server OM: non è pubblica.'
+          : targetStatus === 'pubblicato' ? 'Annuncio online su OM fino al ' + String(L.expiresAt).slice(0, 10) + ' (rinnovabile gratis).' : 'Annuncio in pausa: non è pubblico.' });
+      return true;
     }
     if (p === '/api/favorites' && req.method === 'GET') {
       const user = needAuth(); if (!user) return true;
@@ -835,20 +1422,38 @@ async function handle(req, res, u) {
     const bkOne = p.match(/^\/api\/bookings\/([\w-]+)$/);
     if (bkOne && req.method === 'PATCH') {
       const user = needAuth(); if (!user) return true;
+      expirePendingBookings();
       const bk = store.bookings.find(x => x.id === bkOne[1]);
-      const bkListing = store.listings.find(x => x.id === bk.listingId);
-      if (!bk || !(bk.hostId === user.id || (bkListing && teamAccess(user, bkListing, 'bookings')))) { json(404, { error: 'Prenotazione non trovata o senza permesso.' }); return true; }
+      const bkListing = bk && store.listings.find(x => x.id === bk.listingId);
+      const hostSide = bk && (bk.hostId === user.id || (bkListing && teamAccess(user, bkListing, 'bookings')));
+      const guestSide = bk && bk.guestId && bk.guestId === user.id;
+      if (!bk || !(hostSide || guestSide)) { json(404, { error: 'Prenotazione non trovata o senza permesso.' }); return true; }
       const b = await readBody(req);
       if (!['confermata', 'rifiutata', 'cancellata'].includes(b.status)) { json(400, { error: 'Stato non valido.' }); return true; }
+      if (bk.status === 'scaduta') { json(409, { error: 'Richiesta scaduta automaticamente dopo 48 ore senza risposta: non è più confermabile, l’ospite deve inviarne una nuova.' }); return true; }
+      if (guestSide && !hostSide && b.status !== 'cancellata') { json(403, { error: 'L’ospite può solo cancellare la propria richiesta/prenotazione.' }); return true; }
+      const allowed = hostSide
+        ? (bk.status === 'richiesta inviata' ? ['confermata', 'rifiutata', 'cancellata'] : bk.status === 'confermata' ? ['cancellata'] : [])
+        : (['richiesta inviata', 'confermata'].includes(bk.status) ? ['cancellata'] : []);
+      if (!allowed.includes(b.status)) { json(409, { error: 'Transizione non consentita da stato “' + bk.status + '” a “' + b.status + '”.' }); return true; }
       if (b.status === 'confermata') {
         const clash = store.bookings.some(x => x.id !== bk.id && x.listingId === bk.listingId && x.status === 'confermata' && bk.checkIn < x.checkOut && bk.checkOut > x.checkIn);
-        const L = store.listings.find(x => x.id === bk.listingId);
-        const blocked = L && L.blockedDates.some(d => bk.checkIn < d.to && bk.checkOut > d.from);
+        const blocked = bkListing && bkListing.blockedDates.some(d => bk.checkIn < d.to && bk.checkOut > d.from);
         if (clash || blocked) { json(409, { error: 'Date già occupate: impossibile confermare (doppia prenotazione evitata).' }); return true; }
       }
+      const by = guestSide && !hostSide ? 'ospite' : 'host';
+      if (b.status === 'cancellata') {
+        bk.cancellationOutcome = cancellationOutcome(bk, by);
+        bk.cancelledBy = by; bk.cancelledAt = now();
+      }
       bk.status = b.status; bk.updatedAt = now();
-      if (bk.guestId) notify(bk.guestId, 'prenotazione', 'Soggiorno ' + b.status + ': ' + bk.listingTitle, bk.checkIn + ' → ' + bk.checkOut + ' · ' + bk.guests + ' ospiti.', bk.listingId, 'app');
-      save(); json(200, { booking: bk }); return true;
+      if (bkListing) logEvent('prenotazione-' + b.status, bkListing, { bookingId: bk.id, by });
+      const otherId = by === 'ospite' ? bk.hostId : bk.guestId;
+      if (otherId) notify(otherId, 'prenotazione', 'Soggiorno ' + b.status + ': ' + bk.listingTitle,
+        bk.checkIn + ' → ' + bk.checkOut + ' · ' + bk.guests + ' ospiti.' +
+        (bk.cancellationOutcome ? ' ' + bk.cancellationOutcome.note + ' Rimborso dichiarato ' + bk.cancellationOutcome.refundPct + '% (' +
+          bk.cancellationOutcome.currency + ' ' + bk.cancellationOutcome.refundAmount + ').' : ''), bk.listingId, 'app');
+      save(); json(200, { booking: bk, payments: stripeStatus() }); return true;
     }
     const profOne = p.match(/^\/api\/search-profiles\/([\w-]+)$/);
     if (profOne && (req.method === 'DELETE' || req.method === 'PATCH')) {
@@ -885,6 +1490,9 @@ async function handle(req, res, u) {
       store.myHomes = (store.myHomes || []).filter(x => x.userId !== user.id);
       store.visits = (store.visits || []).filter(x => x.requesterId !== user.id && x.ownerId !== user.id);
       store.teamInvites = (store.teamInvites || []).filter(x => x.ownerId !== user.id && x.acceptedBy !== user.id);
+      store.events = (store.events || []).filter(x => x.ownerId !== user.id);
+      store.blockedUsers = (store.blockedUsers || []).filter(x => x.userId !== user.id && x.blockedId !== user.id);
+      store.hostTaskState = (store.hostTaskState || []).filter(x => x.hostId !== user.id);
       Object.keys(store.sessions).forEach(t => { if (store.sessions[t].userId === user.id) delete store.sessions[t]; });
       save(); json(200, { ok: true, note: 'Account e dati collegati cancellati da OM.' }); return true;
     }
@@ -901,7 +1509,7 @@ async function handle(req, res, u) {
         return byAgency[k];
       };
       for (const u of store.users.filter(x => x.role === 'agenzia' && x.agencyName)) ensure(u.agencyName, '', '');
-      for (const L of store.listings.filter(x => x.status === 'pubblicato' && x.agencyName)) {
+      for (const L of store.listings.filter(x => isLiveListing(x) && x.agencyName)) {
         const g = ensure(L.agencyName, L.city, L.country); if (!g) continue;
         g.listings++;
         if (!g.operations.includes(L.operation)) g.operations.push(L.operation);
@@ -912,32 +1520,99 @@ async function handle(req, res, u) {
     }
     if (p === '/api/reviews' && req.method === 'GET') {
       const lid = u.searchParams.get('listingId') || '';
-      const list = (store.reviews || []).filter(r => !lid || r.listingId === lid)
-        .map(r => ({ id: r.id, listingId: r.listingId, stars: r.stars, text: r.text, guestName: r.guestName, translation: r.translation || null, translationNote: r.translationNote || 'Traduzione automatica non attiva: testo originale mostrato.', createdAt: r.createdAt }));
+      const list = (store.reviews || []).filter(r => (!lid || r.listingId === lid) && r.moderation !== 'nascosta').map(publicReview);
       json(200, { reviews: list, ...listingRating(lid) }); return true;
+    }
+    if (p === '/api/my/reviews' && req.method === 'GET') {
+      const user = needAuth(); if (!user) return true;
+      const mine = store.listings.filter(L => L.ownerId === user.id);
+      json(200, { mine: (store.reviews || []).filter(r => r.guestId === user.id).map(publicReview),
+        onMyListings: (store.reviews || []).filter(r => mine.some(L => L.id === r.listingId)).map(publicReview) }); return true;
     }
     if (p === '/api/reviews' && req.method === 'POST') {
       const user = needAuth(); if (!user) return true;
       const b = await readBody(req);
+      expirePendingBookings();
       const bk = store.bookings.find(x => x.id === b.bookingId && x.guestId === user.id);
       if (!bk) { json(404, { error: 'Prenotazione non trovata: recensioni solo da ospiti con soggiorno confermato.' }); return true; }
       if (bk.status !== 'confermata') { json(400, { error: 'Puoi recensire solo dopo una prenotazione confermata dall’host.' }); return true; }
+      const today = new Date().toISOString().slice(0, 10);
+      if (bk.checkOut > today) { json(400, { error: 'Puoi recensire solo dopo il check-out (' + bk.checkOut + '): la recensione deve raccontare un soggiorno concluso.' }); return true; }
       const stars = int(b.stars, 1, 5), text = str(b.text, 1000);
       if (!stars || text.length < 10) { json(400, { error: 'Servono stelle (1-5) e una recensione di almeno 10 caratteri.' }); return true; }
+      const cat = parseReviewCategories(b);
+      if (cat.error) { json(400, { error: cat.error }); return true; }
       store.reviews = store.reviews || [];
       if (store.reviews.some(r => r.bookingId === bk.id)) { json(409, { error: 'Hai già recensito questo soggiorno.' }); return true; }
-      const r = { id: id('rev'), bookingId: bk.id, listingId: bk.listingId, guestId: user.id, guestName: user.name, stars, text, translation: null, translationNote: 'Traduzione automatica non attiva senza un servizio di traduzione configurato: testo originale mostrato.', createdAt: now() };
+      const r = { id: id('rev'), kind: 'soggiorno', verifiedBasis: 'soggiorno', bookingId: bk.id, listingId: bk.listingId,
+        targetUserId: bk.hostId, guestId: user.id, guestName: user.name, stars, categories: cat.categories, text,
+        hostReply: null, reports: 0, moderation: 'pubblicata', translation: null,
+        translationNote: 'Traduzione automatica non attiva senza un servizio di traduzione configurato: testo originale mostrato.', createdAt: now() };
       store.reviews.unshift(r);
       const L = store.listings.find(x => x.id === bk.listingId);
-      if (L) notify(L.ownerId, 'recensione', 'Nuova recensione ' + stars + '/5: ' + bk.listingTitle, text.slice(0, 200), bk.listingId, 'app');
-      save(); json(201, { review: { id: r.id, listingId: r.listingId, stars, text, guestName: r.guestName, createdAt: r.createdAt } }); return true;
+      if (L) { logEvent('recensione', L, { reviewId: r.id, stars }); notify(L.ownerId, 'recensione', 'Nuova recensione ' + stars + '/5: ' + bk.listingTitle, text.slice(0, 200), bk.listingId, 'app'); }
+      save(); json(201, { review: publicReview(r) }); return true;
+    }
+    // Recensione inserzionista: solo dopo contatto o visita verificata su OM.
+    if (p === '/api/reviews/advertiser' && req.method === 'POST') {
+      const user = needAuth(); if (!user) return true;
+      const b = await readBody(req);
+      const L = store.listings.find(x => x.id === b.listingId);
+      if (!L) { json(404, { error: 'Annuncio non trovato.' }); return true; }
+      if (L.ownerId === user.id) { json(400, { error: 'È il tuo annuncio: non puoi recensire te stesso.' }); return true; }
+      const hasContact = (store.messages || []).some(m => m.listingId === L.id && m.fromId === user.id && m.toId === L.ownerId);
+      const hasVisit = (store.visits || []).some(v => v.listingId === L.id && v.requesterId === user.id && ['confermata', 'completata'].includes(v.status));
+      if (!hasContact && !hasVisit) { json(403, { error: 'Puoi recensire l’inserzionista solo dopo un contatto tramite OM o una visita confermata/completata per questo annuncio.' }); return true; }
+      const stars = int(b.stars, 1, 5), text = str(b.text, 1000);
+      if (!stars || text.length < 10) { json(400, { error: 'Servono stelle (1-5) e una recensione di almeno 10 caratteri.' }); return true; }
+      const cat = parseReviewCategories(b);
+      if (cat.error) { json(400, { error: cat.error }); return true; }
+      store.reviews = store.reviews || [];
+      if (store.reviews.some(r => r.kind === 'inserzionista' && r.listingId === L.id && r.guestId === user.id)) {
+        json(409, { error: 'Hai già recensito questo inserzionista per questo annuncio.' }); return true;
+      }
+      const r = { id: id('rev'), kind: 'inserzionista', verifiedBasis: hasVisit ? 'visita' : 'contatto', bookingId: '',
+        listingId: L.id, targetUserId: L.ownerId, guestId: user.id, guestName: user.name, stars, categories: cat.categories, text,
+        hostReply: null, reports: 0, moderation: 'pubblicata', translation: null,
+        translationNote: 'Traduzione automatica non attiva: testo originale mostrato.', createdAt: now() };
+      store.reviews.unshift(r);
+      logEvent('recensione-inserzionista', L, { reviewId: r.id, stars, basis: r.verifiedBasis });
+      notify(L.ownerId, 'recensione', 'Nuova recensione inserzionista ' + stars + '/5: ' + L.title, text.slice(0, 200), L.id, 'app');
+      save(); json(201, { review: publicReview(r) }); return true;
+    }
+    const revReply = p.match(/^\/api\/reviews\/([\w-]+)\/reply$/);
+    if (revReply && req.method === 'POST') {
+      const user = needAuth(); if (!user) return true;
+      const r = (store.reviews || []).find(x => x.id === revReply[1]);
+      const L = r && store.listings.find(x => x.id === r.listingId);
+      if (!r || !(r.targetUserId === user.id || (L && teamAccess(user, L, 'edit')))) { json(404, { error: 'Recensione non trovata o senza permesso di risposta.' }); return true; }
+      const b = await readBody(req);
+      const text = str(b.text, 1000);
+      if (text.length < 5) { json(400, { error: 'Scrivi una risposta di almeno 5 caratteri.' }); return true; }
+      r.hostReply = { text, byName: user.name, at: now() };
+      if (r.guestId) notify(r.guestId, 'recensione', 'Risposta dell’host alla tua recensione: ' + (L ? L.title : ''), text.slice(0, 200), r.listingId, 'app');
+      save(); json(200, { review: publicReview(r) }); return true;
+    }
+    const revReport = p.match(/^\/api\/reviews\/([\w-]+)\/report$/);
+    if (revReport && req.method === 'POST') {
+      if (rateLimited(req, 'review-report', 20)) { json(429, { error: 'Troppe segnalazioni in poco tempo.' }); return true; }
+      const r = (store.reviews || []).find(x => x.id === revReport[1]);
+      if (!r) { json(404, { error: 'Recensione non trovata.' }); return true; }
+      const b = await readBody(req).catch(() => ({}));
+      const reason = str(b.reason, 500);
+      if (reason.length < 5) { json(400, { error: 'Indica il motivo della segnalazione (almeno 5 caratteri).' }); return true; }
+      const reporter = authUser(req);
+      r.reports = (r.reports || 0) + 1; r.moderation = 'segnalata: verifica OM';
+      store.reportLog = store.reportLog || [];
+      store.reportLog.unshift({ id: id('rep'), kind: 'recensione', reviewId: r.id, listingId: r.listingId, reason, reporterId: reporter ? reporter.id : '', createdAt: now() });
+      save(); json(200, { ok: true, message: 'Segnalazione recensione ricevuta da OM: la verifichiamo in moderazione.' }); return true;
     }
     if (p === '/api/messages' && req.method === 'POST') {
       const user = needAuth(); if (!user) return true;
       if (rateLimited(req, 'message', 30)) { json(429, { error: 'Troppi messaggi in poco tempo.' }); return true; }
       const b = await readBody(req);
       store.messages = store.messages || [];
-      let L = store.listings.find(x => x.id === b.listingId && x.status === 'pubblicato');
+      let L = store.listings.find(x => x.id === b.listingId && isLiveListing(x));
       let toId = L ? L.ownerId : '';
       if (b.replyToId) {
         const orig = store.messages.find(m => m.id === b.replyToId && (m.toId === user.id || m.fromId === user.id));
@@ -947,19 +1622,95 @@ async function handle(req, res, u) {
       }
       if (!L || !toId) { json(404, { error: 'Annuncio non trovato.' }); return true; }
       if (toId === user.id) { json(400, { error: 'È il tuo annuncio.' }); return true; }
+      if (isBlocked(user.id, toId)) { json(403, { error: 'Messaggio non inviato: uno dei due utenti ha bloccato l’altro su OM.' }); return true; }
       const text = str(b.text, 2000);
       if (text.length < 10) { json(400, { error: 'Scrivi un messaggio di almeno 10 caratteri.' }); return true; }
       const m = { id: id('msg'), listingId: L.id, listingTitle: L.title, fromId: user.id, fromName: user.name, toId, replyToId: str(b.replyToId, 60), text, read: false, createdAt: now() };
       store.messages.unshift(m);
+      logEvent('contatto', L, { messageId: m.id });
       notify(toId, 'messaggio', 'Messaggio su OM per: ' + L.title, user.name + ': ' + text.slice(0, 200), L.id, 'email');
       save(); json(201, { message: { id: m.id, listingId: m.listingId, createdAt: m.createdAt }, note: 'Messaggio inviato tramite OM: l’inserzionista lo vede nella sua area OM.' }); return true;
     }
     if (p === '/api/messages' && req.method === 'GET') {
       const user = needAuth(); if (!user) return true;
-      json(200, { quickReplies: QUICK_REPLIES,
-        received: (store.messages || []).filter(m => m.toId === user.id),
-        sent: (store.messages || []).filter(m => m.fromId === user.id).map(m => ({ id: m.id, listingId: m.listingId, listingTitle: m.listingTitle, text: m.text, createdAt: m.createdAt })),
-      }); return true;
+      const since = u.searchParams.get('since') || '';
+      const all = (store.messages || []).filter(m => m.fromId === user.id || m.toId === user.id);
+      const receivedAll = all.filter(m => m.toId === user.id);
+      const sentAll = all.filter(m => m.fromId === user.id);
+      const nameOf = uid => { const x = store.users.find(y => y.id === uid); return x ? x.name : ''; };
+      const threadMap = {};
+      for (const m of [...all].sort((a, b) => String(a.createdAt).localeCompare(String(b.createdAt)))) {
+        const otherId = m.fromId === user.id ? m.toId : m.fromId;
+        const key = m.listingId + '|' + otherId;
+        threadMap[key] = threadMap[key] || { threadId: m.listingId + '__' + otherId, listingId: m.listingId,
+          listingTitle: m.listingTitle, otherId, otherName: nameOf(otherId) || (m.fromId === otherId ? m.fromName : ''),
+          unread: 0, lastMessageAt: m.createdAt, messages: [] };
+        const t = threadMap[key];
+        if (!t.otherName && m.fromId === otherId) t.otherName = m.fromName;
+        t.messages.push({ id: m.id, fromId: m.fromId, fromName: m.fromName, toId: m.toId, mine: m.fromId === user.id,
+          text: m.text, read: !!m.read, bookingId: m.bookingId || '', createdAt: m.createdAt });
+        t.lastMessageAt = m.createdAt;
+        if (m.toId === user.id && !m.read) t.unread++;
+      }
+      const threads = Object.values(threadMap).sort((a, b) => String(b.lastMessageAt).localeCompare(String(a.lastMessageAt)));
+      json(200, { quickReplies: QUICK_REPLIES, threads,
+        unread: receivedAll.filter(m => !m.read).length,
+        blocked: (store.blockedUsers || []).filter(x => x.userId === user.id).map(x => ({ userId: x.blockedId, name: nameOf(x.blockedId), createdAt: x.createdAt })),
+        received: (since ? receivedAll.filter(m => m.createdAt > since) : receivedAll),
+        sent: (since ? sentAll.filter(m => m.createdAt > since) : sentAll)
+          .map(m => ({ id: m.id, listingId: m.listingId, listingTitle: m.listingTitle, text: m.text, createdAt: m.createdAt })),
+        since: since || null, polledAt: now() }); return true;
+    }
+    if (p === '/api/messages/read' && req.method === 'POST') {
+      const user = needAuth(); if (!user) return true;
+      const b = await readBody(req).catch(() => ({}));
+      let marked = 0;
+      for (const m of store.messages || []) {
+        if (m.toId !== user.id || m.read) continue;
+        const threadId = m.listingId + '__' + m.fromId;
+        if (b.all === true || (b.threadId && b.threadId === threadId) ||
+            (b.listingId && b.otherId && b.listingId === m.listingId && b.otherId === m.fromId) ||
+            (b.messageId && b.messageId === m.id)) { m.read = true; m.readAt = now(); marked++; }
+      }
+      save(); json(200, { ok: true, marked,
+        unread: (store.messages || []).filter(m => m.toId === user.id && !m.read).length }); return true;
+    }
+    const msgReadOne = p.match(/^\/api\/messages\/([\w-]+)\/read$/);
+    if (msgReadOne && req.method === 'POST') {
+      const user = needAuth(); if (!user) return true;
+      const m = (store.messages || []).find(x => x.id === msgReadOne[1] && x.toId === user.id);
+      if (!m) { json(404, { error: 'Messaggio non trovato.' }); return true; }
+      m.read = true; m.readAt = now(); save();
+      json(200, { ok: true, unread: (store.messages || []).filter(x => x.toId === user.id && !x.read).length }); return true;
+    }
+    if (p === '/api/messages/report' && req.method === 'POST') {
+      const user = needAuth(); if (!user) return true;
+      if (rateLimited(req, 'message-report', 20)) { json(429, { error: 'Troppe segnalazioni in poco tempo.' }); return true; }
+      const b = await readBody(req);
+      const m = (store.messages || []).find(x => x.id === b.messageId && (x.fromId === user.id || x.toId === user.id));
+      if (!m) { json(404, { error: 'Conversazione non trovata.' }); return true; }
+      const reason = str(b.reason, 500);
+      if (reason.length < 5) { json(400, { error: 'Indica il motivo della segnalazione (almeno 5 caratteri).' }); return true; }
+      store.reportLog = store.reportLog || [];
+      store.reportLog.unshift({ id: id('rep'), kind: 'messaggio', messageId: m.id, listingId: m.listingId,
+        reportedUserId: m.fromId === user.id ? m.toId : m.fromId, reason, reporterId: user.id, createdAt: now() });
+      save(); json(200, { ok: true, message: 'Segnalazione ricevuta da OM: la verifichiamo in moderazione, nessun dato tuo mostrato all’altro utente.' }); return true;
+    }
+    if ((p === '/api/users/block' || p === '/api/users/unblock') && req.method === 'POST') {
+      const user = needAuth(); if (!user) return true;
+      const b = await readBody(req);
+      const targetId = str(b.userId, 80);
+      const target = store.users.find(x => x.id === targetId);
+      if (!target) { json(404, { error: 'Utente non trovato.' }); return true; }
+      if (targetId === user.id) { json(400, { error: 'Non puoi bloccare te stesso.' }); return true; }
+      store.blockedUsers = store.blockedUsers || [];
+      if (p === '/api/users/block') {
+        if (!store.blockedUsers.some(x => x.userId === user.id && x.blockedId === targetId))
+          store.blockedUsers.unshift({ userId: user.id, blockedId: targetId, createdAt: now() });
+        save(); json(200, { ok: true, blocked: true, message: 'Utente bloccato: non potrete più scrivervi tramite OM finché non lo sblocchi.' }); return true;
+      }
+      store.blockedUsers = store.blockedUsers.filter(x => !(x.userId === user.id && x.blockedId === targetId));
+      save(); json(200, { ok: true, blocked: false, message: 'Utente sbloccato.' }); return true;
     }
     if (p === '/api/me/export' && req.method === 'GET') {
       const user = needAuth(); if (!user) return true;
@@ -978,6 +1729,9 @@ async function handle(req, res, u) {
         myHomes: (store.myHomes || []).filter(h => h.userId === user.id),
         visits: (store.visits || []).filter(v => v.requesterId === user.id || v.ownerId === user.id).map(publicVisit),
         teamInvites: (store.teamInvites || []).filter(t => t.ownerId === user.id || t.acceptedBy === user.id).map(publicInvite),
+        events: (store.events || []).filter(e => e.ownerId === user.id),
+        reviewsOnMyListings: (store.reviews || []).filter(r => store.listings.some(L => L.ownerId === user.id && L.id === r.listingId)).map(publicReview),
+        blockedUsers: (store.blockedUsers || []).filter(x => x.userId === user.id),
       }); return true;
     }
     const ics = p.match(/^\/api\/listings\/([\w-]+)\/calendar\.ics$/);
@@ -1003,13 +1757,14 @@ async function handle(req, res, u) {
       const L = store.listings.find(x => x.id === cal[1] && x.operation === 'soggiorno');
       if (!L || !teamAccess(user, L, 'calendar')) { json(404, { error: 'Soggiorno non trovato o senza permesso calendario.' }); return true; }
       const b = await readBody(req);
-      const merged = { ...L, blockedDates: b.blockedDates !== undefined ? b.blockedDates : L.blockedDates,
+      const merged = { ...L, cancellationPolicy: b.cancellationPolicy !== undefined ? b.cancellationPolicy : L.cancellationPolicy,
+        blockedDates: b.blockedDates !== undefined ? b.blockedDates : L.blockedDates,
         seasonalPrices: b.seasonalPrices !== undefined ? b.seasonalPrices : L.seasonalPrices,
         longStayDiscounts: b.longStayDiscounts !== undefined ? b.longStayDiscounts : L.longStayDiscounts, truthful: true, consent: true };
       const r = validateListing(merged, user);
       if (r.error) { json(400, r); return true; }
-      L.blockedDates = r.listing.blockedDates; L.seasonalPrices = r.listing.seasonalPrices; L.longStayDiscounts = r.listing.longStayDiscounts; L.updatedAt = now();
-      save(); json(200, { ok: true, blockedDates: L.blockedDates, seasonalPrices: L.seasonalPrices, longStayDiscounts: L.longStayDiscounts }); return true;
+      L.blockedDates = r.listing.blockedDates; L.seasonalPrices = r.listing.seasonalPrices; L.longStayDiscounts = r.listing.longStayDiscounts; L.cancellationPolicy = r.listing.cancellationPolicy; L.updatedAt = now();
+      save(); json(200, { ok: true, blockedDates: L.blockedDates, seasonalPrices: L.seasonalPrices, longStayDiscounts: L.longStayDiscounts, cancellationPolicy: L.cancellationPolicy, cancellationTerms: cancellationTerms(L.cancellationPolicy).text }); return true;
     }
     const icalImp = p.match(/^\/api\/listings\/([\w-]+)\/calendar\/import$/);
     if (icalImp && req.method === 'POST') {
@@ -1052,13 +1807,88 @@ async function handle(req, res, u) {
       user.phoneVerified = true; delete user.phoneCodeHash; delete user.phoneCodeExp; save();
       json(200, { ok: true, user: publicUser(user), message: 'Telefono verificato.' }); return true;
     }
+    if (p === '/api/my/events' && req.method === 'GET') {
+      const user = needAuth(); if (!user) return true;
+      const limit = Math.min(200, Math.max(1, parseInt(u.searchParams.get('limit'), 10) || 50));
+      const offset = Math.max(0, parseInt(u.searchParams.get('offset'), 10) || 0);
+      const mine = (store.events || []).filter(e => e.ownerId === user.id);
+      json(200, { total: mine.length, limit, offset, events: mine.slice(offset, offset + limit) }); return true;
+    }
+    if ((p === '/api/my/export/listings.csv' || p === '/api/my/export/events.csv') && req.method === 'GET') {
+      const user = needAuth(); if (!user) return true;
+      const isListings = p.endsWith('listings.csv');
+      const csv = isListings
+        ? toCsv(['id','titolo','operazione','stato','citta','zona','prezzo','valuta','visualizzazioni','pubblicato','scade','aggiornato'],
+            store.listings.filter(L => L.ownerId === user.id).map(L => [L.id, L.title, L.operation, effectiveStatus(L), L.city, L.zone || '',
+              L.price || '', L.currency || 'EUR', L.views || 0, publishedAtOf(L) || '', expiresAtOf(L) || '', L.updatedAt || L.createdAt || '']))
+        : toCsv(['data','tipo','annuncio_id','annuncio_titolo'],
+            (store.events || []).filter(e => e.ownerId === user.id).map(e => [e.at, e.type, e.listingId, e.listingTitle || '']));
+      res.writeHead(200, { 'content-type': 'text/csv; charset=utf-8',
+        'content-disposition': 'attachment; filename="om-' + (isListings ? 'annunci' : 'eventi') + '.csv"',
+        'cache-control': 'no-store', 'x-content-type-options': 'nosniff' });
+      res.end('\ufeff' + csv); return true;
+    }
+    if (p === '/api/my/host-report' && req.method === 'GET') {
+      const user = needAuth(); if (!user) return true;
+      json(200, { revenue: hostRevenue(user), tasks: hostTasks(user), payments: stripeStatus() }); return true;
+    }
+    if (p === '/api/my/host-tasks' && req.method === 'POST') {
+      const user = needAuth(); if (!user) return true;
+      const b = await readBody(req);
+      const task = hostTasks(user).find(t => t.key === str(b.key, 120) ||
+        (t.bookingId === b.bookingId && t.type === b.type));
+      if (!task) { json(404, { error: 'Task non trovato tra le tue prenotazioni.' }); return true; }
+      store.hostTaskState = store.hostTaskState || [];
+      const done = b.done !== false;
+      const existing = store.hostTaskState.find(t => t.key === task.key);
+      if (existing) { existing.done = done; existing.updatedAt = now(); }
+      else store.hostTaskState.unshift({ key: task.key, bookingId: task.bookingId, type: task.type, hostId: user.id, done, updatedAt: now() });
+      save(); json(200, { ok: true, task: { ...task, done } }); return true;
+    }
+    const hostCal = p.match(/^\/api\/listings\/([\w-]+)\/host-calendar$/);
+    if (hostCal && req.method === 'GET') {
+      const user = needAuth(); if (!user) return true;
+      expirePendingBookings();
+      const L = store.listings.find(x => x.id === hostCal[1] && x.operation === 'soggiorno');
+      if (!L || !teamAccess(user, L, 'calendar')) { json(404, { error: 'Soggiorno non trovato o senza permesso calendario.' }); return true; }
+      const monthParam = u.searchParams.get('month') || new Date().toISOString().slice(0, 7);
+      if (!/^\d{4}-\d{2}$/.test(monthParam)) { json(400, { error: 'Mese non valido: usa YYYY-MM.' }); return true; }
+      const [yy, mm] = monthParam.split('-').map(Number);
+      const daysInMonth = new Date(Date.UTC(yy, mm, 0)).getUTCDate();
+      const days = [];
+      for (let d = 1; d <= daysInMonth; d++) {
+        const date = monthParam + '-' + String(d).padStart(2, '0');
+        const next = new Date(Date.parse(date) + 86400000).toISOString().slice(0, 10);
+        const confirmed = store.bookings.find(b => b.listingId === L.id && b.status === 'confermata' && date >= b.checkIn && date < b.checkOut);
+        const pending = store.bookings.find(b => b.listingId === L.id && b.status === 'richiesta inviata' && date >= b.checkIn && date < b.checkOut);
+        const blocked = (L.blockedDates || []).some(x => date >= x.from && date < x.to);
+        const season = (L.seasonalPrices || []).find(x => date >= x.from && date <= x.to);
+        days.push({ date, weekday: new Date(Date.parse(date)).getUTCDay(),
+          status: confirmed ? 'prenotata' : blocked ? 'bloccata' : pending ? 'richiesta' : 'disponibile',
+          pricePerNight: season ? season.price : L.price, currency: L.currency, seasonal: !!season,
+          bookingId: confirmed ? confirmed.id : pending ? pending.id : '',
+          guestName: confirmed ? confirmed.name : pending ? pending.name : '' });
+      }
+      json(200, { listingId: L.id, title: L.title, month: monthParam, currency: L.currency,
+        basePricePerNight: L.price, days,
+        legend: { disponibile: 'Disponibile', bloccata: 'Bloccata dall’host', prenotata: 'Prenotata confermata', richiesta: 'Richiesta pendente (scade in 48h)' } });
+      return true;
+    }
     if (p === '/api/my/dashboard' && req.method === 'GET') {
       const user = needAuth(); if (!user) return true;
+      expirePendingBookings();
       const mine = store.listings.filter(L => L.ownerId === user.id);
+      const series30 = dashboardSeries(user, 30);
       const favs = store.favorites || [];
       json(200, { dashboard: {
         role: user.role, verified: publicUser(user).verified, emailVerified: user.emailVerified !== false, phoneVerified: user.phoneVerified === true,
-        listings: mine.length, published: mine.filter(L => L.status === 'pubblicato').length, paused: mine.filter(L => L.status === 'pausa').length,
+        listings: mine.length, published: mine.filter(L => isLiveListing(L)).length, paused: mine.filter(L => L.status === 'pausa').length,
+        drafts: mine.filter(L => L.status === 'bozza').length, expired: mine.filter(L => effectiveStatus(L) === 'scaduto').length,
+        events: (store.events || []).filter(e => e.ownerId === user.id).length,
+        eventCounts: (store.events || []).filter(e => e.ownerId === user.id).reduce((a, e) => { a[e.type] = (a[e.type] || 0) + 1; return a; }, {}),
+        recentEvents: (store.events || []).filter(e => e.ownerId === user.id).slice(0, 20),
+        series30, funnel30: funnelFrom(series30), revenue: hostRevenue(user), hostTasks: hostTasks(user),
+        payments: stripeStatus(),
         views: mine.reduce((a, L) => a + (L.views || 0), 0),
         messagesReceived: (store.messages || []).filter(m => m.toId === user.id).length,
         messagesUnread: (store.messages || []).filter(m => m.toId === user.id && !m.read).length,
@@ -1070,7 +1900,11 @@ async function handle(req, res, u) {
         reviewsOnMyListings: (store.reviews || []).filter(r => mine.some(L => L.id === r.listingId)).length,
         savedSearches: store.profiles.filter(x => x.userId === user.id).length,
         reportsOnMyListings: mine.reduce((a, L) => a + (L.reports || 0), 0),
-        perListing: mine.map(L => ({ id: L.id, title: L.title, operation: L.operation, status: L.status, views: L.views || 0,
+        perListing: mine.map(L => ({ id: L.id, title: L.title, operation: L.operation, status: effectiveStatus(L),
+          publisherType: publisherTypeOf(L, null), publishedAt: publishedAtOf(L), expiresAt: expiresAtOf(L),
+          updatedAt: L.updatedAt || L.createdAt, priceHistory: priceHistoryOf(L),
+          events: (store.events || []).filter(e => e.listingId === L.id).reduce((a, e) => { a[e.type] = (a[e.type] || 0) + 1; return a; }, {}),
+          views: L.views || 0,
           messages: (store.messages || []).filter(m => m.listingId === L.id && m.toId === user.id).length,
           bookings: store.bookings.filter(b => b.listingId === L.id).length, reports: L.reports || 0, moderation: L.moderation })),
       } }); return true;
@@ -1100,6 +1934,9 @@ async function handle(req, res, u) {
           bedrooms: pick(r, ['bedrooms', 'camere']), bathrooms: pick(r, ['bathrooms', 'bagni']),
           features: pick(r, ['features', 'caratteristiche']).split(/[|]/).map(x => x.trim()).filter(Boolean),
           contactEmail: pick(r, ['contactemail', 'email']) || user.email, contactPhone: pick(r, ['contactphone', 'telefono', 'phone']),
+          floor: pick(r, ['floor', 'piano']), energyClass: pick(r, ['energyclass', 'classeenergetica', 'ape']),
+          condition: pick(r, ['condition', 'stato']), furnished: pick(r, ['furnished', 'arredato']),
+          publisherType: pick(r, ['publishertype', 'categoria']) || 'agenzia',
           agencyName: pick(r, ['agencyname', 'agenzia']) || user.agencyName, truthful: true, consent: true,
         };
         const v = validateListing(input, user);
@@ -1107,7 +1944,7 @@ async function handle(req, res, u) {
         if (store.listings.some(x => x.ownerId === user.id && norm(x.title) === norm(v.listing.title) && norm(x.city) === norm(v.listing.city) && x.price === v.listing.price)) {
           errors.push({ row: i + 1, error: 'Duplicato già presente: saltato.' }); return;
         }
-        store.listings.unshift(v.listing); created.push({ id: v.listing.id, title: v.listing.title });
+        store.listings.unshift(v.listing); created.push({ id: v.listing.id, title: v.listing.title }); logEvent('pubblicazione', v.listing, { imported: true });
         runMatchesForListing(v.listing);
       });
       save();
@@ -1161,7 +1998,7 @@ async function handle(req, res, u) {
       const user = needAuth(); if (!user) return true;
       if (rateLimited(req, 'visit', 30)) { json(429, { error: 'Troppe richieste visita in poco tempo.' }); return true; }
       const b = await readBody(req);
-      const L = store.listings.find(x => x.id === b.listingId && x.status === 'pubblicato');
+      const L = store.listings.find(x => x.id === b.listingId && isLiveListing(x));
       if (!L) { json(404, { error: 'Annuncio OM non trovato: la visita a distanza OM vale per annunci pubblicati su OM.' }); return true; }
       if (L.ownerId === user.id) { json(400, { error: 'È il tuo annuncio.' }); return true; }
       const when = Date.parse(str(b.scheduledAt, 40));
@@ -1174,6 +2011,7 @@ async function handle(req, res, u) {
         scheduledAt: new Date(when).toISOString(), durationMin: int(b.durationMin, 10, 180) || 30, participants,
         status: 'richiesta', externalUrl: L.visitExternalUrl || '', note: str(b.note, 1000), createdAt: now(), updatedAt: now() };
       store.visits.unshift(v);
+      logEvent('visita', L, { visitId: v.id, scheduledAt: v.scheduledAt });
       notify(L.ownerId, 'visita', 'Richiesta visita a distanza: ' + L.title, user.name + ' propone ' + v.scheduledAt + ' (' + v.durationMin + ' min). Conferma dalla tua area OM e, se vuoi, inserisci il link della tua stanza video.', L.id, 'app');
       save();
       json(201, { visit: publicVisit(v), note: v.externalUrl ? 'Visita richiesta: l’inserzionista ha già indicato un link video, OM lo mostra solo dopo la conferma.' : 'Visita richiesta: OM ha generato la pagina visita con codice unico. Nessun servizio video a pagamento: alla conferma l’inserzionista può inserire il link della sua stanza video gratuita.' });
@@ -1275,11 +2113,35 @@ async function handle(req, res, u) {
       t.status = 'revocato'; delete t.tokenHash; save();
       json(200, { ok: true, invite: publicInvite(t), note: 'Accesso squadra revocato.' }); return true;
     }
+    if (p === '/api/admin/backup' && req.method === 'GET') {
+      if (!process.env.OM_ADMIN_TOKEN || req.headers['x-om-admin'] !== process.env.OM_ADMIN_TOKEN) { json(401, { error: 'Accesso backup non autorizzato.' }); return true; }
+      const backup = backupExport();
+      logStructured('info', 'admin-backup-export', { storeVersion: backup.storeVersion });
+      res.writeHead(200, { 'content-type': 'application/json', 'cache-control': 'no-store',
+        'content-disposition': 'attachment; filename="om-backup-' + backup.exportedAt.slice(0, 10) + '.json"',
+        'x-content-type-options': 'nosniff' });
+      res.end(JSON.stringify(backup)); return true;
+    }
     if (p === '/api/admin/moderation' && req.method === 'GET') {
       if (!process.env.OM_ADMIN_TOKEN || req.headers['x-om-admin'] !== process.env.OM_ADMIN_TOKEN) { json(401, { error: 'Accesso moderazione non autorizzato.' }); return true; }
       json(200, { queue: store.listings.filter(L => (L.reports || 0) > 0 || /segnalato|verifica/.test(L.moderation || ''))
-        .map(L => ({ id: L.id, title: L.title, city: L.city, status: L.status, reports: L.reports || 0, moderation: L.moderation, warnings: L.warnings || [], reportReasons: (store.reportLog || []).filter(r => r.listingId === L.id).map(r => r.reason), createdAt: L.createdAt })) });
+        .map(L => ({ id: L.id, title: L.title, city: L.city, status: L.status, reports: L.reports || 0, moderation: L.moderation, warnings: L.warnings || [], reportReasons: (store.reportLog || []).filter(r => r.listingId === L.id && !r.kind).map(r => r.reason), createdAt: L.createdAt })),
+        reportedReviews: (store.reviews || []).filter(r => (r.reports || 0) > 0 || r.moderation === 'nascosta')
+          .map(r => ({ ...publicReview(r), reportReasons: (store.reportLog || []).filter(x => x.kind === 'recensione' && x.reviewId === r.id).map(x => x.reason) })),
+        reportedMessages: (store.reportLog || []).filter(x => x.kind === 'messaggio')
+          .map(x => ({ id: x.id, messageId: x.messageId, listingId: x.listingId, reportedUserId: x.reportedUserId, reason: x.reason, createdAt: x.createdAt })) });
       return true;
+    }
+    const modRev = p.match(/^\/api\/admin\/reviews\/([\w-]+)$/);
+    if (modRev && req.method === 'PATCH') {
+      if (!process.env.OM_ADMIN_TOKEN || req.headers['x-om-admin'] !== process.env.OM_ADMIN_TOKEN) { json(401, { error: 'Accesso moderazione non autorizzato.' }); return true; }
+      const r = (store.reviews || []).find(x => x.id === modRev[1]);
+      if (!r) { json(404, { error: 'Recensione non trovata.' }); return true; }
+      const b = await readBody(req);
+      if (!['nascosta', 'pubblicata'].includes(b.status)) { json(400, { error: 'Stato non valido: usa nascosta o pubblicata.' }); return true; }
+      r.moderation = b.status === 'nascosta' ? 'nascosta' : 'pubblicata';
+      if (b.status === 'pubblicata') r.reports = 0;
+      save(); json(200, { ok: true, review: publicReview(r) }); return true;
     }
     const modOne = p.match(/^\/api\/admin\/listings\/([\w-]+)$/);
     if (modOne && req.method === 'PATCH') {
@@ -1293,10 +2155,11 @@ async function handle(req, res, u) {
       save(); json(200, { ok: true, id: L.id, status: L.status, moderation: L.moderation }); return true;
     }
   } catch (e) {
+    logStructured('error', 'api-error', { path: p, method: req.method, error: e.message });
     json(e.message === 'too-large' ? 413 : 400, { error: e.message === 'too-large' ? 'File troppo pesanti: riduci foto/video.' : 'Dati non validi.' });
     return true;
   }
   return false;
 }
 
-module.exports = { publicListing, listingRating, teamAccess, publicVisit, publicInvite, TEAM_ROLES, parseIcsDates, parseCsv, parseXmlListings, QUICK_REPLIES, emailConfig, sendEmail, init, persistent: () => SB_ON && sbLoaded, persistenceError: () => sbError, handle, register, login, validateListing, validateProfile, matchReasons, runMatchesForListing, runMatchesForProfile, alertDue, createBooking, createServiceRequest, createContact, EMAIL_TEMPLATES, pickLang, SERVICES, stayQuote, stayAvailable, _store: () => store, _reset: () => { store = emptyStore(); } };
+module.exports = { parseItalianAmount, PUBLISHER_TYPES, PUBLISHER_LABELS, LISTING_TTL_DAYS, MAX_PHOTOS, searchListings, similarListings, logEvent, isLiveListing, effectiveStatus, publishedAtOf, expiresAtOf, priceHistoryOf, floorNumberOf, energyClassOf, canonicalStayType, STAY_TYPES, STAY_TYPE_LABELS, publicListing, listingRating, teamAccess, publicVisit, publicInvite, TEAM_ROLES, parseIcsDates, parseCsv, parseXmlListings, QUICK_REPLIES, emailConfig, sendEmail, init, persistent: () => SB_ON && sbLoaded, persistenceError: () => sbError, handle, register, login, validateListing, validateProfile, matchReasons, runMatchesForListing, runMatchesForProfile, alertDue, createBooking, createServiceRequest, createContact, EMAIL_TEMPLATES, pickLang, SERVICES, stayQuote, stayAvailable, CANCELLATION_POLICIES, REVIEW_CATEGORIES, REVIEW_CATEGORY_LABELS, BOOKING_PENDING_HOURS, cancellationPolicyOf, cancellationTerms, cancellationOutcome, stripeStatus, emailStatus, storeDiagnostics, backupExport, logStructured, flushSave, save, expirePendingBookings, bookingExpiresAt, isBlocked, publicReview, hostRevenue, hostTasks, dashboardSeries, funnelFrom, toCsv, _store: () => store, _reset: () => { store = emptyStore(); baseVersion = 0; saveConflict = null; lastSaveError = ''; }, _recentLogs: () => recentLogs };

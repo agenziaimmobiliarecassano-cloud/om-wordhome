@@ -53,7 +53,7 @@ has('json-ld website', index, '"@type":"WebSite"');
 has('robots sitemap', robots, 'Sitemap: https://om-wordhome.onrender.com/sitemap.xml');
 has('robots api disallow', robots, 'Disallow: /api/');
 has('sitemap citta milano', sitemap, '/citta/milano');
-has('server sitemap citta', server, '/citta/molfetta');
+has('server sitemap citta', server, "molfetta:['Molfetta'"); // P7-8: sitemap dinamica da inventario, citta base in BASE_CITIES
 has('server route citta', server, "u.pathname.startsWith('/citta/')");
 lacks('nessuna unsplash in index', index, 'images.unsplash.com');
 has('foto Milano reale locale', index, '/city-milano.jpg');

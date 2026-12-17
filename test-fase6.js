@@ -178,8 +178,9 @@ has('lang selector label', index, 'aria-label="Lingua / Language"');
     eq('prenotazione confermata', bkConfirm.j.booking.status, 'confermata');
     const msg = await call('POST', '/api/messages', { listingId: L.id, text: 'Buongiorno, confermate check-in nel pomeriggio?' }, buyerTok);
     eq('messaggio interno 201', msg.status, 201);
+    // MASTER360 P4-6: prima del checkout la recensione è rifiutata
     const rev = await call('POST', '/api/reviews', { bookingId: bk.j.booking.id, stars: 5, text: 'Soggiorno ottimo, casa pulita e host preciso.' }, buyerTok);
-    eq('recensione 201', rev.status, 201);
+    eq('recensione prima checkout 400', rev.status, 400);
 
     // Visita a distanza: richiesta, pagina codice, conferma con link, accesso negato senza codice
     const when = new Date(Date.now() + 2 * 86400000).toISOString();
