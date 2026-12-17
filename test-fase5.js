@@ -56,7 +56,14 @@ has('sitemap citta milano', sitemap, '/citta/milano');
 has('server sitemap citta', server, '/citta/molfetta');
 has('server route citta', server, "u.pathname.startsWith('/citta/')");
 lacks('nessuna unsplash in index', index, 'images.unsplash.com');
-has('foto Milano locale', index, '/city-milano.svg');
+has('foto Milano reale locale', index, '/city-milano.jpg');
+has('hero foto reale', index, 'url(/hero-om.jpg)');
+lacks('niente skyline svg ripetuta', index, 'om-services.svg');
+lacks('niente hero svg', index, 'hero-om.svg');
+for (const f of ['hero-om.jpg','city-milano.jpg','city-roma.jpg','city-dubai.jpg','city-londra.jpg','city-molfetta.jpg','service-interior.jpg','service-villa.jpg']) {
+  const st = fs.statSync(__dirname + '/' + f);
+  ok('foto reale leggera ' + f, st.size > 10000 && st.size < 350 * 1024, st.size);
+}
 has('skip link', index, 'class="skipLink"');
 has('focus visible', index, ':focus-visible');
 has('main id', index, '<main id="main"');
@@ -131,9 +138,10 @@ eq('mutuo TAN parsato', mort.annualRatePct, 3.5);
     const man = await fetch(base + '/manifest.webmanifest');
     eq('manifest 200', man.status, 200); has('manifest content-type', man.headers.get('content-type') || '', 'manifest');
     eq('manifest json name', (await man.json()).short_name, 'OM');
-    const swr = await fetch(base + '/sw.js'); eq('sw 200', swr.status, 200); has('sw content', await swr.text(), 'om-v20261217-fase5');
+    const swr = await fetch(base + '/sw.js'); eq('sw 200', swr.status, 200); has('sw content foto reali', await swr.text(), 'om-v20261217-foto-reali');
     eq('icon 192 200', (await fetch(base + '/icon-192.png')).status, 200);
-    eq('city milano svg 200', (await fetch(base + '/city-milano.svg')).status, 200);
+    eq('city milano jpg 200', (await fetch(base + '/city-milano.jpg')).status, 200);
+    eq('hero jpg 200', (await fetch(base + '/hero-om.jpg')).status, 200);
     const city = await fetch(base + '/citta/milano'); eq('pagina citta 200', city.status, 200);
     const cityText = await city.text(); has('pagina citta canonical', cityText, '/citta/milano'); has('pagina citta cerca', cityText, '/?city=Milano');
     eq('pagina citta ignota 404', (await fetch(base + '/citta/xxxnonvalida')).status, 404);
