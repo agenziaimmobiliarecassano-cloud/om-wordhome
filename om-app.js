@@ -467,7 +467,7 @@
     }
     const wa = (L.whatsapp || '').replace(/[^0-9]/g, '');
     return '<article class="omcard">' +
-      (L.photos && L.photos[0] ? '<img class="ph" src="' + L.photos[0] + '" alt="' + esc(L.title) + '">' : '') +
+      (L.photos && L.photos[0] ? '<img class="ph" src="' + L.photos[0] + '" alt="' + esc(L.title) + '" onerror="this.outerHTML=\'<div class=&quot;phPlaceholder&quot;><b>O<span>M</span></b><small>Foto non disponibile</small></div>\'">' : '<div class="phPlaceholder"><b>O<span>M</span></b><small>Foto non disponibile</small></div>') +
       (L.photos && L.photos.length > 1 ? '<div class="thumbs">' + L.photos.map(p => '<img src="' + p + '" alt="" onclick="this.closest(\'.omcard\').querySelector(\'.ph\').src=this.src">').join('') + '</div>' : '') +
       '<div class="bd"><span class="badge">' + opLabel + ' · ' + esc(L.ownerRole) + (L.agencyName ? ' ' + esc(L.agencyName) : '') + '</span>' +
       '<div class="price">' + price + '</div><h3>' + esc(L.title) + '</h3>' +
@@ -554,7 +554,7 @@
       ? '<p><b>Totale stimato ' + ctx.nights + ' notti: ' + money(r.totalEstimate, r.currency) + '</b>' +
         '<br><small>pulizie, tasse e disponibilità da verificare sul sito originale</small></p>' : '';
     return '<article class="omcard">' +
-      (r.image ? '<img class="ph" src="' + esc(r.image) + '" alt="' + esc(r.title) + '" loading="lazy" onerror="this.remove()">' : '') +
+      (r.image ? '<img class="ph" src="' + esc(r.image) + '" alt="' + esc(r.title) + '" loading="lazy" onerror="this.outerHTML=\'<div class=&quot;phPlaceholder&quot;><b>O<span>M</span></b><small>Foto nell’annuncio originale</small></div>\'">' : '<div class="phPlaceholder"><b>O<span>M</span></b><small>Foto nell’annuncio originale</small></div>') +
       '<div class="bd"><span class="badge">🌍 ' + esc(r.source) + '</span>' +
       (r.rating ? '<span class="badge">⭐ ' + String(r.rating).replace('.', ',') + '</span>' : '') +
       (r.maxGuests ? '<span class="badge">👥 max ' + r.maxGuests + ' ospiti</span>' : '') +

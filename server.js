@@ -125,7 +125,7 @@ function priceInfo(s,opts){
   if(/(per sq\.?\s?ft|sq\.?\s?ft|price per|rate per|aed\/sq\.?\s?ft)\s*[:=]?\s*$/i.test(c.before))return false;
   if(/^\s*(di\s+)?(sconto|ribasso)\b/i.test(c.after))return false;
   return true;
- }).map(c=>({...c,score:(/\b(prezzo|price|vendita|affitto|sale|rent|venta|alquiler)\b[^€$£¥₽\d]{0,30}$/i.test(c.before)?2:0)-(/\b(da|a partire da|from|starting at)\s*$/i.test(c.before)?1:0)}));
+ }).map(c=>({...c,explicit:/(prezzo(\s+(di\s+vendita|richiesto|totale|finale))?|in\s+vendita\s+a|vendita\s+a|asking\s+price|price)\s*[:=]?\s*$/i.test(c.before.trim()),score:(/(prezzo(\s+(di\s+vendita|richiesto|totale|finale))?|in\s+vendita\s+a|vendita\s+a|asking\s+price|price)\s*[:=]?\s*$/i.test(c.before.trim())?4:/\b(prezzo|price|vendita|affitto|sale|rent|venta|alquiler)\b[^€$£¥₽\d]{0,30}$/i.test(c.before)?2:0)-(/\b(da|a partire da|from|starting at)\s*$/i.test(c.before)?1:0)}));
  // Tetto e pavimento plausibilita per singolo annuncio, per valuta: una
  // pagina agenzia con "AED 500.000.000" non deve diventare il prezzo di una
  // scheda, e un valore al mq/al piede non deve diventare prezzo vendita
@@ -135,7 +135,7 @@ function priceInfo(s,opts){
  const FLOOR={EUR:10000,USD:20000,GBP:20000,CHF:20000,AED:100000,JPY:1000000,RUB:300000,COP:20000000};
  const plausible=cands.filter(c=>rent?(c.n>=50&&c.n<=100000):(c.n>=(FLOOR[c.currency]||10000)&&c.n<=(CAP[c.currency]||1e8)));
  plausible.sort((a,b)=>b.score-a.score||a.index-b.index);
- if(plausible[0])return{n:plausible[0].n,currency:plausible[0].currency};
+ if(plausible[0])return{n:plausible[0].n,currency:plausible[0].currency,explicit:!!plausible[0].explicit};
  if(rent)return{n:0,currency:''};
  // Importo grande senza valuta accanto ("58,000,000 - Property Finder"):
  // vale solo se nel testo c'e una valuta di contesto e l'importo e da
@@ -245,6 +245,143 @@ function roomsNum(s){
  }
  return 0;
 }
+// --- Pulizia testi schede esterne (audit Milano 2026-12-17) ---
+// Gli highlights dei portali arrivano grezzi: suffissi del portale, "Vedi
+// mappa", rate mensili in vendita, telefoni agenzia, cancelletti,
+// ripetizioni e frasi troncate. Pulizia conservativa: si tolgono solo
+// residui riconoscibili, mai informazioni utili (via, zona, caratteristiche)
+// e non si inventa testo.
+function stripPhones(t){
+ return t
+  .replace(/\b(?:tel(?:efono)?|cell(?:ulare)?|phone|whatsapp)\s*[:.]?\s*(?:\+?\d[\d\s./-]{6,}\d)/gi,' ')
+  .replace(/(?:\+39|0039)[\s.-]?(?:3\d{2}|0\d{1,3})[\s.-]?\d{3,4}[\s.-]?\d{3,4}\b/g,' ')
+  .replace(/\b3\d{2}[\s.-]\d{3}[\s.-]\d{4}\b/g,' ')
+  .replace(/\b0\d{1,3}[\s.-]\d{6,8}\b/g,' ');
+}
+const PORTAL_SUFFIX=/\s*[-|–—]\s*(idealista(\.it|\.com)?(\s*,\s*n\.?\s*1\s+in\s+italia)?|casa\.it|immobiliare\.it|wikicasa\.it|trovacasa\.it|tecnocasa\.it|gabetti\.it|ioaffitto\.it|rightmove(\.co\.uk)?|zoopla(\.co\.uk)?|zillow(\.com)?|realtor\.com|fotocasa\.es|bayut(\.com|\.ae)?|propertyfinder(\.ae|\.qa|\.eg)?|dubizzle\.com)\b.*$/i;
+function cleanCommon(t,opts){
+ opts=opts||{};t=dec(t||'');
+ t=t.replace(/#(\w)/g,'$1').replace(/#/g,' ');
+ t=stripPhones(t);
+ t=t.replace(/\bno\s+number\b/gi,' ');
+ t=t.replace(/\bvedi\s+(mappa|foto|annuncio|dettagli|planimetria)\b/gi,' ');
+ t=t.replace(/\b(contatta\s+(l['’])?agenzia|richiedi\s+informazioni|mostra\s+(il\s+)?numero|chiama\s+ora)\b/gi,' ');
+ t=t.replace(/servizio\s+erogato\s+tra[^.]*\.?/gi,' ');
+ if(!opts.rent){
+  // Rata mensile in una vendita ("tua da 724 €/mese", titolo ioaffitto
+  // "1'100'000EUR/mese"): non e il prezzo, via dal testo pubblico.
+  t=t.replace(/\b(?:tua|tuo|a\s+partire\s+da|da)?\s*(?:€|EUR)?\s?\d{1,3}(?:[.'’]\d{3})*(?:[.,]\d{1,2})?\s?(?:€|EUR)?\s*\/\s*mese\b/gi,' ');
+  t=t.replace(/\brata\s+(?:mutuo\s+)?(?:da\s+)?(?:€|EUR)?\s?\d[\d.'’]*(?:[.,]\d{1,2})?\s?(?:€|EUR)?(?:\s*\/\s*mese)?/gi,' ');
+ }
+ // Suffisso portale a fine titolo/frase e segmenti " - idealista, N.1..."
+ t=t.replace(PORTAL_SUFFIX,' ');
+ t=t.replace(/\s*[-|–—]\s*(idealista|casa\.it|immobiliare\.it|wikicasa\.it|trovacasa\.it)\b[^.|]*/gi,' ');
+ t=t.replace(/\s+/g,' ').replace(/\s+([,.;:!?])/g,'$1').replace(/([|–—-])\s*([|–—-])/g,'$1').trim();
+ t=t.replace(/^[-|–—,.;:\s]+|[-|–—\s]+$/g,'').trim();
+ return t;
+}
+function dedupeText(t){
+ // Ripetizioni da highlights concatenati: stessa frase/segmento due volte,
+ // parola raddoppiata ("Milano Milano"), titolo ripetuto in descrizione.
+ t=t.replace(/\b(\p{L}{3,})\s+\1\b/giu,'$1');
+ const seen=new Set(),out=[];
+ for(const part of t.split(/(?<=[.!?])\s+|\s*[|]\s*/)){
+  const k=norm(part).replace(/[^a-z0-9 ]/g,'').trim();
+  if(k.length>18){if(seen.has(k))continue;seen.add(k)}
+  if(part.trim())out.push(part.trim());
+ }
+ return out.join(' ').replace(/\s+/g,' ').trim();
+}
+function cleanListingTitle(title,opts){
+ let t=cleanCommon(title,opts);
+ t=dedupeText(t);
+ return t.replace(/\s+/g,' ').trim();
+}
+function cleanListingText(text,opts){
+ opts=opts||{};
+ let t=cleanCommon(text,opts);
+ // Titolo ripetuto in testa alla descrizione: via, resta il resto.
+ if(opts.title){
+  const tt=norm(opts.title);
+  if(tt.length>15&&norm(t).startsWith(tt.slice(0,60)))t=t.slice(Math.min(t.length,opts.title.length)).replace(/^[-|–—:.,\s]+/,'');
+ }
+ t=dedupeText(t);
+ // Frammento troncato a fine testo ("... una s", "... ristr"): via
+ // l'ultima parola incompleta riconoscibile, con ellissi onesta.
+ if(t&&!/…$/.test(t)){
+  const m=t.match(/\s(\p{L}{1,2}|ristr|commerci|appartament|bilocal|trilocal|quadrat|superfic|caratterist)$/iu);
+  if(m&&!/[.!?]$/.test(t))t=t.slice(0,t.length-m[0].length).trim()+'…';
+ }
+ return t.replace(/\s+/g,' ').trim();
+}
+function truncateClean(t,max){
+ t=String(t||'');if(t.length<=max)return t;
+ let cut=t.slice(0,max);
+ const sp=cut.lastIndexOf(' ');
+ if(sp>max*0.6)cut=cut.slice(0,sp);
+ return cut.replace(/[-|–—,.;:\s]+$/,'')+'…';
+}
+// --- Foto reale: mai inventata, mai logo/placeholder del portale ---
+function validImageUrl(u,base){
+ if(!u||typeof u!=='string')return'';
+ u=u.trim().replace(/&amp;/g,'&');
+ if(!u||/^data:/i.test(u))return'';
+ try{u=new URL(u,base||undefined).href}catch(e){return''}
+ if(!/^https?:\/\//i.test(u))return'';
+ if(/logo|footer|icon|sprite|avatar|placeholder|no[-_]?image|no[-_]?photo|blank|pixel|favicon|banner|advert|cookie/i.test(u))return'';
+ return u;
+}
+function pickImageUrl(v,base){
+ if(!v)return'';
+ if(Array.isArray(v)){for(const x of v){const u=pickImageUrl(x,base);if(u)return u}return''}
+ if(typeof v==='object')return pickImageUrl(v.url||v.src||v.href||v.contentUrl||'',base);
+ return validImageUrl(v,base);
+}
+function extractPageImage(html,base){
+ const h=String(html||'');
+ const metas=[...h.matchAll(/<meta[^>]+>/gi)].map(m=>m[0]);
+ const metaVal=tag=>{const m=tag.match(/content\s*=\s*["']([^"']+)["']/i)||tag.match(/content\s*=\s*([^\s>]+)/i);return m?dec(m[1]):''};
+ for(const key of ['og:image:secure_url','og:image','twitter:image:src','twitter:image']){
+  const tag=metas.find(x=>new RegExp('(?:property|name)\\s*=\\s*["\']'+key.replace(/:/g,'\\:')+'["\']','i').test(x));
+  const u=tag?validImageUrl(metaVal(tag),base):'';
+  if(u)return u;
+ }
+ // JSON-LD: "image": "..." oppure "image": ["...", ...] / {"url": "..."}
+ for(const m of h.matchAll(/"image"\s*:\s*(?:"([^"]+)"|\[\s*"([^"]+)"|\{\s*"url"\s*:\s*"([^"]+)")/gi)){
+  const u=validImageUrl(dec(m[1]||m[2]||m[3]||''),base);if(u)return u;
+ }
+ // srcset/data-src/src di immagini pagina: preferisci URL da foto annuncio
+ // e dimensioni grandi nel nome, scarta icone/logo/placeholder.
+ const cands=[];
+ for(const m of h.matchAll(/(?:srcset|data-src|data-lazy-src|src)\s*=\s*["']([^"']+)["']/gi)){
+  for(const part of m[1].split(',')){
+   const raw=part.trim().split(/\s+/)[0];
+   const u=validImageUrl(dec(raw),base);
+   if(u&&/\.(?:jpg|jpeg|png|webp)(?:[?#]|$)/i.test(u))cands.push(u);
+  }
+ }
+ const score=u=>(/foto|photo|immobil|listing|annuncio|media|upload|images?\//i.test(u)?3:0)+(/1[0-9]{3}x[0-9]{3,4}|1200|1024|800x|large|big/i.test(u)?2:0)+Math.min(2,u.length/120);
+ cands.sort((a,b)=>score(b)-score(a));
+ return cands[0]||'';
+}
+// --- Tipo scheda: commerciale separato dai residenziali ---
+function listingKind(title,desc,url){
+ const t=norm(title||''),all=norm((title||'')+' '+(desc||'')+' '+(url||''));
+ const commercial=/\b(negozio|locale commerciale|locali commerciali|ufficio|uffici|capannone|magazzino|commerciale|industriale|retail|office|warehouse|showroom|laboratorio artigianale)\b/.test(t)
+  ||/\/(negozi|uffici|commerciale|industriale|capannoni|magazzini)\//.test(all);
+ const residential=/\b(appartamento|bilocale|trilocale|quadrilocale|monolocale|attico|villa|villetta|loft|apartment|flat|penthouse|townhouse|duplex|studio|house|home|condo)\b/.test(t);
+ if(commercial&&!residential)return'commerciale';
+ if(residential)return'residenziale';
+ return'';
+}
+function rankSearchResults(results,type){
+ const wanted=norm(type||'');
+ const commercialWanted=/commercial|industri/.test(wanted);
+ const score=r=>((r.zoneMatched?3:0)+(r.image?2:0)+(r.priceNum?2:0)+(r.sqmNum?1:0)+(r.roomsNum?1:0)
+  +(r.kind==='commerciale'?(commercialWanted?4:-6):0));
+ return [...(results||[])].sort((a,b)=>score(b)-score(a));
+}
+
 const BAD=/(\/news|\/blog|\/valutazione|\/agenzia\b|vendita-case\/|vendita\/residenziale|\/categorie|[?&]pag=|property-for-sale|realestateandhomes-search|\/prezzi\b|guida|come acquistare|investire a|comprare casa a|piu costoso|area guide|\/agent\b|real estate agent|\/s\/properties|apartments for sale in|homes for sale in|properties for sale in|case in vendita a|appartamenti in vendita a|immobili in vendita a|in vendita a [a-z]+ -|for sale in [a-z]+ -|appartamenti costosi|servizi immobiliari|agenzia immobiliare|annunci immobiliari \||real estate for sale in|property for sale in|casas en venta en|inmuebles en venta en|imoveis a venda em|immobilier a vendre a|immobilien in .* kaufen)/i;
 // Pagine categoria/lista dei portali (live Milano: "Quadrilocali in vendita
 // a Milano", "Monolocali...", "Appartamenti in vendita a Milano" da Exa):
@@ -348,14 +485,14 @@ function parseExaResults(j){
  return ((j&&j.results)||[]).map(it=>({
   title:dec(it.title||''),url:it.url||'',
   description:dec([it.summary||'',...((it.highlights)||[]),it.text||''].filter(Boolean).join(' ').slice(0,1200)),
-  image:it.image||((it.images||[])[0])||''
+  image:pickImageUrl(it.image||it.images||'',it.url||'')
  })).filter(it=>it.title&&it.url);
 }
 function parseBraveResults(j){
  return ((j&&j.web&&j.web.results)||[]).map(it=>({
   title:dec(it.title||''),url:it.url||'',
   description:dec([it.description||'',...((it.extra_snippets)||[])].filter(Boolean).join(' ')),
-  image:(it.thumbnail&&it.thumbnail.src)||''
+  image:pickImageUrl((it.thumbnail&&(it.thumbnail.src||it.thumbnail.original))||it.image||'',it.url||'')
  })).filter(it=>it.title&&it.url);
 }
 async function fetchExternalItems(queries,opts){
@@ -488,24 +625,34 @@ async function search(q){
  items=items.filter(it=>isListing(it,city,country,{rent})).slice(0,90);
  const results=[];let idx=0;
  async function worker(){while(idx<items.length){const it=items[idx++];
-  let image=it.image||'',desc=it.description||'',ogDesc='';
+  let image=pickImageUrl(it.image||'',it.url),desc=it.description||'',ogDesc='';
   const needFetch=!image||!priceNum(it.title+' '+desc,{rent});
-  if(needFetch)try{const r=await fetch(it.url,{headers:{'user-agent':'Mozilla/5.0'},signal:AbortSignal.timeout(4000)});const h=(await r.text()).slice(0,400000);const metas=[...h.matchAll(/<meta[^>]+>/gi)].map(m=>m[0]);const meta=k=>{const m=metas.find(x=>new RegExp('(property|name)=["\']'+k+'["\']','i').test(x));return m?dec((m.match(/content=["\']([^"\']+)/i)||[])[1]||''):''};const ogImg=meta('og:image')||meta('twitter:image')||'';if(ogImg&&!/logo|footer|icon|sprite|avatar/i.test(ogImg))image=ogImg;ogDesc=meta('og:description')||'';if(!image){const ims=[...h.matchAll(/https?:\/\/[^"' ]+\.(?:jpg|jpeg|png|webp)(?:\?[^"' ]*)?/gi)].map(m=>m[0]).filter(u=>!/logo|footer|icon|sprite|avatar/i.test(u));image=ims.sort((a,b)=>b.length-a.length)[0]||''}}catch(e){}
-  const all=it.title+' '+ogDesc+' '+desc,pi=priceInfo(all,{rent}),pn=pi.n,sn=sqmNum(all),rn=roomsNum(all),cur=pi.currency||currencyOf(all)||(isItaly?'EUR':'');
+  if(needFetch)try{const r=await fetch(it.url,{headers:{'user-agent':'Mozilla/5.0'},signal:AbortSignal.timeout(4000)});const h=(await r.text()).slice(0,400000);const metas=[...h.matchAll(/<meta[^>]+>/gi)].map(m=>m[0]);const meta=k=>{const m=metas.find(x=>new RegExp('(property|name)\\s*=\\s*["\']'+k+'["\']','i').test(x));return m?dec((m.match(/content\\s*=\\s*["\']([^"\']+)/i)||[])[1]||''):''};ogDesc=meta('og:description')||meta('description')||'';if(!image)image=extractPageImage(h,it.url)}catch(e){}
+  const all=it.title+' '+ogDesc+' '+desc;
+  let pi=priceInfo(all,{rent});
+  // Due prezzi plausibili (live Milano: scheda 410.000, descrizione
+  // 395.000): vince solo il prezzo ESPLICITO etichettato in descrizione
+  // ("prezzo: 395.000 €"), mai una scelta a intuito tra due numeri nudi.
+  const piDesc=priceInfo(ogDesc+' '+desc,{rent});
+  if(piDesc.explicit&&piDesc.n&&(piDesc.currency||pi.currency)===(pi.currency||piDesc.currency))pi=piDesc;
+  const pn=pi.n,sn=sqmNum(all),rn=roomsNum(all),cur=pi.currency||currencyOf(all)||(isItaly?'EUR':'');
   desc=ogDesc&&ogDesc.length>desc.length?ogDesc:desc;
+  const cleanTitle=cleanListingTitle(it.title,{rent});
+  desc=truncateClean(cleanListingText(desc,{rent,title:cleanTitle,city}),420);
+  const kind=listingKind(cleanTitle,desc,it.url);
   // Prezzo/mq solo se coerente per valuta: fuori range (es. EUR 311 da mq
   // concatenati, AED 22 da prezzo al piede preso come prezzo villa) si
   // omette invece di mostrarlo come dato vero.
   let pps=(pn&&sn)?Math.round(pn/sn):0;
   const PPS={EUR:[300,30000],USD:[300,60000],GBP:[300,60000],CHF:[300,60000],AED:[1000,200000],JPY:[50000,10000000],RUB:[10000,3000000],COP:[500000,50000000]};
   if(!rent&&PPS[cur]&&(pps<=PPS[cur][0]||pps>=PPS[cur][1]))pps=0;
-  results.push({title:it.title,url:it.url,description:desc.slice(0,420),image,price:pn?priceFmt(pn,cur):'',priceNum:pn,currency:cur,sqm:sn?sn+' mq':'',sqmNum:sn,rooms:rn?rn+' locali':'',roomsNum:rn,eurMq:(cur==='EUR')?pps:0,pricePerSqm:pps,zoneMatched:zone?wordIn(all,zone):false,source:new URL(it.url).hostname.replace(/^www\./,'')});
+  results.push({title:cleanTitle,url:it.url,description:desc,image,kind,kindLabel:kind==='commerciale'?'Commerciale':'',price:pn?priceFmt(pn,cur):'',priceNum:pn,currency:cur,sqm:sn?sn+' mq':'',sqmNum:sn,rooms:rn?rn+' locali':'',roomsNum:rn,eurMq:(cur==='EUR')?pps:0,pricePerSqm:pps,zoneMatched:zone?wordIn(all,zone):false,source:new URL(it.url).hostname.replace(/^www\./,'')});
  }}
  await Promise.all(Array.from({length:12},worker));
  // Se la zona è scelta e ci sono abbastanza annunci di quella zona, mostra solo quelli; altrimenti tutti, con quelli di zona prima.
  let final=results;
  if(zone){const zm=results.filter(r=>r.zoneMatched);if(zm.length>=5)final=zm;}
- final.sort((a,b)=>(((b.zoneMatched?3:0)+(b.image?2:0)+(b.priceNum?2:0)+(b.sqmNum?1:0)+(b.roomsNum?1:0))-((a.zoneMatched?3:0)+(a.image?2:0)+(a.priceNum?2:0)+(a.sqmNum?1:0)+(a.roomsNum?1:0))));
+ final=rankSearchResults(final,type);
  const med=a=>a.length?a[Math.floor(a.length/2)]:0;
  // Mediana solo nella valuta dominante: mai sommare euro, dollari e pesos.
  const byCur={};final.forEach(r=>{if(r.priceNum&&r.currency)(byCur[r.currency]=byCur[r.currency]||[]).push(r.priceNum)});
@@ -808,10 +955,10 @@ async function searchStays(q,deps){
   }
   const enriched=[];let idx=0;
   async function worker(){while(idx<items.length){const it=items[idx++];
-   let image=it.image||'',desc=it.description||'';
-   if(!deps.fetchItems&&(!image||desc.length<40)){try{const r=await fetch(it.url,{headers:{'user-agent':'Mozilla/5.0'},signal:AbortSignal.timeout(3000)});const h=(await r.text()).slice(0,400000);const metas=[...h.matchAll(/<meta[^>]+>/gi)].map(m=>m[0]);const meta=k=>{const m=metas.find(x=>new RegExp('(property|name)=["\']'+k+'["\']','i').test(x));return m?dec((m.match(/content=["\']([^"\']+)/i)||[])[1]||''):''};image=meta('og:image')||meta('twitter:image')||image;desc=meta('og:description')||desc}catch(e){}}
+   let image=pickImageUrl(it.image||'',it.url),desc=it.description||'';
+   if(!deps.fetchItems&&(!image||desc.length<40)){try{const r=await fetch(it.url,{headers:{'user-agent':'Mozilla/5.0'},signal:AbortSignal.timeout(3000)});const h=(await r.text()).slice(0,400000);const metas=[...h.matchAll(/<meta[^>]+>/gi)].map(m=>m[0]);const meta=k=>{const m=metas.find(x=>new RegExp('(property|name)=["\']'+k+'["\']','i').test(x));return m?dec((m.match(/content=["\']([^"\']+)/i)||[])[1]||''):''};image=image||extractPageImage(h,it.url);desc=meta('og:description')||desc}catch(e){}}
    const all=it.title+' '+desc,np=nightlyPrice(all);
-   enriched.push({kind:'external',title:it.title,url:withStayParams(it.url,checkIn,checkOut,guests),description:desc.slice(0,420),image,
+   enriched.push({kind:'external',title:cleanListingTitle(it.title,{}),url:withStayParams(it.url,checkIn,checkOut,guests),description:truncateClean(cleanListingText(desc,{title:it.title}),420),image,
     pricePerNight:np.pricePerNight,currency:np.currency||(norm(country)==='italia'?'EUR':''),priceExplicit:np.priceExplicit,
     totalEstimate:(nights&&np.pricePerNight)?nights*np.pricePerNight:0,
     maxGuests:stayGuestsOf(all),rating:stayRatingOf(all),
@@ -882,4 +1029,4 @@ const server=http.createServer(async(req,res)=>{
 });
 APP.init().then(r=>{console.log('OM store',JSON.stringify(r));if(r.failClosed){console.error('OM fail-closed: database configurato ma non caricato, server non avviato');process.exit(1)}server.listen(process.env.PORT||3000);});
 }
-module.exports={AI,APP,fetchExternalItems,getTavilyStatus:()=>tavilyStatus,getBraveStatus:()=>braveStatus,getExaStatus:()=>exaStatus,parseBraveResults,parseExaResults,norm,wordIn,priceNum,priceInfo,priceCandidates,currencyOf,sqmNum,roomsNum,isListing,isCategoryPage,search,applySearchFilters,zonesFor,CITY_COUNTRY,ALIAS,PORTALS_BY_COUNTRY,searchStays,hasAmenities,isStayListing,nightlyPrice,stayGuestsOf,stayRatingOf,stayQueries,portalSearchLinks,withStayParams};
+module.exports={AI,APP,fetchExternalItems,getTavilyStatus:()=>tavilyStatus,getBraveStatus:()=>braveStatus,getExaStatus:()=>exaStatus,parseBraveResults,parseExaResults,norm,wordIn,priceNum,priceInfo,priceCandidates,currencyOf,sqmNum,roomsNum,isListing,isCategoryPage,search,applySearchFilters,zonesFor,CITY_COUNTRY,ALIAS,PORTALS_BY_COUNTRY,searchStays,hasAmenities,isStayListing,nightlyPrice,stayGuestsOf,stayRatingOf,stayQueries,portalSearchLinks,withStayParams,cleanListingTitle,cleanListingText,truncateClean,pickImageUrl,extractPageImage,listingKind,rankSearchResults};
