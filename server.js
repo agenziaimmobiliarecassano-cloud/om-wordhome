@@ -1015,7 +1015,7 @@ function withStayParams(url,checkIn,checkOut,guests){
 }
 const fetchStayItems=queries=>fetchExternalItems(queries,{includeDomains:true,maxQueries:5,numResults:10});
 const stayCache=new Map();
-const AMENITY_SYN={'wifi':/wi-?fi|internet/i,'aria condizionata':/aria condizionata|air conditioning|climatizz/i,'piscina':/piscina|pool/i,'vista mare':/vista mare|sea view|ocean view/i,'parcheggio':/parcheggio|parking/i,'self check-in':/self check|check-in autonomo/i,'animali':/animali|pets? (allowed|welcome)|pet friendly/i,'cancellazione gratuita':/cancellazione gratuita|free cancellation/i};
+const AMENITY_SYN={'wifi':/wi-?fi|internet/i,'aria condizionata':/aria condizionata|air conditioning|climatizz/i,'piscina':/piscina|pool/i,'vista mare':/vista mare|sea view|ocean view/i,'parcheggio':/parcheggio|parking/i,'self check-in':/self check|check-in autonomo/i,'animali':/animali|pets? (allowed|welcome)|pet friendly/i,'cancellazione gratuita':/cancellazione gratuita|free cancellation/i,'accessibilita':/accessibil|senza barriere|wheelchair|step-free|ascensore/i,'animali ammessi':/animali ammessi|pets? (allowed|welcome)|pet friendly/i};
 function hasAmenities(text,amenities){return (amenities||[]).every(a=>{const re=AMENITY_SYN[norm(a)];return re?re.test(text||''):norm(text).includes(norm(a))})}
 async function searchStays(q,deps){
  deps=deps||{};
@@ -1028,6 +1028,8 @@ async function searchStays(q,deps){
  const budgetMax=parseFloat(q.get?q.get('budgetMax'):q.budgetMax)||0;
  const sort=gv('sort');
  const amenities=gv('amenities').split(',').map(x=>x.trim()).filter(Boolean).slice(0,8);
+ const bedroomsMin=Math.max(0,parseInt(gv('bedroomsMin'))||0);
+ const pets=gv('pets')==='1',freeCancellation=gv('freeCancellation')==='1',accessibility=gv('accessibility')==='1';
  let country=gv('country').slice(0,60).trim();
  if(!country&&city)country=CITY_COUNTRY[norm(city)]||'';
  const dateRe=/^\d{4}-\d{2}-\d{2}$/;
@@ -1042,8 +1044,12 @@ async function searchStays(q,deps){
   .filter(L=>!guests||(L.maxGuests||0)>=guests)
   .filter(L=>!budgetMax||L.price<=budgetMax)
   .filter(L=>!nights||(nights>=(L.minNights||1)&&APP.stayAvailable(L,checkIn,checkOut)))
-  .filter(L=>hasAmenities(L.title+' '+L.description+' '+(L.features||[]).join(' '),amenities))
-  .map(L=>({kind:'om',listing:L,pricePerNight:L.price,currency:L.currency,quote:nights?APP.stayQuote(L,checkIn,checkOut,guests||2):null,source:'OM'}));
+  .filter(L=>!bedroomsMin||(L.bedrooms||0)>=bedroomsMin)
+  .filter(L=>!pets||L.petsAllowed===true||/animali ammessi|pet friendly/i.test((L.houseRules||'')+' '+(L.features||[]).join(' ')))
+  .filter(L=>!freeCancellation||/gratuita|free cancellation/i.test(L.cancellation||''))
+  .filter(L=>!accessibility||(L.accessibility||[]).length||hasAmenities(L.title+' '+L.description+' '+(L.features||[]).join(' '),['accessibilita']))
+  .filter(L=>hasAmenities(L.title+' '+L.description+' '+(L.features||[]).join(' ')+' '+(L.houseRules||'')+' '+(L.cancellation||''),amenities))
+  .map(L=>({kind:'om',listing:APP.publicListing(L),pricePerNight:L.price,currency:L.currency,quote:nights?APP.stayQuote(L,checkIn,checkOut,guests||2):null,source:'OM'}));
  // 2) Soggiorni reali esterni (solo con destinazione: niente risultati a caso).
  let external=[];
  if(city){
@@ -1079,6 +1085,10 @@ async function searchStays(q,deps){
   external=enriched
    .filter(r=>!guests||!r.maxGuests||r.maxGuests>=guests)
    .filter(r=>!budgetMax||!r.pricePerNight||r.pricePerNight<=budgetMax)
+   .filter(r=>!bedroomsMin||hasAmenities(r.title+' '+r.description,['camere'])&&new RegExp(bedroomsMin+'\\s*(camere|bedrooms?)','i').test(r.title+' '+r.description))
+   .filter(r=>!pets||hasAmenities(r.title+' '+r.description,['animali ammessi']))
+   .filter(r=>!freeCancellation||hasAmenities(r.title+' '+r.description,['cancellazione gratuita']))
+   .filter(r=>!accessibility||hasAmenities(r.title+' '+r.description,['accessibilita']))
    .filter(r=>hasAmenities(r.title+' '+r.description,amenities));
  }
  let results=[...om,...external];
@@ -1087,7 +1097,7 @@ async function searchStays(q,deps){
  else if(sort==='price-desc')results.sort((a,b)=>(b.pricePerNight||0)-(a.pricePerNight||0));
  else results.sort((a,b)=>score(b)-score(a)||(a.pricePerNight||1e12)-(b.pricePerNight||1e12));
  results=results.slice(0,60);
- return{city,country,type,checkIn,checkOut,guests,nights,budgetMax:budgetMax||null,
+ return{city,country,type,checkIn,checkOut,guests,nights,budgetMax:budgetMax||null,bedroomsMin:bedroomsMin||null,pets,freeCancellation,accessibility,
   count:results.length,omCount:om.length,externalCount:external.length,
   sources:[...new Set(results.map(r=>r.source))],results,
   portalLinks:portalSearchLinks(city,checkIn,checkOut,guests),
