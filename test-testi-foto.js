@@ -86,5 +86,9 @@ eq('prezzo esplicito in descrizione', s.priceInfo('Vendita via San Senatore 5 41
 eq('due prezzi nudi: primo, nessuna scelta a intuito', s.priceInfo('Vendita via San Senatore 5 410.000 €, descrizione 395.000 €, 90 mq').n, 410000);
 eq('flag explicit', s.priceInfo('Prezzo: 395.000 €').explicit, true);
 
+// Regressione live 2026-12-17: badge commerciale senza + rompeva renderRes
+has('badge commerciale concatenato con +', index, "esc(x.kindLabel)+'</span>':'')+(x.sqm?");
+eq('nessuna chiamata stringa badge', index.includes("esc(x.kindLabel)+'</span>':'')(x.sqm?"), false);
+
 console.log('\n' + pass + ' passati, ' + fail + ' falliti');
 process.exit(fail ? 1 : 0);
