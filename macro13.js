@@ -40,39 +40,87 @@
     const tab = document.querySelector('[data-tab="compra"],[data-mode="sale"]');
     if (tab) tab.click();
   }));
-  // Budget min/max separati per Compra e Affitta: cambiando modalità si
-  // salva il valore della modalità precedente e si ripristina quello della
-  // nuova (mai trascinare 500.000 in affitto né 1.000 in vendita).
-  const budgets = { sale: { min: '', max: '' }, rent: { min: '', max: '' } };
-  let currentMode = 'sale';
-  function selectedTabMode() {
+  // Stato ricerca Compra/Affitta alla radice: budget min/max, città e
+  // nazione separati per modalità, persistiti in sessionStorage (solo
+  // filtri non sensibili, sopravvive a ricarica nella stessa scheda) e
+  // riflessi in history con hash distinti #ricerca-compra/#ricerca-affitta
+  // così indietro/avanti (popstate) ripristinano modalità+budget+città.
+  // Prima: stato solo in memoria e hash unico #ricerca -> back e reload
+  // perdevano modalità e valori.
+  const searchKey = 'omSearchStateV1';
+  const blankMode = () => ({ min: '', max: '', city: '', country: '' });
+  const searchState = { mode: 'sale', sale: blankMode(), rent: blankMode() };
+  try {
+    const saved = JSON.parse((window.sessionStorage && window.sessionStorage.getItem(searchKey)) || 'null');
+    if (saved && (saved.mode === 'sale' || saved.mode === 'rent')) {
+      searchState.mode = saved.mode;
+      ['sale', 'rent'].forEach(m => { if (saved[m]) ['min', 'max', 'city', 'country'].forEach(k => { searchState[m][k] = String(saved[m][k] || '').slice(0, 80); }); });
+    }
+  } catch (e) {}
+  let currentMode = searchState.mode;
+  const modeHash = m => m === 'rent' ? '#ricerca-affitta' : '#ricerca-compra';
+  function hashMode() {
+    const h = (window.location && window.location.hash) || '';
+    return h === '#ricerca-affitta' ? 'rent' : h === '#ricerca-compra' ? 'sale' : '';
+  }
+  function persistSearch() {
+    searchState.mode = currentMode;
+    try { if (window.sessionStorage) window.sessionStorage.setItem(searchKey, JSON.stringify(searchState)); } catch (e) {}
+  }
+  function captureFields() {
+    const st = searchState[currentMode];
+    if ($('sBudget')) st.max = $('sBudget').value;
+    if ($('sBudgetMin')) st.min = $('sBudgetMin').value;
+    if ($('sDove')) st.city = $('sDove').value;
+    if ($('sPaese')) st.country = $('sPaese').value;
+  }
+  function writeFields() {
+    const st = searchState[currentMode], ph = currentMode === 'rent' ? '€ / mese' : '€';
+    if ($('sBudget')) { $('sBudget').value = st.max; $('sBudget').placeholder = ph; }
+    if ($('sBudgetMin')) { $('sBudgetMin').value = st.min; $('sBudgetMin').placeholder = ph; }
+    if ($('sDove')) $('sDove').value = st.city;
+    if ($('sPaese')) $('sPaese').value = st.country;
+  }
+  function markTabs() {
     const tabs = [...document.querySelectorAll('.tabs button')];
-    const i = tabs.findIndex(b => b.getAttribute && b.getAttribute('aria-selected') === 'true');
-    return i === 0 ? 'sale' : i === 1 ? 'rent' : '';
+    if (tabs[0]) tabs[0].setAttribute('aria-selected', String(currentMode === 'sale'));
+    if (tabs[1]) tabs[1].setAttribute('aria-selected', String(currentMode === 'rent'));
   }
-  function switchBudgetMode(mode) {
+  function tagHistory(push) {
+    try {
+      if (!window.history) return;
+      const url = modeHash(currentMode);
+      if (push) window.history.pushState({ omSearch: currentMode }, '', url);
+      else window.history.replaceState({ omSearch: currentMode }, '', url);
+    } catch (e) {}
+  }
+  function applyMode(mode, opts) {
     if (mode !== 'sale' && mode !== 'rent') return;
-    const budget = $('sBudget'), min = $('sBudgetMin');
-    const prev = selectedTabMode() || currentMode;
-    if (budget) budgets[prev].max = budget.value;
-    if (min) budgets[prev].min = min.value;
-    if (budget) { budget.value = budgets[mode].max; budget.placeholder = mode === 'rent' ? '€ / mese' : '€'; }
-    if (min) { min.value = budgets[mode].min; min.placeholder = mode === 'rent' ? '€ / mese' : '€'; }
+    opts = opts || {};
+    captureFields();
+    const changed = mode !== currentMode;
     currentMode = mode;
+    writeFields(); markTabs(); persistSearch();
+    if (opts.push && changed) tagHistory(true);
+    else if (opts.replace) tagHistory(false);
   }
-  // Sincronizza lo stato a ogni digitazione nella modalità selezionata:
-  // così il ripristino non dipende dall'ordine click/aria-selected.
+  function switchBudgetMode(mode) { applyMode(mode, { push: true }); }
+  // Sincronizza e persiste a ogni digitazione nella modalità corrente.
   document.addEventListener('input', e => {
-    if (!e.target || (e.target.id !== 'sBudget' && e.target.id !== 'sBudgetMin')) return;
-    const mode = selectedTabMode() || currentMode;
-    currentMode = mode;
-    if ($('sBudget')) budgets[mode].max = $('sBudget').value;
-    if ($('sBudgetMin')) budgets[mode].min = $('sBudgetMin').value;
+    if (!e.target || ['sBudget', 'sBudgetMin', 'sDove', 'sPaese'].indexOf(e.target.id) < 0) return;
+    captureFields(); persistSearch(); tagHistory(false);
   }, true);
   document.addEventListener('click', e => {
     if (!e.target.closest) return;
     const modeEl = e.target.closest('[data-mode]');
-    if (modeEl) { switchBudgetMode(modeEl.dataset.mode); return; }
+    if (modeEl) {
+      // Impedisci l'ancora #ricerca generica: l'URL deve distinguere la
+      // modalità, altrimenti indietro non può ripristinarla.
+      if (e.preventDefault) e.preventDefault();
+      switchBudgetMode(modeEl.dataset.mode);
+      const r = $('ricerca'); if (r && r.scrollIntoView) r.scrollIntoView({ behavior: 'smooth' });
+      return;
+    }
     const tab = e.target.closest('.tabs button');
     if (!tab) return;
     const tabs = [...document.querySelectorAll('.tabs button')];
@@ -80,6 +128,28 @@
     if (i === 0) switchBudgetMode('sale');
     else if (i === 1) switchBudgetMode('rent');
   }, true);
+  // Indietro/avanti: ripristina modalità, budget e città della voce history.
+  if (window.addEventListener) {
+    window.addEventListener('popstate', e => {
+      const mode = (e.state && e.state.omSearch) || hashMode();
+      if (mode) { applyMode(mode); if (window.omShowHomeSearch) window.omShowHomeSearch(); markTabs(); }
+    });
+    window.addEventListener('hashchange', () => {
+      const mode = hashMode();
+      if (mode && mode !== currentMode) { applyMode(mode); if (window.omShowHomeSearch) window.omShowHomeSearch(); markTabs(); }
+    });
+  }
+  // Avvio/ricarica: hash esplicito vince, altrimenti sessionStorage.
+  (function restoreSearch() {
+    const fromHash = hashMode();
+    const h = (window.location && window.location.hash) || '';
+    if (fromHash) currentMode = fromHash;
+    writeFields(); markTabs(); persistSearch();
+    if (!h || fromHash || h === '#ricerca') {
+      if (window.omShowHomeSearch) window.omShowHomeSearch();
+      markTabs(); tagHistory(false);
+    }
+  })();
   function syncFavCount() {
     let favs = [];
     try { favs = JSON.parse(localStorage.getItem('omFavs') || '[]'); } catch (e) {}

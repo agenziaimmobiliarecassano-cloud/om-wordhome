@@ -42,46 +42,76 @@ async function req(base, method, p, body, token, headers) {
   // sia dalle tab sia dai link data-mode (500000 non resta in affitto,
   // 1000 non sovrascrive la vendita).
   const vm = require('vm');
-  const budgetEl = { id: 'sBudget', value: '500000', placeholder: '€' }, budgetMinEl = { id: 'sBudgetMin', value: '50000', placeholder: '€' };
-  const tabSale = { getAttribute: n => n === 'aria-selected' ? String(fakeDom.selected === 'sale') : null };
-  const tabRent = { getAttribute: n => n === 'aria-selected' ? String(fakeDom.selected === 'rent') : null };
-  const fakeDom = {
-    selected: 'sale', clickHandlers: [], inputHandlers: [],
-    document: {
-      getElementById: id => id === 'sBudget' ? budgetEl : id === 'sBudgetMin' ? budgetMinEl : null,
-      querySelectorAll: sel => sel === '.tabs button' ? [tabSale, tabRent] : [],
-      addEventListener: (ev, fn) => { if (ev === 'click') fakeDom.clickHandlers.push(fn); if (ev === 'input') fakeDom.inputHandlers.push(fn); }
-    },
-    localStorage: { getItem: () => null, setItem: () => {} },
-    window: {}, console, fetch, URLSearchParams, setTimeout
-  };
-  vm.runInNewContext(fs.readFileSync(path.join(__dirname, 'macro13.js'), 'utf8'), fakeDom);
-  const clickTab = tab => fakeDom.clickHandlers.forEach(fn => fn({ target: { closest: sel => sel === '.tabs button' ? tab : null } }));
-  const clickMode = mode => fakeDom.clickHandlers.forEach(fn => fn({ target: { closest: sel => sel === '[data-mode]' ? { dataset: { mode } } : null } }));
-  // Ordine reale: listener capture macro13 PRIMA, onclick index che cambia
-  // aria-selected DOPO (clickTab/clickMode poi assegnano selected).
-  const typeBudget = (min, max) => { budgetMinEl.value = min; budgetEl.value = max;
-    fakeDom.inputHandlers.forEach(fn => fn({ target: budgetMinEl }));
-    fakeDom.inputHandlers.forEach(fn => fn({ target: budgetEl })); };
-  typeBudget('50000', '500000');
-  clickTab(tabRent); fakeDom.selected = 'rent';
-  ok('hero Compra 50000/500000 -> Affitta azzerato', budgetEl.value === '' && budgetMinEl.value === '' && budgetEl.placeholder === '€ / mese', budgetEl);
-  typeBudget('500', '1000');
-  clickTab(tabSale); fakeDom.selected = 'sale';
-  ok('hero Affitta 500/1000 -> Compra ripristina 50000/500000', budgetEl.value === '500000' && budgetMinEl.value === '50000', budgetEl);
-  clickTab(tabRent); fakeDom.selected = 'rent';
-  ok('hero ritorno Affitta ripristina 500/1000', budgetEl.value === '1000' && budgetMinEl.value === '500', budgetEl);
-  clickMode('sale'); fakeDom.selected = 'sale';
-  ok('nav data-mode sale ripristina 50000/500000', budgetEl.value === '500000' && budgetMinEl.value === '50000' && budgetEl.placeholder === '€', budgetEl);
-  clickMode('rent'); fakeDom.selected = 'rent';
-  ok('nav data-mode rent ripristina 500/1000', budgetEl.value === '1000' && budgetMinEl.value === '500', budgetEl);
-  clickMode('sale'); fakeDom.selected = 'sale';
-  ok('nav ritorno sale ripristina 50000/500000', budgetEl.value === '500000' && budgetMinEl.value === '50000', budgetEl);
-  // Anti-cache 87bfb73: il browser live eseguiva macro13.js vecchio da
-  // HTTP cache 24h + SW cache-first. Servono src versionato, no-cache, SW nuovo.
-  ok('index macro13 versionato anti-cache', indexHtml.includes('/macro13.js?v=20261217-budget2'));
+  // Terza correzione cc1df55: TAB/nav PASS ma indietro (hash unico
+  // #ricerca) e ricarica (stato solo in memoria) FAIL. Ora hash distinti
+  // + history state + sessionStorage. Sequenza esatta richiesta:
+  // Compra 100000-250000, Affitta 400-900, ritorni, back/forward, reload.
+  function makeDom(store, hash) {
+    const els = {
+      sBudget: { id: 'sBudget', value: '', placeholder: '€' },
+      sBudgetMin: { id: 'sBudgetMin', value: '', placeholder: '€' },
+      sDove: { id: 'sDove', value: '' }, sPaese: { id: 'sPaese', value: '' },
+      ricerca: { id: 'ricerca', scrollIntoView: () => {} }
+    };
+    const tabs = [0, 1].map(() => ({ attrs: {}, getAttribute(n) { return this.attrs[n] || null; }, setAttribute(n, v) { this.attrs[n] = v; } }));
+    const dom = { els, tabs, clickHandlers: [], inputHandlers: [], popHandlers: [], hashHandlers: [],
+      historyStack: [{ state: null, url: hash || '' }], historyIdx: 0 };
+    dom.window = {
+      sessionStorage: { getItem: k => store[k] || null, setItem: (k, v) => { store[k] = v; } },
+      location: { hash: hash || '' },
+      history: {
+        pushState: (state, t, url) => { dom.historyStack = dom.historyStack.slice(0, dom.historyIdx + 1); dom.historyStack.push({ state, url }); dom.historyIdx++; dom.window.location.hash = url; },
+        replaceState: (state, t, url) => { dom.historyStack[dom.historyIdx] = { state, url }; dom.window.location.hash = url; }
+      },
+      addEventListener: (ev, fn) => { if (ev === 'popstate') dom.popHandlers.push(fn); if (ev === 'hashchange') dom.hashHandlers.push(fn); },
+      omShowHomeSearch: () => {}
+    };
+    dom.document = {
+      getElementById: id => els[id] || null,
+      querySelectorAll: sel => sel === '.tabs button' ? tabs : [],
+      addEventListener: (ev, fn) => { if (ev === 'click') dom.clickHandlers.push(fn); if (ev === 'input') dom.inputHandlers.push(fn); }
+    };
+    dom.localStorage = { getItem: () => null, setItem: () => {} };
+    dom.console = console; dom.fetch = fetch; dom.URLSearchParams = URLSearchParams; dom.setTimeout = setTimeout;
+    vm.runInNewContext(fs.readFileSync(path.join(__dirname, 'macro13.js'), 'utf8'), dom);
+    dom.type = (min, max, city) => { els.sBudgetMin.value = min; els.sBudget.value = max; if (city != null) els.sDove.value = city;
+      ['sBudgetMin', 'sBudget', 'sDove'].forEach(id => dom.inputHandlers.forEach(fn => fn({ target: els[id] }))); };
+    dom.clickTab = i => dom.clickHandlers.forEach(fn => fn({ target: { closest: sel => sel === '.tabs button' ? tabs[i] : null } }));
+    dom.clickMode = mode => dom.clickHandlers.forEach(fn => fn({ preventDefault: () => {}, target: { closest: sel => sel === '[data-mode]' ? { dataset: { mode } } : null } }));
+    dom.back = () => { dom.historyIdx--; const e = dom.historyStack[dom.historyIdx]; dom.window.location.hash = e.url; dom.popHandlers.forEach(fn => fn({ state: e.state })); };
+    dom.forward = () => { dom.historyIdx++; const e = dom.historyStack[dom.historyIdx]; dom.window.location.hash = e.url; dom.popHandlers.forEach(fn => fn({ state: e.state })); };
+    return dom;
+  }
+  const store = {};
+  const d1 = makeDom(store, '#ricerca');
+  d1.type('100000', '250000', 'Molfetta');
+  ok('fix3 hash compra distinto', d1.window.location.hash === '#ricerca-compra', d1.window.location.hash);
+  d1.clickTab(1);
+  ok('fix3 TAB Compra 100-250k -> Affitta vuoto hash affitta', d1.els.sBudget.value === '' && d1.window.location.hash === '#ricerca-affitta' && d1.tabs[1].attrs['aria-selected'] === 'true');
+  d1.type('400', '900', 'Bisceglie');
+  d1.clickTab(0);
+  ok('fix3 TAB ritorno Compra 100000-250000 Molfetta', d1.els.sBudgetMin.value === '100000' && d1.els.sBudget.value === '250000' && d1.els.sDove.value === 'Molfetta', d1.els);
+  d1.clickTab(1);
+  ok('fix3 TAB ritorno Affitta 400-900 Bisceglie', d1.els.sBudgetMin.value === '400' && d1.els.sBudget.value === '900' && d1.els.sDove.value === 'Bisceglie', d1.els);
+  d1.back();
+  ok('fix3 indietro ripristina Compra+budget+città', d1.els.sBudget.value === '250000' && d1.els.sDove.value === 'Molfetta' && d1.tabs[0].attrs['aria-selected'] === 'true' && d1.window.location.hash === '#ricerca-compra', d1.els);
+  d1.forward();
+  ok('fix3 avanti ripristina Affitta+budget+città', d1.els.sBudget.value === '900' && d1.els.sDove.value === 'Bisceglie' && d1.tabs[1].attrs['aria-selected'] === 'true', d1.els);
+  d1.clickMode('sale');
+  ok('fix3 nav sale ripristina 100-250k', d1.els.sBudgetMin.value === '100000' && d1.els.sBudget.value === '250000');
+  d1.back();
+  ok('fix3 indietro da nav ripristina Affitta 400-900', d1.els.sBudgetMin.value === '400' && d1.els.sBudget.value === '900');
+  // Ricarica simulata: nuovo DOM/VM, stesso sessionStorage, hash affitta.
+  const d2 = makeDom(store, '#ricerca-affitta');
+  ok('fix3 ricarica ripristina Affitta 400-900 Bisceglie', d2.els.sBudgetMin.value === '400' && d2.els.sBudget.value === '900' && d2.els.sDove.value === 'Bisceglie' && d2.tabs[1].attrs['aria-selected'] === 'true', d2.els);
+  d2.clickTab(0);
+  ok('fix3 dopo ricarica Compra ancora 100-250k', d2.els.sBudgetMin.value === '100000' && d2.els.sBudget.value === '250000' && d2.els.sDove.value === 'Molfetta');
+  const d3 = makeDom(store, '');
+  ok('fix3 ricarica senza hash da sessionStorage (Compra)', d3.els.sBudget.value === '250000' && d3.tabs[0].attrs['aria-selected'] === 'true', d3.els);
+  ok('fix3 sessionStorage solo filtri non sensibili', !/token|password|email/i.test(store.omSearchStateV1 || ''), store.omSearchStateV1);
+  ok('index macro13 versionato anti-cache budget3', indexHtml.includes('/macro13.js?v=20261217-budget3'));
   const swJs = fs.readFileSync(path.join(__dirname, 'sw.js'), 'utf8');
-  ok('sw cache bump + js network-first', swJs.includes('om-v20261217-budget2') && swJs.includes("endsWith('.js')"));
+  ok('sw cache bump budget3 + js network-first', swJs.includes('om-v20261217-budget3') && swJs.includes("endsWith('.js')"));
 
   const port = 3341, dataFile = path.join(os.tmpdir(), 'om-m13-' + Date.now() + '.json');
   const child = spawn(process.execPath, ['server.js'], { cwd: __dirname, env: { ...process.env, PORT: String(port), OM_DATA_FILE: dataFile, SUPABASE_URL: '', SUPABASE_SERVICE_KEY: '', BRAVE_API_KEY: '', TAVILY_API_KEY: '', EXA_API_KEY: '', OM_ADMIN_TOKEN: 'test-admin-only' }, stdio: ['ignore', 'pipe', 'pipe'] });
@@ -91,7 +121,7 @@ async function req(base, method, p, body, token, headers) {
     const home = await (await fetch(base + '/')).text();
     ok('home professional+market+ruoli', home.includes('id="professional"') && home.includes('id="market"') && home.includes('value="professionista"') && home.includes('value="venditore"'));
     ok('home terreno+scroll margin', home.includes('<option>Terreno</option>') && home.includes('scroll-margin-top'));
-    const js = await fetch(base + '/macro13.js?v=20261217-budget2'); ok('macro13.js servito no-cache', js.status === 200 && /no-cache/.test(js.headers.get('cache-control') || ''), js.headers.get('cache-control'));
+    const js = await fetch(base + '/macro13.js?v=20261217-budget3'); ok('macro13.js servito no-cache', js.status === 200 && /no-cache/.test(js.headers.get('cache-control') || ''), js.headers.get('cache-control'));
     const nf = await fetch(base + '/pagina-inesistente'); ok('404 brandizzata', nf.status === 404 && (await nf.text()).includes('Pagina non trovata'));
 
     let r = await req(base, 'GET', '/api/professionals'); ok('directory vuota onesta', r.status === 200 && r.j.professionals.length === 0);
