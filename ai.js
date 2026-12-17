@@ -55,17 +55,24 @@ function parseAI(text,cityCountry){
   if(!out.city||criteria===0){out.needsClarification=true;out.clarification=!out.city?'In quale città cerchi? Esempio: “Trilocale a Milano, massimo 300.000, con balcone”.':'Cosa cerchi esattamente? Dimmi tipo/vani, budget o caratteristiche. Esempio: “Bilocale a Roma, massimo 250.000, con ascensore”.';if(!out.missing.includes(out.clarification))out.missing.push(out.clarification);}
   return out;
 }
-function explainMatch(listing,parsed){
-  const hay=norm((listing.title||'')+' '+(listing.description||''));
-  const ok=[],no=[];
-  for(const f of (parsed.features||[])){
+function featureState(listing,features){
+  const hay=norm((listing.title||'')+' '+(listing.description||'')+' '+((listing.features||[]).join(' ')));
+  const confirmed=[],unknown=[];
+  for(const f of (features||[])){
     const re=(FEATURES.find(x=>x[0]===f)||[])[1];
-    (re&&re.test(hay)?ok:no).push(f);
+    // Caratteristica non scritta nella scheda = ignota, non falsa:
+    // il filtro AI stretto la esclude e lo dichiara, mai la presenta come presente.
+    (re&&re.test(hay)?confirmed:unknown).push(f);
   }
-  if(parsed.budgetMax&&listing.priceNum)(listing.priceNum<=parsed.budgetMax?ok:no).push('budget');
-  if(parsed.roomsMin&&listing.roomsNum)(listing.roomsNum>=parsed.roomsMin?ok:no).push('vani');
-  if(parsed.sqmMin&&listing.sqmNum)(listing.sqmNum>=parsed.sqmMin?ok:no).push('mq');
-  return {ok,no,score:ok.length-no.length};
+  return {confirmed,unknown};
+}
+function explainMatch(listing,parsed){
+  const {confirmed,unknown}=featureState(listing,parsed.features||[]);
+  const ok=[...confirmed],no=[];
+  if(parsed.budgetMax){if(listing.priceNum)(listing.priceNum<=parsed.budgetMax?ok:no).push('budget');else unknown.push('budget');}
+  if(parsed.roomsMin){if(listing.roomsNum)(listing.roomsNum>=parsed.roomsMin?ok:no).push('vani');else unknown.push('vani');}
+  if(parsed.sqmMin){if(listing.sqmNum)(listing.sqmNum>=parsed.sqmMin?ok:no).push('mq');else unknown.push('mq');}
+  return {ok,no,unknown,score:ok.length-no.length-unknown.length};
 }
 const GLOSSARY={
  preliminare:'Il compromesso (preliminare) è il contratto con cui acquirente e venditore si impegnano a concludere la compravendita entro una data, di solito con una caparra. Va registrato entro 20 giorni.',
@@ -75,15 +82,48 @@ const GLOSSARY={
  ape:'L\'APE è l\'Attestato di Prestazione Energetica: indica la classe energetica dell\'immobile ed è obbligatorio per vendere e affittare.',
  mutuo:'Il mutuo è un prestito garantito da ipoteca sull\'immobile. TAN = tasso di interesse; TAEG = costo totale annuo incluse spese. Usa il simulatore OM per una stima indicativa.',
 };
-function assistantReply(text){
-  const t=norm(text);
-  for(const k of Object.keys(GLOSSARY)) if(t.includes(k))return {reply:GLOSSARY[k],disclaimer:'Informazione generale, non un parere legale/fiscale/finanziario vincolante.'};
-  if(/vend|sell|vender/.test(t))return {reply:'Per vendere con OM apri la scheda completa Pubblica annuncio e compilala: serve la registrazione gratuita, poi l\'annuncio va online su OM con verifica in corso.',action:'sell'};
-  if(/valut|vale|worth|cuanto vale/.test(t))return {reply:'Usa la Valutazione OM: città, zona a tendina e mq. Ottieni minimo, valore stimato e massimo dai comparabili reali. Non è una perizia.',action:'#valutazione'};
-  if(/affitt|rent|alquiler/.test(t))return {reply:'Tocca Affitta, scrivi città e zona: OM confronta i portali. Oppure descrivi la casa nella Ricerca AI.',action:'#ricerca'};
-  if(/compr|buy|comprar|cerca|cerco|looking/.test(t))return {reply:'Descrivi la casa nella Ricerca AI (es. "Trilocale a Molfetta vicino al mare, massimo 180.000, con terrazzo") oppure usa i filtri classici.',action:'#ricerca'};
-  if(/persona|umano|parlare|telefono|chiam/.test(t))return {reply:'Puoi parlare con una persona: usa il modulo nella sezione Contatti oppure scrivi a agenziaimmobiliarecassano@gmail.com.',action:'#contatti'};
-  return {reply:'Sono l\'assistente AI di OM. Posso aiutarti a cercare casa, vendere, valutare o spiegarti termini come preliminare, rogito, cedolare. Per il resto ti passo a una persona di OM.',action:'#contatti'};
+const ASSISTANT_TEXT={
+ it:{search:'Ho preparato i filtri dalla tua frase: controllali e premi “Applica filtri e cerca”. La ricerca non parte da sola.',searchAsk:'Dimmi città e cosa cerchi, esempio: “Trilocale a Milano, massimo 300.000, con balcone”.',mortgage:'Apro il simulatore Mutuo OM: rata e costi sono indicativi, il tasso lo inserisci tu e non è un’offerta di banca.',mortgageCalc:'Con i dati che hai scritto la rata indicativa è circa € {monthly}/mese per {months} rate. Controlla tutto nel simulatore Mutuo OM.',value:'Apro la Valutazione OM: servono città, zona e mq. È una stima dai comparabili, non una perizia.',contact:'Puoi scrivere a OM dal modulo Contatti o a agenziaimmobiliarecassano@gmail.com.',publish:'Per pubblicare serve registrazione gratuita. Non pubblico nulla io: ti apro la scheda e confermi tu prima dell’invio.',save:'Posso preparare il salvataggio, ma non salvo nulla senza la tua conferma esplicita nella schermata OM.',send:'Non invio messaggi o richieste senza la tua conferma esplicita: ti porto nella schermata giusta e premi tu Invia.',filters:'I filtri OM escludono i dati noti contrari. Per le caratteristiche AI, se balcone/terrazzo non è scritto nella scheda è “non indicato” ed è escluso dal filtro stretto, mai presentato come presente.',fallback:'Sono l’assistente OM a regole gratuite, nessun dato inviato fuori. Posso cercare casa, spiegare filtri, mutuo, valutazione, pubblicazione e contatti. Esempio: “Bilocale a Roma con ascensore, massimo 250.000”.'},
+ en:{search:'I prepared filters from your sentence: check them and press “Apply filters and search”. Search does not start by itself.',searchAsk:'Tell me the city and what you want, e.g. “2-bedroom flat in Milan, up to 300,000, with balcony”.',mortgage:'Opening the OM Mortgage simulator: payments and costs are indicative, you enter the rate and it is not a bank offer.',mortgageCalc:'With your numbers the indicative payment is about € {monthly}/month for {months} payments. Check everything in the OM Mortgage simulator.',value:'Opening OM Valuation: city, area and sqm are needed. It is an estimate from comparables, not an appraisal.',contact:'You can write to OM using the Contact form or agenziaimmobiliarecassano@gmail.com.',publish:'Publishing requires a free account. I do not publish anything: I open the form and you confirm before sending.',save:'I can prepare saving, but I save nothing without your explicit confirmation on the OM screen.',send:'I do not send messages or requests without your explicit confirmation: I take you to the right screen and you press Send.',filters:'OM filters exclude known contrary data. For AI features, if balcony/terrace is not written in the listing it is “not stated” and excluded by the strict filter, never shown as present.',fallback:'I am the free rule-based OM assistant, no data sent outside. I can search homes and explain filters, mortgage, valuation, publishing and contacts.'},
+ es:{search:'He preparado los filtros: revísalos y pulsa “Aplicar filtros y buscar”. La búsqueda no empieza sola.',searchAsk:'Dime ciudad y qué buscas, ejemplo: “Piso de 3 habitaciones en Milán, hasta 300.000, con balcón”.',mortgage:'Abro el simulador de hipoteca OM: cuota y costes son indicativos, el tipo lo introduces tú.',mortgageCalc:'Con tus datos la cuota indicativa es unos € {monthly}/mes durante {months} cuotas.',value:'Abro la Valoración OM: hacen falta ciudad, zona y m². Es una estimación, no una tasación.',contact:'Escribe a OM desde Contacto o a agenziaimmobiliarecassano@gmail.com.',publish:'Publicar requiere cuenta gratuita. No publico nada: abro el formulario y confirmas tú.',save:'No guardo nada sin tu confirmación explícita en OM.',send:'No envío mensajes sin tu confirmación explícita: te llevo a la pantalla y pulsas Enviar.',filters:'Si balcón/terraza no está escrito en el anuncio es “no indicado” y el filtro estricto lo excluye.',fallback:'Soy el asistente OM gratuito por reglas. Puedo buscar casa y explicar filtros, hipoteca, valoración, publicación y contacto.'},
+ fr:{search:'J’ai préparé les filtres : vérifiez-les puis appuyez sur “Appliquer les filtres et chercher”.',searchAsk:'Dites-moi la ville et votre recherche, par exemple “3 pièces à Milan, jusqu’à 300 000, avec balcon”.',mortgage:'J’ouvre le simulateur de crédit OM : mensualité indicative, taux saisi par vous.',mortgageCalc:'Avec vos chiffres, la mensualité indicative est d’environ € {monthly}/mois pendant {months} mensualités.',value:'J’ouvre l’Estimation OM : ville, quartier et m² requis. Estimation, pas expertise.',contact:'Écrivez à OM via Contact ou agenziaimmobiliarecassano@gmail.com.',publish:'Publier demande un compte gratuit. Je ne publie rien : vous confirmez avant envoi.',save:'Je n’enregistre rien sans votre confirmation explicite sur OM.',send:'Je n’envoie rien sans votre confirmation explicite : vous appuyez sur Envoyer.',filters:'Si balcon/terrasse n’est pas écrit dans l’annonce, c’est “non indiqué” et le filtre strict l’exclut.',fallback:'Assistant OM gratuit à règles : recherche, filtres, crédit, estimation, publication et contact.'},
+ de:{search:'Ich habe die Filter vorbereitet: prüfen und “Filter anwenden und suchen” drücken. Die Suche startet nicht allein.',searchAsk:'Nennen Sie Stadt und Wunsch, z. B. “3 Zimmer in Mailand, bis 300.000, mit Balkon”.',mortgage:'Ich öffne den OM-Hypothekenrechner: Rate ist indikativ, Zinssatz geben Sie ein.',mortgageCalc:'Mit Ihren Zahlen beträgt die indikative Rate ca. € {monthly}/Monat für {months} Raten.',value:'Ich öffne die OM-Bewertung: Stadt, Gebiet und m² nötig. Schätzung, kein Gutachten.',contact:'Schreiben Sie OM über Kontakt oder agenziaimmobiliarecassano@gmail.com.',publish:'Veröffentlichen braucht ein kostenloses Konto. Ich veröffentliche nichts: Sie bestätigen selbst.',save:'Ich speichere nichts ohne Ihre ausdrückliche Bestätigung auf OM.',send:'Ich sende nichts ohne Ihre ausdrückliche Bestätigung: Sie drücken Senden.',filters:'Steht Balkon/Terrasse nicht im Inserat, ist es “nicht angegeben” und der strenge Filter schließt es aus.',fallback:'Kostenloser regelbasierter OM-Assistent: Suche, Filter, Hypothek, Bewertung, Veröffentlichen, Kontakt.'},
+ pt:{search:'Preparei os filtros: confirme e prima “Aplicar filtros e pesquisar”. A pesquisa não começa sozinha.',searchAsk:'Diga cidade e o que procura, exemplo: “T2 em Milão, até 300.000, com varanda”.',mortgage:'Abro o simulador de financiamento OM: prestação indicativa, taxa inserida por si.',mortgageCalc:'Com os seus dados, a prestação indicativa é cerca de € {monthly}/mês durante {months} prestações.',value:'Abro a Avaliação OM: cidade, zona e m² necessários. Estimativa, não avaliação oficial.',contact:'Escreva à OM em Contactos ou agenziaimmobiliarecassano@gmail.com.',publish:'Publicar requer conta gratuita. Não publico nada: confirma antes de enviar.',save:'Não guardo nada sem a sua confirmação explícita na OM.',send:'Não envio nada sem a sua confirmação explícita: prima Enviar.',filters:'Se varanda/terraço não estiver escrito no anúncio é “não indicado” e o filtro rigoroso exclui.',fallback:'Assistente OM gratuito por regras: pesquisa, filtros, financiamento, avaliação, publicação e contacto.'}
+};
+function assistantLang(t){
+  if(/\b(ich|suche|wohnung|mieten|kaufen|zimmer|hypothek|veroffentlichen)\b/.test(t))return 'de';
+  if(/\b(je|cherche|appartement|louer|acheter|pieces|credit|publier)\b/.test(t))return 'fr';
+  if(/\b(busco|quiero|piso|alquiler|comprar|habitaciones|hipoteca|publicar)\b/.test(t))return 'es';
+  if(/\b(procuro|quero|apartamento|alugar|comprar|financiamento|publicar)\b/.test(t))return 'pt';
+  if(/\b(i|looking|search|apartment|rent|buy|bedrooms|mortgage|publish|contact)\b/.test(t))return 'en';
+  return 'it';
+}
+function assistantReply(text,cityCountry){
+  const raw=String(text||'').slice(0,500), t=norm(raw), lang=assistantLang(t), T=ASSISTANT_TEXT[lang]||ASSISTANT_TEXT.it;
+  const out=(reply,action,extra)=>({reply,action:action||'',actionType:extra&&extra.requiresConfirm?'confirm':'navigate',requiresConfirm:!!(extra&&extra.requiresConfirm),language:lang,...(extra||{})});
+  for(const k of Object.keys(GLOSSARY)) if(t.includes(k)&&!/mutuo|mortgage|hipoteca|hypothek|financiamento/.test(t))return out(GLOSSARY[k],'',{disclaimer:'Informazione generale, non un parere legale/fiscale/finanziario vincolante.'});
+  if(/salva.*(ricerca|preferit)|save.*(search|favorite)|guardar.*busqueda|enregistrer.*recherche|suche speichern|guardar.*pesquisa/.test(t))
+    return out(T.save,'#ricerca',{requiresConfirm:true,intent:'save-search'});
+  if(/invia|manda.*messaggio|scrivi.*agenzia|send.*message|enviar.*mensaje|envoyer.*message|nachricht senden|enviar.*mensagem|prenota|book|reservar|reserver|buchen/.test(t))
+    return out(T.send,'#contatti',{requiresConfirm:true,intent:'send'});
+  if(/pubblic|vend|sell|vender|publier|veroffentlichen|publicar/.test(t))
+    return out(T.publish,'sell',{requiresConfirm:true,intent:'publish'});
+  if(/mutuo|mortgage|hipoteca|credit immobilier|hypothek|financiamento/.test(t)){
+    const amt=parseAmount(t)||(t.match(/(\d[\d.,\s]{4,})/)?parseFloat(t.match(/(\d[\d.,\s]{4,})/)[1].replace(/[\s.]/g,'').replace(',','.')):0);
+    const rateM=t.match(/(\d+(?:[.,]\d+)?)\s*%/), yearsM=t.match(/(\d{1,2})\s*(anni|years|anos|ans|jahre)/);
+    if(amt&&rateM&&yearsM){const m=mortgage({amount:amt,annualRatePct:parseFloat(rateM[1].replace(',','.')),years:parseInt(yearsM[1])});
+      if(!m.error)return out(T.mortgageCalc.replace('{monthly}',m.monthly.toLocaleString('it-IT')).replace('{months}',m.months),'#mutui',{intent:'mortgage',mortgage:m});}
+    return out(T.mortgage,'#mutui',{intent:'mortgage',clarification:'amount-rate-years'});
+  }
+  if(/valut|vale|worth|cuanto vale|estimation|bewertung|avaliacao/.test(t))return out(T.value,'#valutazione',{intent:'valuation'});
+  if(/filtr|filter|filtros|filtres/.test(t))return out(T.filters,'#ricerca',{intent:'filters'});
+  if(/persona|umano|parlare|telefono|chiam|contact|contatt|contactar|kontakt|contactos/.test(t))return out(T.contact,'#contatti',{intent:'contact'});
+  const parsed=parseAI(raw,cityCountry||{});
+  if(parsed.city||/cerca|cerco|compr|affitt|looking|search|busco|cherche|suche|procuro|rent|buy|alquiler|louer|mieten|alugar/.test(t)){
+    if(parsed.needsClarification)return out(T.searchAsk,'#ricerca',{intent:'search',filters:parsed,clarification:parsed.clarification});
+    return out(T.search+' '+parsed.understood.join(' · '),'#aiForm',{intent:'search',filters:parsed});
+  }
+  return out(T.fallback,'#contatti',{intent:'help'});
 }
 function mortgage({amount,annualRatePct,years,fees=0}){
   const numIt=v=>parseFloat(String(v==null?'':v).replace(/\s/g,'').replace(',','.'));amount=numIt(amount);annualRatePct=numIt(annualRatePct);years=numIt(years);fees=numIt(fees)||0;
@@ -123,4 +163,4 @@ function investment({price,rentMonthly,costsPct=20,vacancyPct=5,years=10,appreci
     totalNetRent:Math.round(netYear*years),scenarios:{prudente:scenario(0.85,Math.max(appreciationPct-2,-5)),medio:scenario(1,appreciationPct),ottimistico:scenario(1.15,appreciationPct+2)},
     note:'Simulazione indicativa con i dati inseriti: non è una promessa di rendimento. Imposte, mutuo e costi reali vanno verificati caso per caso con OM.'};
 }
-if(typeof module!=='undefined')module.exports={parseAI,explainMatch,assistantReply,mortgage,purchaseCostsIT,investment,FEATURES,GLOSSARY};
+if(typeof module!=='undefined')module.exports={parseAI,explainMatch,featureState,assistantReply,ASSISTANT_TEXT,mortgage,purchaseCostsIT,investment,FEATURES,GLOSSARY};

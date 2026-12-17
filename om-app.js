@@ -38,7 +38,7 @@
   const SELL_FLOW_KEY = 'omSellFlow';
   // La scheda Vendi È la scheda completa Pubblica annuncio (screenshot):
   // bozza di tutti i campi testo/select, mai file, mai consensi, mai password.
-  const SELL_FIELDS = ['pbOp','pbType','pbTitle','pbDesc','pbPrice','pbCurrency','pbCity','pbZone','pbCountry','pbAddress','pbLat','pbLng','pbSqm','pbRooms','pbBedrooms','pbBathrooms','pbFloor','pbEnergy','pbFeatures','pbVideoUrl','pbFloorplanUrl','pbCin','pbGuests','pbBeds','pbCleaning','pbTax','pbMinNights','pbCheckIn','pbCheckOut','pbRules','pbCancellation','pbBlockFrom','pbBlockTo','pbPets','pbAccessibility','pbSeasonPrice','pbSeasonFrom','pbSeasonTo','pbLongPct','pbLongNights','pbEmail','pbPhone','pbWhatsapp','pbAgency'];
+  const SELL_FIELDS = ['pbOp','pbType','pbTitle','pbDesc','pbPrice','pbCurrency','pbCity','pbZone','pbCountry','pbAddress','pbLat','pbLng','pbSqm','pbRooms','pbBedrooms','pbBathrooms','pbFloor','pbEnergy','pbFeatures','pbVideoUrl','pbFloorplanUrl','pbTour360Url','pbVisitUrl','pbCin','pbGuests','pbBeds','pbCleaning','pbTax','pbMinNights','pbCheckIn','pbCheckOut','pbRules','pbCancellation','pbBlockFrom','pbBlockTo','pbPets','pbAccessibility','pbSeasonPrice','pbSeasonFrom','pbSeasonTo','pbLongPct','pbLongNights','pbEmail','pbPhone','pbWhatsapp','pbAgency'];
   const OLD_SELL_MAP = { sdType:'pbType', sdCity:'pbCity', sdZone:'pbZone', sdCountry:'pbCountry', sdSqm:'pbSqm', sdRooms:'pbRooms', sdPrice:'pbPrice', sdPhone:'pbPhone', sdMessage:'pbDesc' };
   const AUTH_FIELDS = ['mRgName','mRgEmail','mRgRole','mRgAgency','mRgPhone','mLiEmail'];
   function loadSellFlow() {
@@ -237,7 +237,7 @@
     set('pbLat', L.lat); set('pbLng', L.lng); set('pbSqm', L.sqm); set('pbRooms', L.rooms);
     set('pbBedrooms', L.bedrooms); set('pbBathrooms', L.bathrooms); set('pbFloor', L.floor);
     set('pbEnergy', L.energyClass); set('pbFeatures', (L.features || []).join(', '));
-    set('pbVideoUrl', L.videoUrl); set('pbFloorplanUrl', L.floorplanUrl);
+    set('pbVideoUrl', L.videoUrl); set('pbFloorplanUrl', L.floorplanUrl); set('pbTour360Url', L.tour360Url); set('pbVisitUrl', L.visitExternalUrl); if ($('pbRemoteVisit')) $('pbRemoteVisit').checked = L.remoteVisit === true;
     set('pbCin', L.cin); set('pbGuests', L.maxGuests); set('pbBeds', L.beds);
     set('pbCleaning', L.cleaningFee); set('pbTax', L.touristTaxPerPersonNight);
     set('pbMinNights', L.minNights); set('pbCheckIn', L.checkIn); set('pbCheckOut', L.checkOut);
@@ -355,6 +355,10 @@
       if ($('pbEmail') && !$('pbEmail').value) $('pbEmail').value = user.email;
       if ($('pbPhone') && !$('pbPhone').value) $('pbPhone').value = user.phone || '';
       loadNotifications(); loadMy();
+      try { const pendingTeam = sessionStorage.getItem('omTeamInvite');
+        if (pendingTeam) { sessionStorage.removeItem('omTeamInvite');
+          api('/api/team/accept', { method: 'POST', body: { token: pendingTeam } }).then(r => { alert(r.note); loadMy(); }).catch(e => alert(e.message)); }
+      } catch (e) {}
     } else {
       // Nessun modulo account duplicato in pagina: registrazione e accesso
       // stanno solo nei tasti in testata (finestra centrale). L'area personale
@@ -381,8 +385,8 @@
   async function loadMy() {
     if (!token) return;
     try {
-      const [mine, bk, fav, msgs, revs, profs, reqs, dash, homes] = await Promise.all([api('/api/my/listings'), api('/api/bookings'), api('/api/favorites').catch(() => ({ favorites: [] })), api('/api/messages').catch(() => ({ received: [], sent: [], quickReplies: [] })), api('/api/me/export').then(d => d.reviews || []).catch(() => []), api('/api/search-profiles').catch(() => ({ profiles: [] })), api('/api/service-requests').catch(() => ({ requests: [] })), api('/api/my/dashboard').then(d => d.dashboard).catch(() => null), api('/api/my/homes').then(d => d.homes || []).catch(() => [])]);
-      myListingsCache = mine.listings || [];
+      const [mine, bk, fav, msgs, revs, profs, reqs, dash, homes, visits, team] = await Promise.all([api('/api/my/listings'), api('/api/bookings'), api('/api/favorites').catch(() => ({ favorites: [] })), api('/api/messages').catch(() => ({ received: [], sent: [], quickReplies: [] })), api('/api/me/export').then(d => d.reviews || []).catch(() => []), api('/api/search-profiles').catch(() => ({ profiles: [] })), api('/api/service-requests').catch(() => ({ requests: [] })), api('/api/my/dashboard').then(d => d.dashboard).catch(() => null), api('/api/my/homes').then(d => d.homes || []).catch(() => []), api('/api/visits').catch(() => ({ sent: [], received: [] })), api('/api/team').catch(() => ({ sent: [], memberships: [] }))]);
+      myListingsCache = [...(mine.listings || []), ...(mine.shared || [])];
       renderMyHomes(homes);
       $('omMyBox').innerHTML =
         (dash ? '<h3>📊 Dashboard ' + (user.role === 'agenzia' ? 'agenzia' : user.role === 'host' ? 'host' : 'personale') + '</h3><div class="stats">' +
@@ -405,6 +409,28 @@
           ' <button class="btn" type="button" data-pause="' + L.id + '" data-status="' + L.status + '">' + (L.status === 'pausa' ? 'Riattiva' : 'Pausa') + '</button>' +
           ' <button class="btn" type="button" data-del="' + L.id + '" style="background:#101826">Elimina</button>' +
           (L.operation === 'soggiorno' ? ' <a class="btn" href="/api/listings/' + L.id + '/calendar.ics">📅 Calendario iCal</a>' : '') + '</div>').join('') || '<p class="lead">Nessun annuncio pubblicato.</p>') +
+        ((mine.shared && mine.shared.length) ? '<h3>👥 Annunci condivisi con te (' + mine.shared.length + ')</h3>' + mine.shared.map(L =>
+          '<div class="notif"><b>' + esc(L.title) + '</b> · ' + esc(L.city) + ' · permessi: ' + esc([...new Set(L.sharedAccess || [])].join(', ')) +
+          ' <a href="/annuncio/' + L.id + '" target="_blank" rel="noopener"><b>Pagina pubblica</b></a>' +
+          ((L.sharedAccess || []).includes('edit') ? ' <button class="btn" type="button" data-edit-shared="' + L.id + '">✏️ Modifica</button>' : '') + '</div>').join('') : '') +
+        '<h3 id="omVisite">🎥 Visite a distanza (ricevute ' + visits.received.length + ' · inviate ' + visits.sent.length + ')</h3>' +
+        visits.received.map(v => '<div class="notif"><b>' + esc(v.listingTitle) + '</b> · ' + esc(v.requesterName) + ' · ' + new Date(v.scheduledAt).toLocaleString('it-IT') +
+          ' · ' + v.durationMin + ' min · ' + esc(v.status) + ' · <a href="' + esc(v.roomPath) + '" target="_blank" rel="noopener"><b>Pagina visita OM</b></a>' +
+          (v.status === 'richiesta' ? ' <input placeholder="Link stanza video https (facoltativo)" data-visitlink="' + v.id + '" style="padding:9px;border:1.5px solid #d9e0ea;border-radius:10px;min-width:220px"> <button class="btn" type="button" data-visitact="' + v.id + '" data-visitstatus="confermata">Conferma visita</button> <button class="btn" type="button" data-visitact="' + v.id + '" data-visitstatus="rifiutata" style="background:#101826">Rifiuta</button>' : '') + '</div>').join('') +
+        visits.sent.map(v => '<div class="notif read"><b>' + esc(v.listingTitle) + '</b> · ' + new Date(v.scheduledAt).toLocaleString('it-IT') + ' · ' + esc(v.status) +
+          ' · <a href="' + esc(v.roomPath) + '" target="_blank" rel="noopener"><b>Pagina visita OM</b></a>' +
+          (v.status === 'richiesta' || v.status === 'confermata' ? ' <button class="btn" type="button" data-visitact="' + v.id + '" data-visitstatus="annullata" style="background:#101826">Annulla</button>' : '') + '</div>').join('') +
+        ((visits.received.length + visits.sent.length) ? '' : '<p class="lead">Nessuna visita a distanza: sulle schede con 🎥 puoi richiederla.</p>') +
+        '<h3 id="omSquadra">👥 Squadra / co-host</h3>' +
+        '<form id="omTeamForm" class="omform" style="grid-template-columns:repeat(auto-fit,minmax(170px,1fr))">' +
+        '<div class="field"><label>Email collaboratore</label><input id="teamEmail" type="email" required></div>' +
+        '<div class="field"><label>Ruolo</label><select id="teamRole"><option value="cohost">Co-host (modifica, calendario, prenotazioni, visite)</option><option value="collaboratore">Collaboratore (modifica, visite)</option><option value="sola-lettura">Sola lettura</option></select></div>' +
+        '<div class="field"><label>Annuncio (vuoto = tutti i miei)</label><select id="teamListing"><option value="">Tutti i miei annunci</option>' +
+        mine.listings.map(L => '<option value="' + L.id + '">' + esc(L.title) + '</option>').join('') + '</select></div>' +
+        '<button class="go" type="submit">Invita in squadra</button><div id="teamOut" aria-live="polite"></div></form>' +
+        team.sent.map(t => '<div class="notif"><b>' + esc(t.email) + '</b> · ' + esc(t.role) + ' · ' + esc(t.listingTitle) + ' · permessi ' + esc(t.permissions.join(', ')) + ' · ' + esc(t.status) +
+          (t.status !== 'revocato' ? ' <button class="btn" type="button" data-teamrevoke="' + t.id + '" style="background:#101826">Revoca</button>' : '') + '</div>').join('') +
+        team.memberships.map(t => '<div class="notif read">Sei <b>' + esc(t.role) + '</b> per ' + esc(t.listingTitle) + ' · permessi ' + esc(t.permissions.join(', ')) + '</div>').join('') +
         '<h3 id="omMessaggi">✉️ Messaggi tramite OM (' + msgs.received.length + ' ricevuti · ' + msgs.sent.length + ' inviati)</h3>' +
         (msgs.received.map(m => '<div class="notif"><b>' + esc(m.listingTitle) + '</b> · ' + esc(m.fromName) + '<br>' + esc(m.text) + '<br><small>' + new Date(m.createdAt).toLocaleString('it-IT') + '</small>' + (msgs.quickReplies || []).map(q => ' <button class="btn" type="button" data-reply="' + m.id + '" data-replytext="' + esc(q) + '">' + esc(q) + '</button>').join('') + ' <button class="btn" type="button" data-reply="' + m.id + '" style="background:#101826">✉️ Rispondi</button><span id="reply-' + m.id + '"></span></div>').join('') || '<p class="lead">Nessun messaggio ricevuto. Per scrivere a un inserzionista apri la sua scheda in “Annunci pubblicati su OM” e tocca “✉️ Messaggio tramite OM”.</p>') +
         (msgs.sent.length ? '<p class="lead">Inviati da te:</p>' + msgs.sent.map(m => '<div class="notif read"><b>' + esc(m.listingTitle) + '</b><br>' + esc(m.text) + '<br><small>' + new Date(m.createdAt).toLocaleString('it-IT') + '</small></div>').join('') : '') +
@@ -508,6 +534,24 @@
         catch (err) { form.querySelector('.icalOut').textContent = err.message; } });
       document.querySelectorAll('[data-edit]').forEach(btn => btn.onclick = () => {
         openEditListing(myListingsCache.find(L => L.id === btn.dataset.edit));
+      });
+      document.querySelectorAll('[data-edit-shared]').forEach(btn => btn.onclick = () => {
+        openEditListing(myListingsCache.find(L => L.id === btn.dataset.editShared));
+      });
+      document.querySelectorAll('[data-visitact]').forEach(btn => btn.onclick = async () => {
+        const link = document.querySelector('[data-visitlink="' + btn.dataset.visitact + '"]');
+        try { await api('/api/visits/' + btn.dataset.visitact, { method: 'PATCH', body: { status: btn.dataset.visitstatus, externalUrl: link ? link.value : undefined } }); }
+        catch (e) { alert(e.message); }
+        loadMy(); loadNotifications();
+      });
+      const tf = $('omTeamForm'); if (tf) tf.onsubmit = async e => { e.preventDefault();
+        try { const r = await api('/api/team/invites', { method: 'POST', body: { email: $('teamEmail').value, role: $('teamRole').value, listingId: $('teamListing').value } });
+          $('teamOut').innerHTML = '<b>' + esc(r.note) + '</b>' + (r.emailDelivery && r.emailDelivery.sent ? '' : '<br>Link invito da condividere: <b>' + esc(location.origin + r.acceptPath) + '</b>');
+          loadMy();
+        } catch (err) { $('teamOut').textContent = err.message; } };
+      document.querySelectorAll('[data-teamrevoke]').forEach(btn => btn.onclick = async () => {
+        if (!confirm('Revocare questo accesso squadra?')) return;
+        await api('/api/team/invites/' + btn.dataset.teamrevoke, { method: 'DELETE' }); loadMy();
       });
       document.querySelectorAll('[data-pause]').forEach(btn => btn.onclick = async () => {
         await api('/api/listings/' + btn.dataset.pause, { method: 'PATCH', body: { status: btn.dataset.status === 'pausa' ? 'pubblicato' : 'pausa' } });
@@ -643,7 +687,7 @@
         sqm: $('pbSqm').value, rooms: $('pbRooms').value, bedrooms: $('pbBedrooms').value, bathrooms: $('pbBathrooms').value,
         floor: $('pbFloor').value, energyClass: $('pbEnergy').value,
         features: $('pbFeatures').value.split(',').map(s => s.trim()).filter(Boolean),
-        photos, videoUrl: $('pbVideoUrl').value, videoData, floorplan, floorplanUrl: $('pbFloorplanUrl').value,
+        photos, videoUrl: $('pbVideoUrl').value, videoData, floorplan, floorplanUrl: $('pbFloorplanUrl').value, tour360Url: $('pbTour360Url') ? $('pbTour360Url').value : '', visitExternalUrl: $('pbVisitUrl') ? $('pbVisitUrl').value : '', remoteVisit: $('pbRemoteVisit') ? $('pbRemoteVisit').checked : false,
         cin: $('pbCin').value, maxGuests: $('pbGuests').value, beds: $('pbBeds').value, cleaningFee: $('pbCleaning').value,
         touristTaxPerPersonNight: $('pbTax').value, minNights: $('pbMinNights').value,
         checkIn: $('pbCheckIn').value, checkOut: $('pbCheckOut').value, houseRules: $('pbRules').value,
@@ -730,9 +774,11 @@
       '<p class="acts" style="margin-top:10px">' +
       '<a href="' + esc(L.mapUrl) + '" target="_blank" rel="noopener">🗺️ Posizione</a>' +
       ((L.floorplan || L.floorplanUrl) ? '<a href="' + esc(L.floorplan || L.floorplanUrl) + '" target="_blank" rel="noopener">📐 Planimetria</a>' : '') +
+      (L.tour360Url ? '<a href="' + esc(L.tour360Url) + '" target="_blank" rel="noopener">🧭 Tour 360</a>' : '<span class="src">🧭 Tour 360 non fornito</span>') +
       (wa ? '<a href="https://wa.me/' + wa + '?text=' + encodeURIComponent('Ciao, ho visto su OM: ' + L.title) + '" target="_blank" rel="noopener">💬 WhatsApp</a>' : '') +
       (L.contactEmail ? '<a href="mailto:' + esc(L.contactEmail) + '?subject=' + encodeURIComponent('OM: ' + L.title) + '">✉️ Email</a>' : '<a href="#richiesta-servizio">✉️ Richiesta a OM</a>') + '</p>' +
       '<button class="btn" type="button" data-msg="' + L.id + '" style="background:#101826">✉️ Messaggio tramite OM</button><div id="msg-' + L.id + '"></div> ' +
+      (L.remoteVisit ? '<button class="btn" type="button" data-visit="' + L.id + '">🎥 Richiedi visita a distanza</button><div id="visit-' + L.id + '"></div> ' : '') +
       '<a class="btn" href="https://wa.me/?text=' + encodeURIComponent('Guarda su OM: ' + L.title + ' ' + location.origin + '/annuncio/' + L.id) + '" target="_blank" rel="noopener">💬 Condividi</a> ' +
       (L.operation === 'soggiorno' ? '<button class="btn" type="button" data-book="' + L.id + '">Richiedi prenotazione</button><div id="book-' + L.id + '"></div>' : '') +
       '<p class="src">Pubblicato su OM da ' + esc(L.ownerName) + ' · ' + esc(L.moderation) +
@@ -763,6 +809,25 @@
         const out = box.querySelector('.msgOut'); out.textContent = 'Invio…';
         try { const r = await api('/api/messages', { method: 'POST', body: { listingId: btn.dataset.msg, text: box.querySelector('.msgText').value } }); out.innerHTML = '<b>✅ ' + esc(r.note) + '</b>'; }
         catch (err) { out.textContent = err.message; }
+      };
+    });
+    root.querySelectorAll('[data-visit]').forEach(btn => btn.onclick = () => {
+      const box = $('visit-' + btn.dataset.visit); if (!box) return;
+      if (!token) { box.innerHTML = '<p class="lead">Accedi o crea un account gratis per richiedere la visita a distanza.</p>'; if (window.omOpenAuth) window.omOpenAuth('register'); return; }
+      box.innerHTML = '<form class="omform" style="grid-template-columns:1fr;box-shadow:none;padding:10px 0">' +
+        '<div class="field"><label>Data e ora visita video</label><input type="datetime-local" class="visWhen" required></div>' +
+        '<div class="field"><label>Durata minuti</label><input class="visDur" inputmode="numeric" value="30"></div>' +
+        '<div class="field"><label>Partecipanti (separati da virgola)</label><input class="visPart" placeholder="Nome, email…"></div>' +
+        '<div class="field"><label>Nota</label><input class="visNote" placeholder="Vorrei vedere anche balcone e vista"></div>' +
+        '<button class="go" type="submit" style="padding:13px">Invia richiesta visita</button><div class="visOut" aria-live="polite"></div></form>';
+      box.querySelector('form').onsubmit = async e => {
+        e.preventDefault(); const out = box.querySelector('.visOut'); out.textContent = 'Invio…';
+        try { const r = await api('/api/visits', { method: 'POST', body: { listingId: btn.dataset.visit,
+          scheduledAt: new Date(box.querySelector('.visWhen').value).toISOString(), durationMin: box.querySelector('.visDur').value,
+          participants: box.querySelector('.visPart').value.split(',').map(x => x.trim()).filter(Boolean), note: box.querySelector('.visNote').value } });
+          out.innerHTML = '<b>✅ ' + esc(r.note) + '</b><br>Codice ' + esc(r.visit.code) + ' · <a href="' + esc(r.visit.roomPath) + '" target="_blank" rel="noopener"><b>Pagina visita OM</b></a>';
+          loadMy();
+        } catch (err) { out.textContent = err.message; }
       };
     });
     root.querySelectorAll('[data-report]').forEach(a => a.onclick = async e => {
@@ -956,6 +1021,13 @@
         : '<p class="lead emptyState">Ancora nessuna agenzia registrata su OM: la prima può essere la tua. Iscriviti con il modulo qui sotto o pubblica come agenzia.</p>';
     } catch (e) { box.innerHTML = ''; }
   }
+  (async function acceptTeamInvite() {
+    const t = new URLSearchParams(location.search).get('team');
+    if (!t) return;
+    if (!token) { try { sessionStorage.setItem('omTeamInvite', t); } catch (e) {} openAuth('register'); return; }
+    try { const r = await api('/api/team/accept', { method: 'POST', body: { token: t } }); alert(r.note); history.replaceState(null, '', location.pathname); }
+    catch (e) { alert(e.message); }
+  })();
   renderAccount(); loadListings(); loadStays(); loadAgencies();
   if (token) api('/api/me').then(r => { user = r.user; localStorage.setItem('omUser', JSON.stringify(user)); renderAccount(); }).catch(() => { saveSellDraft(); setAuth('', null); if (sellFlow.sellOpen || sellFlow.pending) { pendingSell = true; sellFlow.sellOpen = false; saveSellFlow(); openAuth('register', { forSell: true }); } });
 })();

@@ -82,7 +82,7 @@ async function sendResetEmail(u) {
   return sendEmail(u.email, t.resetSubject, t.reset(u.name, publicBase() + '/?reset=' + raw));
 }
 
-function emptyStore() { return { users: [], sessions: {}, listings: [], profiles: [], notifications: [], bookings: [], serviceRequests: [], contacts: [], favorites: [], reviews: [], messages: [], myHomes: [], reportLog: [] }; }
+function emptyStore() { return { users: [], sessions: {}, listings: [], profiles: [], notifications: [], bookings: [], serviceRequests: [], contacts: [], favorites: [], reviews: [], messages: [], myHomes: [], reportLog: [], visits: [], teamInvites: [] }; }
 let store = emptyStore();
 const DATA_FILE = process.env.OM_DATA_FILE || '';
 if (DATA_FILE) { try { store = Object.assign(emptyStore(), JSON.parse(fs.readFileSync(DATA_FILE, 'utf8'))); } catch (e) { /* primo avvio */ } }
@@ -193,7 +193,7 @@ function validateListing(b, user) {
     sqm: int(b.sqm, 5, 100000), rooms: int(b.rooms, 1, 100), bedrooms: int(b.bedrooms, 0, 100),
     bathrooms: int(b.bathrooms, 0, 100), floor: str(b.floor, 30), energyClass: str(b.energyClass, 10),
     features: Array.isArray(b.features) ? b.features.map(f => str(f, 40)).filter(Boolean).slice(0, 30) : [],
-    photos: [], videoUrl: '', videoData: '', floorplan: '', floorplanUrl: '',
+    photos: [], videoUrl: '', videoData: '', floorplan: '', floorplanUrl: '', tour360Url: '', remoteVisit: b.remoteVisit === true, visitExternalUrl: '',
     contactEmail: norm(b.contactEmail), contactPhone: str(b.contactPhone, 30),
     whatsapp: str(b.whatsapp, 30),
     // soggiorni / B&B
@@ -234,6 +234,8 @@ function validateListing(b, user) {
     L.floorplan = b.floorplan;
   }
   if (b.floorplanUrl) { if (!isHttps(str(b.floorplanUrl, 500))) return { error: 'Link planimetria non valido (https).' }; L.floorplanUrl = str(b.floorplanUrl, 500); }
+  if (b.tour360Url) { if (!isHttps(str(b.tour360Url, 500))) return { error: 'Link tour virtuale 360 non valido: serve un link https fornito da te (Matterport, Kuula, Google Street View o simile). OM non inventa tour.' }; L.tour360Url = str(b.tour360Url, 500); }
+  if (b.visitExternalUrl) { if (!isHttps(str(b.visitExternalUrl, 500))) return { error: 'Link visita video non valido (https): inserisci il link della tua stanza video o lascialo vuoto, OM genera la pagina visita.' }; L.visitExternalUrl = str(b.visitExternalUrl, 500); }
   if (L.operation === 'soggiorno') {
     if (norm(L.country) === 'italia' && !L.cin) return { error: 'Per i soggiorni in Italia il codice CIN è obbligatorio.' };
     if (!L.maxGuests) return { error: 'Indica quanti ospiti può accogliere.' };
@@ -567,6 +569,21 @@ const publicListing = L => { const { ownerId, reports, address, lat, lng, ...pub
     ownerVerified: !!(owner && owner.emailVerified !== false && owner.phoneVerified === true),
     ownerEmailVerified: !!(owner && owner.emailVerified !== false), ownerPhoneVerified: !!(owner && owner.phoneVerified === true) }; };
 
+// ---------- Fase 6: squadra/co-host + visite a distanza ----------
+const TEAM_ROLES = { cohost: ['view','edit','calendar','bookings','visits'], collaboratore: ['view','edit','visits'], 'sola-lettura': ['view'] };
+const TEAM_PERMS = ['view','edit','calendar','bookings','visits'];
+function teamAccess(user, L, perm) {
+  if (!user || !L) return false;
+  if (L.ownerId === user.id) return true;
+  return (store.teamInvites || []).some(t => t.status === 'attivo' && t.acceptedBy === user.id && t.ownerId === L.ownerId &&
+    (!t.listingId || t.listingId === L.id) && (t.permissions || []).includes(perm || 'view'));
+}
+const publicVisit = v => ({ id: v.id, code: v.code, listingId: v.listingId, listingTitle: v.listingTitle, requesterName: v.requesterName,
+  scheduledAt: v.scheduledAt, durationMin: v.durationMin, participants: v.participants, status: v.status,
+  externalUrl: v.externalUrl || '', roomPath: '/visita/' + v.id + '?code=' + v.roomCode, note: v.note || '', createdAt: v.createdAt, updatedAt: v.updatedAt || v.createdAt });
+const publicInvite = t => ({ id: t.id, ownerId: t.ownerId, listingId: t.listingId || '', listingTitle: t.listingTitle || '', email: t.email,
+  role: t.role, permissions: t.permissions, status: t.status, expiresAt: t.expiresAt, createdAt: t.createdAt, acceptedBy: t.acceptedBy || '' });
+
 async function handle(req, res, u) {
   const p = u.pathname;
   if (!p.startsWith('/api/')) return false;
@@ -720,7 +737,7 @@ async function handle(req, res, u) {
       const user = needAuth(); if (!user) return true;
       json(200, {
         sent: store.bookings.filter(b => b.guestId === user.id),
-        received: store.bookings.filter(b => b.hostId === user.id),
+        received: store.bookings.filter(b => b.hostId === user.id || teamAccess(user, store.listings.find(x => x.id === b.listingId), 'bookings')),
       }); return true;
     }
 
@@ -740,7 +757,7 @@ async function handle(req, res, u) {
     }
     if (p === '/api/my/listings' && req.method === 'GET') {
       const user = needAuth(); if (!user) return true;
-      json(200, { listings: store.listings.filter(L => L.ownerId === user.id) }); return true;
+      json(200, { listings: store.listings.filter(L => L.ownerId === user.id), shared: store.listings.filter(L => L.ownerId !== user.id && teamAccess(user, L, 'view')).map(L => ({ ...L, sharedAccess: (store.teamInvites || []).filter(t => t.status === 'attivo' && t.acceptedBy === user.id && (!t.listingId || t.listingId === L.id)).map(t => t.permissions).flat() })) }); return true;
     }
 
     // P0/P1 audit 2026-12-16: modifica/pausa annuncio, pagina pubblica, preferiti,
@@ -755,9 +772,9 @@ async function handle(req, res, u) {
     if (one && req.method === 'PATCH') {
       const user = needAuth(); if (!user) return true;
       const L = store.listings.find(x => x.id === one[1]);
-      if (!L || L.ownerId !== user.id) { json(404, { error: 'Annuncio non trovato o non tuo.' }); return true; }
+      if (!L || !teamAccess(user, L, 'edit')) { json(404, { error: 'Annuncio non trovato o senza permesso di modifica.' }); return true; }
       const b = await readBody(req);
-      if (emailConfig().configured && user.emailVerified === false && b.status !== 'pausa') {
+      if (L.ownerId === user.id && emailConfig().configured && user.emailVerified === false && b.status !== 'pausa') {
         json(403, { error: 'Verifica prima la tua email per modificare o riattivare l’annuncio: controlla la posta da ' + EMAIL_FROM + ' o chiedi un nuovo invio dalla tua area OM.', code: 'EMAIL_NOT_VERIFIED' });
         return true;
       }
@@ -766,10 +783,10 @@ async function handle(req, res, u) {
         L.status = b.status;
       }
       const merged = { ...L, ...b, truthful: true, consent: true, photos: b.photos !== undefined ? b.photos : L.photos,
-        videoData: b.videoData !== undefined ? b.videoData : L.videoData, floorplan: b.floorplan !== undefined ? b.floorplan : L.floorplan };
+        videoData: b.videoData !== undefined ? b.videoData : L.videoData, floorplan: b.floorplan !== undefined ? b.floorplan : L.floorplan, tour360Url: b.tour360Url !== undefined ? b.tour360Url : (L.tour360Url || ''), remoteVisit: b.remoteVisit !== undefined ? b.remoteVisit : L.remoteVisit === true, visitExternalUrl: b.visitExternalUrl !== undefined ? b.visitExternalUrl : (L.visitExternalUrl || '') };
       const r = validateListing(merged, user);
       if (r.error) { json(400, r); return true; }
-      Object.assign(L, r.listing, { id: L.id, ownerId: L.ownerId, createdAt: L.createdAt, views: L.views || 0, status: L.status, updatedAt: now() });
+      Object.assign(L, r.listing, { id: L.id, ownerId: L.ownerId, ownerName: L.ownerName, ownerRole: L.ownerRole, agencyName: L.agencyName, createdAt: L.createdAt, views: L.views || 0, status: L.status, updatedAt: now() });
       if (L.status === 'pubblicato') runMatchesForListing(L);
       save(); json(200, { listing: L }); return true;
     }
@@ -798,7 +815,8 @@ async function handle(req, res, u) {
     if (bkOne && req.method === 'PATCH') {
       const user = needAuth(); if (!user) return true;
       const bk = store.bookings.find(x => x.id === bkOne[1]);
-      if (!bk || bk.hostId !== user.id) { json(404, { error: 'Prenotazione non trovata o non tua.' }); return true; }
+      const bkListing = store.listings.find(x => x.id === bk.listingId);
+      if (!bk || !(bk.hostId === user.id || (bkListing && teamAccess(user, bkListing, 'bookings')))) { json(404, { error: 'Prenotazione non trovata o senza permesso.' }); return true; }
       const b = await readBody(req);
       if (!['confermata', 'rifiutata', 'cancellata'].includes(b.status)) { json(400, { error: 'Stato non valido.' }); return true; }
       if (b.status === 'confermata') {
@@ -844,6 +862,8 @@ async function handle(req, res, u) {
       store.reviews = (store.reviews || []).filter(x => x.guestId !== user.id);
       store.messages = (store.messages || []).filter(x => x.fromId !== user.id && x.toId !== user.id);
       store.myHomes = (store.myHomes || []).filter(x => x.userId !== user.id);
+      store.visits = (store.visits || []).filter(x => x.requesterId !== user.id && x.ownerId !== user.id);
+      store.teamInvites = (store.teamInvites || []).filter(x => x.ownerId !== user.id && x.acceptedBy !== user.id);
       Object.keys(store.sessions).forEach(t => { if (store.sessions[t].userId === user.id) delete store.sessions[t]; });
       save(); json(200, { ok: true, note: 'Account e dati collegati cancellati da OM.' }); return true;
     }
@@ -935,6 +955,8 @@ async function handle(req, res, u) {
         messagesSent: (store.messages || []).filter(m => m.fromId === user.id).length,
         messagesReceived: (store.messages || []).filter(m => m.toId === user.id).length,
         myHomes: (store.myHomes || []).filter(h => h.userId === user.id),
+        visits: (store.visits || []).filter(v => v.requesterId === user.id || v.ownerId === user.id).map(publicVisit),
+        teamInvites: (store.teamInvites || []).filter(t => t.ownerId === user.id || t.acceptedBy === user.id).map(publicInvite),
       }); return true;
     }
     const ics = p.match(/^\/api\/listings\/([\w-]+)\/calendar\.ics$/);
@@ -958,7 +980,7 @@ async function handle(req, res, u) {
     if (cal && req.method === 'PATCH') {
       const user = needAuth(); if (!user) return true;
       const L = store.listings.find(x => x.id === cal[1] && x.operation === 'soggiorno');
-      if (!L || L.ownerId !== user.id) { json(404, { error: 'Soggiorno non trovato o non tuo.' }); return true; }
+      if (!L || !teamAccess(user, L, 'calendar')) { json(404, { error: 'Soggiorno non trovato o senza permesso calendario.' }); return true; }
       const b = await readBody(req);
       const merged = { ...L, blockedDates: b.blockedDates !== undefined ? b.blockedDates : L.blockedDates,
         seasonalPrices: b.seasonalPrices !== undefined ? b.seasonalPrices : L.seasonalPrices,
@@ -972,7 +994,7 @@ async function handle(req, res, u) {
     if (icalImp && req.method === 'POST') {
       const user = needAuth(); if (!user) return true;
       const L = store.listings.find(x => x.id === icalImp[1] && x.operation === 'soggiorno');
-      if (!L || L.ownerId !== user.id) { json(404, { error: 'Soggiorno non trovato o non tuo.' }); return true; }
+      if (!L || !teamAccess(user, L, 'calendar')) { json(404, { error: 'Soggiorno non trovato o senza permesso calendario.' }); return true; }
       const b = await readBody(req);
       const dates = parseIcsDates(str(b.ics, 200000));
       if (!dates.length) { json(400, { error: 'Nessun evento iCal valido trovato (servono DTSTART/DTEND).' }); return true; }
@@ -1113,6 +1135,125 @@ async function handle(req, res, u) {
         .map(r => ({ id: str(r.id, 40) || id('prom'), title: str(r.title, 120), date: r.date, done: r.done === true })).slice(0, 50);
       h.updatedAt = now(); save(); json(200, { home: h }); return true;
     }
+    // Fase 6 P3: visite a distanza (pagina OM + link esterno inserito, nessun video finto)
+    if (p === '/api/visits' && req.method === 'POST') {
+      const user = needAuth(); if (!user) return true;
+      if (rateLimited(req, 'visit', 30)) { json(429, { error: 'Troppe richieste visita in poco tempo.' }); return true; }
+      const b = await readBody(req);
+      const L = store.listings.find(x => x.id === b.listingId && x.status === 'pubblicato');
+      if (!L) { json(404, { error: 'Annuncio OM non trovato: la visita a distanza OM vale per annunci pubblicati su OM.' }); return true; }
+      if (L.ownerId === user.id) { json(400, { error: 'È il tuo annuncio.' }); return true; }
+      const when = Date.parse(str(b.scheduledAt, 40));
+      if (!Number.isFinite(when) || when < Date.now() - 60000 || when > Date.now() + 180 * 86400000) { json(400, { error: 'Indica data e ora future della visita video (entro 6 mesi).' }); return true; }
+      const participants = (Array.isArray(b.participants) ? b.participants : []).map(x => str(x, 120)).filter(Boolean).slice(0, 10);
+      if (!participants.length) participants.push(user.name + ' <' + user.email + '>');
+      store.visits = store.visits || [];
+      const v = { id: id('vis'), code: 'OM-V-' + crypto.randomBytes(3).toString('hex').toUpperCase(), roomCode: crypto.randomBytes(12).toString('hex'),
+        listingId: L.id, listingTitle: L.title, requesterId: user.id, requesterName: user.name, ownerId: L.ownerId,
+        scheduledAt: new Date(when).toISOString(), durationMin: int(b.durationMin, 10, 180) || 30, participants,
+        status: 'richiesta', externalUrl: L.visitExternalUrl || '', note: str(b.note, 1000), createdAt: now(), updatedAt: now() };
+      store.visits.unshift(v);
+      notify(L.ownerId, 'visita', 'Richiesta visita a distanza: ' + L.title, user.name + ' propone ' + v.scheduledAt + ' (' + v.durationMin + ' min). Conferma dalla tua area OM e, se vuoi, inserisci il link della tua stanza video.', L.id, 'app');
+      save();
+      json(201, { visit: publicVisit(v), note: v.externalUrl ? 'Visita richiesta: l’inserzionista ha già indicato un link video, OM lo mostra solo dopo la conferma.' : 'Visita richiesta: OM ha generato la pagina visita con codice unico. Nessun servizio video a pagamento: alla conferma l’inserzionista può inserire il link della sua stanza video gratuita.' });
+      return true;
+    }
+    if (p === '/api/visits' && req.method === 'GET') {
+      const user = needAuth(); if (!user) return true;
+      const all = store.visits || [];
+      json(200, { sent: all.filter(v => v.requesterId === user.id).map(publicVisit),
+        received: all.filter(v => v.ownerId === user.id || teamAccess(user, store.listings.find(x => x.id === v.listingId), 'visits')).map(publicVisit) });
+      return true;
+    }
+    const visOne = p.match(/^\/api\/visits\/([\w-]+)$/);
+    if (visOne && req.method === 'GET') {
+      const v = (store.visits || []).find(x => x.id === visOne[1]);
+      if (!v) { json(404, { error: 'Visita non trovata.' }); return true; }
+      const user = authUser(req);
+      const byCode = u.searchParams.get('code') && u.searchParams.get('code') === v.roomCode;
+      const allowed = byCode || (user && (v.requesterId === user.id || v.ownerId === user.id || teamAccess(user, store.listings.find(x => x.id === v.listingId), 'visits')));
+      if (!allowed) { json(403, { error: 'Link visita non valido: usa il link unico OM ricevuto o accedi con l’account partecipante.' }); return true; }
+      const L = store.listings.find(x => x.id === v.listingId);
+      json(200, { visit: { ...publicVisit(v), externalUrl: v.status === 'confermata' ? (v.externalUrl || '') : '' },
+        listing: L ? { id: L.id, title: L.title, city: L.city, zone: L.zone || '', tour360Url: L.tour360Url || '', url: '/annuncio/' + L.id } : null,
+        instructions: v.status === 'confermata'
+          ? (v.externalUrl ? 'Visita confermata: all’ora indicata apri il link video inserito dall’inserzionista.' : 'Visita confermata: l’inserzionista non ha inserito un link video esterno; usate i contatti OM per collegarvi, OM non finge una videochiamata.')
+          : 'Visita in attesa di conferma dell’inserzionista.' });
+      return true;
+    }
+    if (visOne && req.method === 'PATCH') {
+      const user = needAuth(); if (!user) return true;
+      const v = (store.visits || []).find(x => x.id === visOne[1]);
+      const L = v && store.listings.find(x => x.id === v.listingId);
+      const isOwnerSide = v && (v.ownerId === user.id || teamAccess(user, L, 'visits'));
+      if (!v || !(isOwnerSide || v.requesterId === user.id)) { json(404, { error: 'Visita non trovata o senza permesso.' }); return true; }
+      const b = await readBody(req);
+      if (!['confermata', 'rifiutata', 'annullata', 'completata'].includes(b.status)) { json(400, { error: 'Stato visita non valido.' }); return true; }
+      if ((b.status === 'confermata' || b.status === 'rifiutata' || b.status === 'completata') && !isOwnerSide) { json(403, { error: 'Solo inserzionista o squadra autorizzata possono confermare/rifiutare la visita.' }); return true; }
+      if (b.externalUrl !== undefined) {
+        if (!isOwnerSide) { json(403, { error: 'Solo inserzionista o squadra possono inserire il link video.' }); return true; }
+        if (b.externalUrl && !isHttps(str(b.externalUrl, 500))) { json(400, { error: 'Link video non valido (https).' }); return true; }
+        v.externalUrl = str(b.externalUrl, 500);
+      }
+      v.status = b.status; v.updatedAt = now();
+      notify(v.requesterId === user.id ? v.ownerId : v.requesterId, 'visita', 'Visita a distanza ' + b.status + ': ' + v.listingTitle, v.scheduledAt + ' · pagina OM /visita/' + v.id, v.listingId, 'app');
+      save(); json(200, { visit: publicVisit(v) }); return true;
+    }
+    // Fase 6: squadra / co-host con inviti e permessi
+    if (p === '/api/team/invites' && req.method === 'POST') {
+      const user = needAuth(); if (!user) return true;
+      if (rateLimited(req, 'team', 30)) { json(429, { error: 'Troppi inviti in poco tempo.' }); return true; }
+      const b = await readBody(req);
+      const email = norm(b.email), role = TEAM_ROLES[b.role] ? b.role : '';
+      if (!EMAIL_RE.test(email) || !role) { json(400, { error: 'Indica email valida e ruolo: cohost, collaboratore o sola-lettura.' }); return true; }
+      if (email === user.email) { json(400, { error: 'Non puoi invitare te stesso.' }); return true; }
+      let L = null;
+      if (b.listingId) { L = store.listings.find(x => x.id === b.listingId && x.ownerId === user.id); if (!L) { json(404, { error: 'Annuncio non trovato o non tuo: puoi condividere solo i tuoi annunci.' }); return true; } }
+      const requested = Array.isArray(b.permissions) ? b.permissions.filter(x => TEAM_PERMS.includes(x)) : [];
+      const permissions = [...new Set(['view', ...(requested.length ? requested : TEAM_ROLES[role])])].filter(x => TEAM_ROLES[role].includes(x) || x === 'view');
+      store.teamInvites = store.teamInvites || [];
+      if (store.teamInvites.some(t => t.ownerId === user.id && t.email === email && (t.listingId || '') === (b.listingId || '') && ['invitato','attivo'].includes(t.status))) {
+        json(409, { error: 'Invito già presente per questa email e ambito.' }); return true;
+      }
+      const raw = crypto.randomBytes(24).toString('hex');
+      const t = { id: id('team'), ownerId: user.id, listingId: L ? L.id : '', listingTitle: L ? L.title : 'Tutti i miei annunci',
+        email, role, permissions, status: 'invitato', tokenHash: tokenHash(raw), expiresAt: new Date(Date.now() + 14 * 86400000).toISOString(),
+        acceptedBy: '', createdAt: now() };
+      store.teamInvites.unshift(t);
+      const acceptPath = '/?team=' + raw;
+      const d = await sendEmail(email, 'Invito squadra OM: ' + t.role, user.name + ' ti invita nella squadra OM (' + t.role + ', permessi: ' + permissions.join(', ') + ') per: ' + t.listingTitle + '. Accedi o registrati su OM con questa email e apri: ' + publicBase() + acceptPath + ' (link valido 14 giorni).');
+      save();
+      json(201, { invite: publicInvite(t), acceptPath, emailDelivery: d,
+        note: d.sent ? 'Invito inviato via email da ' + EMAIL_FROM + '.' : 'Email automatica non attiva: nessuna email dichiarata inviata. Condividi tu il link di invito con la persona (valido 14 giorni, una sola accettazione).' });
+      return true;
+    }
+    if (p === '/api/team' && req.method === 'GET') {
+      const user = needAuth(); if (!user) return true;
+      const all = store.teamInvites || [];
+      json(200, { sent: all.filter(t => t.ownerId === user.id).map(publicInvite),
+        memberships: all.filter(t => t.status === 'attivo' && t.acceptedBy === user.id).map(publicInvite),
+        roles: TEAM_ROLES });
+      return true;
+    }
+    if (p === '/api/team/accept' && req.method === 'POST') {
+      const user = needAuth(); if (!user) return true;
+      const b = await readBody(req);
+      const h = tokenHash(str(b.token, 200));
+      const t = (store.teamInvites || []).find(x => x.tokenHash === h);
+      if (!t || t.status !== 'invitato' || Date.parse(t.expiresAt) < Date.now()) { json(400, { error: 'Invito non valido, già usato o scaduto.' }); return true; }
+      if (norm(user.email) !== t.email) { json(403, { error: 'Questo invito è per ' + t.email + ': accedi o registrati con quella email.' }); return true; }
+      t.status = 'attivo'; t.acceptedBy = user.id; t.acceptedAt = now(); delete t.tokenHash;
+      notify(t.ownerId, 'squadra', 'Invito squadra accettato: ' + user.name, user.email + ' è ora ' + t.role + ' per ' + t.listingTitle + '.', t.listingId || '', 'app');
+      save(); json(200, { invite: publicInvite(t), note: 'Squadra attiva: trovi gli annunci condivisi nella tua area OM.' }); return true;
+    }
+    const teamOne = p.match(/^\/api\/team\/invites\/([\w-]+)$/);
+    if (teamOne && req.method === 'DELETE') {
+      const user = needAuth(); if (!user) return true;
+      const t = (store.teamInvites || []).find(x => x.id === teamOne[1]);
+      if (!t || !(t.ownerId === user.id || t.acceptedBy === user.id)) { json(404, { error: 'Invito non trovato.' }); return true; }
+      t.status = 'revocato'; delete t.tokenHash; save();
+      json(200, { ok: true, invite: publicInvite(t), note: 'Accesso squadra revocato.' }); return true;
+    }
     if (p === '/api/admin/moderation' && req.method === 'GET') {
       if (!process.env.OM_ADMIN_TOKEN || req.headers['x-om-admin'] !== process.env.OM_ADMIN_TOKEN) { json(401, { error: 'Accesso moderazione non autorizzato.' }); return true; }
       json(200, { queue: store.listings.filter(L => (L.reports || 0) > 0 || /segnalato|verifica/.test(L.moderation || ''))
@@ -1137,4 +1278,4 @@ async function handle(req, res, u) {
   return false;
 }
 
-module.exports = { publicListing, listingRating, parseIcsDates, parseCsv, parseXmlListings, QUICK_REPLIES, emailConfig, sendEmail, init, persistent: () => SB_ON && sbLoaded, persistenceError: () => sbError, handle, register, login, validateListing, validateProfile, matchReasons, runMatchesForListing, runMatchesForProfile, alertDue, createBooking, createServiceRequest, createContact, EMAIL_TEMPLATES, pickLang, SERVICES, stayQuote, stayAvailable, _store: () => store, _reset: () => { store = emptyStore(); } };
+module.exports = { publicListing, listingRating, teamAccess, publicVisit, publicInvite, TEAM_ROLES, parseIcsDates, parseCsv, parseXmlListings, QUICK_REPLIES, emailConfig, sendEmail, init, persistent: () => SB_ON && sbLoaded, persistenceError: () => sbError, handle, register, login, validateListing, validateProfile, matchReasons, runMatchesForListing, runMatchesForProfile, alertDue, createBooking, createServiceRequest, createContact, EMAIL_TEMPLATES, pickLang, SERVICES, stayQuote, stayAvailable, _store: () => store, _reset: () => { store = emptyStore(); } };
