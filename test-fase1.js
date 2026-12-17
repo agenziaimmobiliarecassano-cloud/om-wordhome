@@ -78,9 +78,10 @@ eq('alert giornaliera non dovuto dopo 1h', app.alertDue({ active: true, frequenc
 eq('alert settimanale dovuto dopo 8 giorni', app.alertDue({ active: true, frequency: 'settimanale', lastAlertAt: new Date(Date.now() - 8 * 86400000).toISOString() }), true);
 eq('alert disattivato mai', app.alertDue({ active: false, frequency: 'subito', lastAlertAt: null }), false);
 
+function sessionFrom(r,j){const sc=r.headers.getSetCookie?r.headers.getSetCookie():[r.headers.get('set-cookie')||''];const cookie=sc.map(x=>String(x).split(';')[0]).filter(Boolean).join('; ');return cookie?{cookie,csrf:j.csrfToken||'',setCookie:sc.join('\n')}:null;}
 async function req(base, method, p, body, token) {
-  const r = await fetch(base + p, { method, headers: Object.assign({ 'content-type': 'application/json' }, token ? { authorization: 'Bearer ' + token } : {}), body: body ? JSON.stringify(body) : undefined, signal: AbortSignal.timeout(15000) });
-  return { status: r.status, j: await r.json().catch(() => ({})) };
+  const r = await fetch(base + p, { method, headers: Object.assign({ 'content-type': 'application/json', origin: base }, token ? { cookie: token.cookie, 'x-om-csrf': token.csrf } : {}), body: body ? JSON.stringify(body) : undefined, signal: AbortSignal.timeout(15000) });
+  const j=await r.json().catch(()=>({})); return { status:r.status,j,session:sessionFrom(r,j) };
 }
 const listing = (title, price) => ({
   operation: 'vendita', type: 'Appartamento', title,
@@ -104,42 +105,42 @@ const listing = (title, price) => ({
 
     const seller = await req(base, 'POST', '/api/auth/register', { name: 'Venditore Prova', email: 'venditore.fase1@example.it', password: 'password-prova-1', role: 'privato', consent: true });
     const buyer = await req(base, 'POST', '/api/auth/register', { name: 'Compratore Prova', email: 'compratore.fase1@example.it', password: 'password-prova-2', role: 'visitatore', consent: true });
-    ok('account prova creati locale', seller.j.token && buyer.j.token, [seller.status, buyer.status]);
+    ok('account prova creati locale cookie HttpOnly', seller.session && buyer.session && !seller.j.token && !buyer.j.token, [seller.status, buyer.status]);
 
-    const prof = await req(base, 'POST', '/api/search-profiles', { operation: 'vendita', city: 'Milano', zone: 'Navigli', budgetMax: 300000, roomsMin: 3, frequency: 'giornaliera', channel: 'email', consent: true }, buyer.j.token);
+    const prof = await req(base, 'POST', '/api/search-profiles', { operation: 'vendita', city: 'Milano', zone: 'Navigli', budgetMax: 300000, roomsMin: 3, frequency: 'giornaliera', channel: 'email', consent: true }, buyer.session);
     eq('ricerca salvata creata', prof.status, 201);
     const profId = prof.j.profile.id;
 
-    const l1 = await req(base, 'POST', '/api/listings', listing('Trilocale Navigli Fase1 uno', 250000), seller.j.token);
+    const l1 = await req(base, 'POST', '/api/listings', listing('Trilocale Navigli Fase1 uno', 250000), seller.session);
     eq('annuncio 1 pubblicato locale', l1.status, 201);
-    let notifs = (await req(base, 'GET', '/api/notifications', null, buyer.j.token)).j.notifications;
+    let notifs = (await req(base, 'GET', '/api/notifications', null, buyer.session)).j.notifications;
     eq('primo alert creato', notifs.filter(n => /^match/.test(n.kind)).length, 1);
     has('email non attiva dichiarata, nessun finto invio', notifs[0].delivery, 'nessuna email inviata');
 
-    const l2 = await req(base, 'POST', '/api/listings', listing('Trilocale Navigli Fase1 due', 240000), seller.j.token);
+    const l2 = await req(base, 'POST', '/api/listings', listing('Trilocale Navigli Fase1 due', 240000), seller.session);
     eq('annuncio 2 pubblicato locale', l2.status, 201);
-    notifs = (await req(base, 'GET', '/api/notifications', null, buyer.j.token)).j.notifications;
+    notifs = (await req(base, 'GET', '/api/notifications', null, buyer.session)).j.notifications;
     eq('frequenza giornaliera: secondo alert in attesa, no doppione immediato', notifs.filter(n => /^match/.test(n.kind)).length, 1);
-    let profiles = (await req(base, 'GET', '/api/search-profiles', null, buyer.j.token)).j.profiles;
+    let profiles = (await req(base, 'GET', '/api/search-profiles', null, buyer.session)).j.profiles;
     eq('pendingAlerts conteggiato', profiles[0].pendingAlerts, 1);
 
-    const patch = await req(base, 'PATCH', '/api/search-profiles/' + profId, { frequency: 'subito', channel: 'app' }, buyer.j.token);
+    const patch = await req(base, 'PATCH', '/api/search-profiles/' + profId, { frequency: 'subito', channel: 'app' }, buyer.session);
     eq('PATCH frequenza/canale', [patch.j.profile.frequency, patch.j.profile.channel], ['subito', 'app']);
 
-    const drop = await req(base, 'PATCH', '/api/listings/' + l1.j.listing.id, { price: 230000 }, seller.j.token);
+    const drop = await req(base, 'PATCH', '/api/listings/' + l1.j.listing.id, { price: 230000 }, seller.session);
     eq('calo prezzo salvato', drop.status, 200);
-    notifs = (await req(base, 'GET', '/api/notifications', null, buyer.j.token)).j.notifications;
+    notifs = (await req(base, 'GET', '/api/notifications', null, buyer.session)).j.notifications;
     eq('alert calo prezzo creato', notifs.filter(n => n.kind === 'match-price-drop').length, 1);
 
-    await req(base, 'PATCH', '/api/listings/' + l1.j.listing.id, { price: 230000 }, seller.j.token);
-    notifs = (await req(base, 'GET', '/api/notifications', null, buyer.j.token)).j.notifications;
+    await req(base, 'PATCH', '/api/listings/' + l1.j.listing.id, { price: 230000 }, seller.session);
+    notifs = (await req(base, 'GET', '/api/notifications', null, buyer.session)).j.notifications;
     eq('stesso prezzo: nessun doppione', notifs.filter(n => n.kind === 'match-price-drop').length, 1);
 
-    const off = await req(base, 'PATCH', '/api/search-profiles/' + profId, { active: false }, buyer.j.token);
+    const off = await req(base, 'PATCH', '/api/search-profiles/' + profId, { active: false }, buyer.session);
     eq('disattivazione avvisi', off.j.profile.active, false);
-    const del = await req(base, 'DELETE', '/api/search-profiles/' + profId, null, buyer.j.token);
+    const del = await req(base, 'DELETE', '/api/search-profiles/' + profId, null, buyer.session);
     eq('eliminazione ricerca salvata', del.status, 200);
-    profiles = (await req(base, 'GET', '/api/search-profiles', null, buyer.j.token)).j.profiles;
+    profiles = (await req(base, 'GET', '/api/search-profiles', null, buyer.session)).j.profiles;
     eq('lista ricerche vuota dopo elimina', profiles.length, 0);
   } finally {
     child.kill();

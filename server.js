@@ -6,6 +6,7 @@ const capMap=(m,max=300)=>{while(m.size>max)m.delete(m.keys().next().value)};
 const searchHits=new Map(); const searchRateLimited=req=>{const ip=String(req.headers['x-forwarded-for']||req.socket.remoteAddress||'').split(',')[0].trim();const now=Date.now();const a=(searchHits.get(ip)||[]).filter(t=>now-t<60000);a.push(now);searchHits.set(ip,a);capMap(searchHits,2000);return a.length>120};
 const AI=require('./ai.js');
 const APP=require('./app.js');
+const MASTER=require('./master-assoluto-core.js'); // Master Assoluto staging
 const dec=s=>(s||'').replace(/<!\[CDATA\[|\]\]>/g,'').replace(/&amp;/g,'&').replace(/&lt;/g,'<').replace(/&gt;/g,'>').replace(/&quot;/g,'"').replace(/&#39;|&apos;/g,"'").replace(/<[^>]+>/g,' ').replace(/\s+/g,' ').trim();
 const norm=s=>(s||'').toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g,'').replace(/\s+/g,' ').trim();
 const escRe=s=>s.replace(/[.*+?^${}()|[\]\\]/g,'\\$&');
@@ -976,7 +977,12 @@ function searchFiltersFromQuery(q){
   energyClass:g('energyClass','energy'),condition:g('condition','stato'),furnished:g('furnished','arredato'),
   publisherType:g('publisherType'),publishedAfter:g('publishedAfter','dateFrom'),
   publishedBefore:g('publishedBefore','dateTo'),publishedWithinDays:g('publishedWithinDays','publishedDays'),
-  sort:g('sort'),limit:g('limit'),offset:g('offset'),type:g('type'),onlyPhoto:g('onlyPhoto','photo','photos')};
+  sort:g('sort'),limit:g('limit'),offset:g('offset'),type:g('type'),onlyPhoto:g('onlyPhoto','photo','photos'),
+  region:g('region'),province:g('province'),category:g('category'),
+  bedroomsMin:g('bedroomsMin'),bedroomsMax:g('bedroomsMax'),energyMin:g('energyMin'),
+  heating:g('heating'),features:g('features','feature'),luxury:g('luxury'),
+  auctionOnly:g('auctionOnly'),mode:g('mode'),onlyFloorplan:g('onlyFloorplan'),
+  source:g('source'),publisher:g('publisher')};
 }
 function applySearchFilters(out,f){
  f=f||{};
@@ -1006,7 +1012,7 @@ function applySearchFilters(out,f){
   if(min!=null&&v<min)return 'known';
   if(max!=null&&v>max)return 'known';
   return 'ok';};
- const all=out.results||[];
+ const all=(out.results||[]).map(r=>MASTER.enrich({...r,city:r.city||out.city||'',country:r.country||out.country||'',zone:r.zone||out.zone||''}));
  let excludedUnknown=0,excludedKnown=0;
  const kept=[];
  for(const r of all){
@@ -1044,6 +1050,14 @@ function applySearchFilters(out,f){
   if(checks.includes('known')){excludedKnown++;continue}
   kept.push(r);
  }
+ // Master Assoluto: filtri avanzati su dati dichiarati (ignoto=escluso+contato)
+ const adv=MASTER.applyAdvancedFilters(kept,{region:f.region,province:f.province,category:f.category,
+  bedroomsMin:f.bedroomsMin,bedroomsMax:f.bedroomsMax,energyMin:f.energyMin,heating:f.heating,
+  features:f.features,luxury:f.luxury,auctionOnly:f.auctionOnly,mode:f.mode,
+  onlyFloorplan:f.onlyFloorplan,source:f.source,publisher:f.publisher});
+ kept.length=0;kept.push(...adv.results);
+ excludedUnknown+=adv.excludedUnknown;excludedKnown+=adv.excludedKnown;
+ const unknownByField=adv.unknownByField;
  const val=(r,k)=>k==='price'?(r.priceNum||null):k==='sqm'?(r.sqmNum||null)
   :k==='eurMq'?((r.priceNum&&r.sqmNum)?r.priceNum/r.sqmNum:null)
   :k==='date'?(r.publishedAt?Date.parse(r.publishedAt):null):null;
@@ -1055,7 +1069,8 @@ function applySearchFilters(out,f){
   'sqm-asc':sortBy('sqm',1),'sqm-desc':sortBy('sqm',-1),mq:sortBy('sqm',-1),
   'date-desc':sortBy('date',-1),'date-asc':sortBy('date',1),newest:sortBy('date',-1),
   'eurMq-asc':sortBy('eurMq',1),'eurMq-desc':sortBy('eurMq',-1),eurMq:sortBy('eurMq',1)};
- if(SORTS[F.sort])kept.sort(SORTS[F.sort]);
+ if(['rooms-desc','rooms-asc','completeness'].includes(F.sort)){const srt=MASTER.sortResults(kept,F.sort);kept.length=0;kept.push(...srt)}
+ else if(SORTS[F.sort])kept.sort(SORTS[F.sort]);
  else kept.sort((a,b)=>(b.omListingId?1:0)-(a.omListingId?1:0)); // OM first, ordine esistente stabile
  const med=a=>!a.length?0:(a.length%2?a[(a.length-1)/2]:(a[a.length/2-1]+a[a.length/2])/2);
  const byCur={};kept.forEach(r=>{if(r.priceNum&&r.currency)(byCur[r.currency]=byCur[r.currency]||[]).push(r.priceNum)});
@@ -1068,7 +1083,8 @@ function applySearchFilters(out,f){
   hasMore:offset+page.length<kept.length,omCount,externalCount:kept.length-omCount,
   sources:[...new Set(kept.map(r=>r.source))],currency:domCur,
   medianPrice:med(prices),medianEurMq:med(emq),results:page,
-  filters:{...F,priceMax:F.priceMax,budgetMax:F.priceMax,sort:SORTS[F.sort]?F.sort:'relevance',
+  facets:MASTER.facets(kept),unknownByField,
+  filters:{...F,priceMax:F.priceMax,budgetMax:F.priceMax,sort:(SORTS[F.sort]||['rooms-desc','rooms-asc','completeness'].includes(F.sort))?F.sort:'relevance',
    excludedUnknown,excludedKnown,unknownKept:0,
    unknownNote:excludedUnknown?excludedUnknown+' annunci esclusi perché un dato filtrato non è dichiarato nella fonte (prezzo/mq/vani/bagni/piano/classe energetica/stato/arredato/data pubblicazione): OM non li presenta come compatibili.':''},
   note:kept.length?(omCount&&out.note&&/non hanno restituito|nessuna scheda/i.test(out.note)
@@ -1093,6 +1109,10 @@ function omSearchResults(city,zone,country,rent,type){
    bathsNum:L.bathrooms||0,floorNum:L.floorNum==null?null:L.floorNum,
    energyClass:L.energyClass||'',condition:L.condition||'',furnished:L.furnished==null?null:L.furnished,
    publisherType:L.publisherType||'',publisherLabel:L.publisherLabel||'',
+   city:L.city||city,zone:L.zone||'',country:L.country||country,region:L.region||'',province:L.province||'',
+   bedrooms:L.bedrooms||null,features:L.features||[],heating:L.heating||'',
+   saleType:L.saleType||'',auctionDate:L.auctionDate||'',type:L.type||'',
+   hasFloorplan:!!(L.floorplan||L.floorplanUrl),floorplanUrl:L.floorplanUrl||'',
    publishedAt:L.publishedAt||null,updatedAt:L.updatedAt||null,expiresAt:L.expiresAt||null,
    priceHistory:L.priceHistory||[],lat:L.lat==null?null:L.lat,lng:L.lng==null?null:L.lng,
    zoneMatched:zone?norm(L.zone).includes(norm(zone)):false,
@@ -1108,10 +1128,10 @@ function withOmResults(out,city,zone,country,rent,type){
   sources:[...new Set(['OM',...(out.sources||[])])]};
 }
 async function search(q){
- const city=(q.get('city')||'').slice(0,80).trim(),zone=(q.get('zone')||'').slice(0,80).trim(),rent=q.get('mode')==='rent',type=(q.get('type')||'').slice(0,30);
+ const city=(q.get('city')||'').slice(0,80).trim(),zone=(q.get('zone')||'').slice(0,80).trim(),rent=q.get('mode')==='rent',auction=['auction','asta'].includes(q.get('mode')),type=(q.get('type')||'').slice(0,30);
  let country=(q.get('country')||'').slice(0,60).trim();
  if(!country)country=CITY_COUNTRY[norm(city)]||'';
- const key=[norm(city),norm(zone),norm(country),rent?'r':'s',norm(type)].join('|');
+ const key=[norm(city),norm(zone),norm(country),rent?'r':auction?'a':'s',norm(type)].join('|');
  const filters=searchFiltersFromQuery(q);
  const hit=cache.get(key);if(hit&&Date.now()-hit.t<(hit.ttl||SEARCH_CACHE_MS))return applySearchFilters(withOmResults({...hit.v,cache:hit.negative?'negative-hit':'hit'},city,zone,country,rent,type),filters);
  const countryEn=COUNTRY_EN[norm(country)]||country;
@@ -1148,6 +1168,11 @@ async function search(q){
    ...(hispanic?[`${city} ${zone} inmueble casa apartamento en ${rent?'alquiler':'venta'} precio ${countryEn}`]:[]),
   ];
  }
+ if(auction){ // Aste: solo schede che dichiarano l'asta (filtro auctionOnly a valle)
+  queries=isItaly
+   ?[`${city} ${zone} asta immobiliare annuncio prezzo base mq locali`,`${city} ${zone} immobile all'asta giudiziaria annuncio prezzo mq`,`${city} ${zone} vendita all'asta appartamento villa terreno annuncio`,...queries.slice(0,5)]
+   :[`${cityEn} ${zone} property auction listing price bedrooms ${countryEn}`,`${cityEn} ${zone} house apartment auction for sale price ${countryEn}`,...queries.slice(0,6)];
+ }
  // Escludi gli omonimi già nella query.
  if(norm(city)==='cali')queries=queries.map(x=>x+' -California -"Los Angeles"');
  if(norm(city)==='mosca'||norm(city)==='moscow')queries=queries.map(x=>x+' -Colorado -Kansas -Idaho');
@@ -1158,7 +1183,7 @@ async function search(q){
    return (knownPortals.some(d=>u.hostname.endsWith(d))||/immobil|realestate|real-estate|property|properties|homes|house|casa|case|appart|villa|estate|mls|listing|rent|affitt|vendita|inmueble|imovel|logement|wohnung|makler|fincaraiz|metrocuadrado/.test(u.hostname))
     &&!/(facebook|instagram|youtube|tiktok|wikipedia|google|bing|linkedin|twitter|x\.com)/.test(u.hostname)
     &&(isItaly||!u.hostname.endsWith('.it'))
-    &&/casa|immobil|appart|villa|property|home|house|apartment|vendita|affitto|sale|rent|prezzo|price|venta|alquiler|venda/i.test(it.title+' '+(it.description||''))
+    &&/casa|immobil|appart|villa|property|home|house|apartment|vendita|affitto|sale|rent|prezzo|price|venta|alquiler|venda|asta|auction/i.test(it.title+' '+(it.description||''))
     &&isListing(it,city,country,{rent});
  }catch(e){return false}};
  let items=await fetchExternalItems(queries,{maxQueries:8,numResults:12,includeDomains:true,validator:usableListing});
@@ -2026,9 +2051,9 @@ $('b').onclick=load;if($('t').value)load();
   return;
  }
  const f=u.pathname==='/'?'index.html':u.pathname.slice(1);
- const STATIC_OK=new Set(['index.html','om-app.js','macro13.js','macro14.js','analytics.js','ai.js','live-search.js','paolo.jpg','robots.txt','sitemap.xml','manifest.webmanifest','sw.js','icon-192.png','icon-512.png','hero-om.jpg','city-milano.jpg','city-roma.jpg','city-dubai.jpg','city-londra.jpg','city-molfetta.jpg','service-interior.jpg','service-villa.jpg','hero-om-480.jpg','hero-om-768.jpg','hero-om-1200.jpg','city-milano-480.jpg','city-roma-480.jpg','city-dubai-480.jpg','city-londra-480.jpg','city-molfetta-480.jpg']);
+ const STATIC_OK=new Set(['index.html','om-app.js','macro13.js','macro14.js','analytics.js','master-assoluto-core.js','master-assoluto.js','master-assoluto.css','ai.js','live-search.js','paolo.jpg','robots.txt','sitemap.xml','manifest.webmanifest','sw.js','icon-192.png','icon-512.png','hero-om.jpg','city-milano.jpg','city-roma.jpg','city-dubai.jpg','city-londra.jpg','city-molfetta.jpg','service-interior.jpg','service-villa.jpg','hero-om-480.jpg','hero-om-768.jpg','hero-om-1200.jpg','city-milano-480.jpg','city-roma-480.jpg','city-dubai-480.jpg','city-londra-480.jpg','city-molfetta-480.jpg']);
  if(!STATIC_OK.has(f)||!fs.existsSync(path.join(__dirname,f))){res.writeHead(404,{'content-type':'text/html; charset=utf-8','x-content-type-options':'nosniff'});res.end('<!doctype html><html lang="it"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Pagina non trovata — OM</title><meta name="robots" content="noindex,follow"></head><body style="font-family:Arial,sans-serif;padding:28px;background:#F8F9FA;color:#111"><main style="max-width:720px;margin:auto;background:#fff;border-radius:20px;padding:28px"><h1>Pagina non trovata</h1><p>Il collegamento potrebbe essere cambiato.</p><p><a href="/" style="color:#D90429;font-weight:900">Torna a OM — si pronuncia home</a> · <a href="/estate">Case nel mondo</a> · <a href="/primi-operatori">Primi operatori</a> · <a href="/#contatti">Contatti</a></p></main></body></html>');return}
- const ct=f.endsWith('.webmanifest')?'application/manifest+json':f.endsWith('.svg')?'image/svg+xml':f.endsWith('.js')?'text/javascript':f.endsWith('.xml')?'application/xml':f.endsWith('.jpg')||f.endsWith('.jpeg')?'image/jpeg':f.endsWith('.png')?'image/png':f.endsWith('.txt')?'text/plain':'text/html; charset=utf-8';
+ const ct=f.endsWith('.webmanifest')?'application/manifest+json':f.endsWith('.svg')?'image/svg+xml':f.endsWith('.css')?'text/css; charset=utf-8':f.endsWith('.js')?'text/javascript':f.endsWith('.xml')?'application/xml':f.endsWith('.jpg')||f.endsWith('.jpeg')?'image/jpeg':f.endsWith('.png')?'image/png':f.endsWith('.txt')?'text/plain':'text/html; charset=utf-8';
  const fp=path.join(__dirname,f),st=fs.statSync(fp),etag='"'+crypto.createHash('sha256').update(f+st.size+st.mtimeMs).digest('hex').slice(0,24)+'"';
  const compressible=/text|javascript|json|xml|manifest/.test(ct),gz=compressible&&/gzip/.test(req.headers['accept-encoding']||'');
  if(f==='index.html'){ // nonce CSP per-request: mai cache condivisa dell'HTML con nonce
@@ -2038,9 +2063,9 @@ $('b').onclick=load;if($('t').value)load();
    if(gz)res.end(zlib.gzipSync(html));else res.end(html);return;
  }
  if(req.headers['if-none-match']===etag){res.writeHead(304,{etag,...secH(req)});res.end();return}
- res.writeHead(200,{'content-type':ct,'cache-control':(f==='om-app.js'||f==='macro13.js'||f==='macro14.js'||f==='analytics.js'||f==='sw.js'||f==='manifest.webmanifest')?'no-cache':'public,max-age=86400',etag,...secH(req),...(gz?{'content-encoding':'gzip',vary:'accept-encoding'}:{})});
+ res.writeHead(200,{'content-type':ct,'cache-control':(f==='om-app.js'||f==='macro13.js'||f==='macro14.js'||f==='analytics.js'||f.startsWith('master-assoluto')||f==='sw.js'||f==='manifest.webmanifest')?'no-cache':'public,max-age=86400',etag,...secH(req),...(gz?{'content-encoding':'gzip',vary:'accept-encoding'}:{})});
  const stream=fs.createReadStream(fp);stream.on('error',()=>{if(!res.headersSent)res.writeHead(500);res.end('error')});if(gz)stream.pipe(zlib.createGzip()).pipe(res);else stream.pipe(res);
 });
 APP.init().then(r=>{console.log('OM store',JSON.stringify(r));if(r.failClosed){console.error('OM fail-closed: database configurato ma non caricato, server non avviato');process.exit(1)}server.listen(process.env.PORT||3000);});
 }
-module.exports={AI,APP,cspFor,slugify,listingSlug,listingPath,cityInventory,sitemapXml,healthDiagnostics,breadcrumbLd,fetchExternalItems,fetchErrorState,externalDiagnostics,externalSourceState,externalNote,parseItalianAmount,isSingleStayUrl,isGenericZone,canonicalStayType,externalStayType,stayDistanceKm,STAY_TYPES,STAY_TYPE_LABELS,_stayCache:stayCache,_searchCache:cache,NEGATIVE_CACHE_MS,NEGATIVE_CACHE_SHORT_MS,SEARCH_CACHE_MS,getTavilyStatus:()=>tavilyStatus,getBraveStatus:()=>braveStatus,getExaStatus:()=>exaStatus,parseBraveResults,parseExaResults,norm,wordIn,priceNum,priceInfo,priceCandidates,currencyOf,sqmNum,roomsNum,roomsInfo,isListing,isCategoryPage,search,applySearchFilters,searchFiltersFromQuery,omSearchResults,energyClassOfText,conditionOfText,furnishedOfText,zonesFor,CITY_COUNTRY,ALIAS,PORTALS_BY_COUNTRY,searchStays,hasAmenities,amenityState,stayRatingInfo,isStayListing,nightlyPrice,stayGuestsOf,stayRatingOf,stayQueries,portalSearchLinks,withStayParams,cleanListingTitle,cleanListingText,truncateClean,cityMismatch,cityMatchState,dedupeSearchResults,dedupeStayResults,stayCoreTitle,pickImageUrl,extractPageImage,listingKind,rankSearchResults,priceFmt,currencySymbol,groupNum,priceStats,bathsNum,floorNum,filterSearchResults,haversineKm,listingsInArea,extractGeo};
+module.exports={AI,APP,MASTER,cspFor,slugify,listingSlug,listingPath,cityInventory,sitemapXml,healthDiagnostics,breadcrumbLd,fetchExternalItems,fetchErrorState,externalDiagnostics,externalSourceState,externalNote,parseItalianAmount,isSingleStayUrl,isGenericZone,canonicalStayType,externalStayType,stayDistanceKm,STAY_TYPES,STAY_TYPE_LABELS,_stayCache:stayCache,_searchCache:cache,NEGATIVE_CACHE_MS,NEGATIVE_CACHE_SHORT_MS,SEARCH_CACHE_MS,getTavilyStatus:()=>tavilyStatus,getBraveStatus:()=>braveStatus,getExaStatus:()=>exaStatus,parseBraveResults,parseExaResults,norm,wordIn,priceNum,priceInfo,priceCandidates,currencyOf,sqmNum,roomsNum,roomsInfo,isListing,isCategoryPage,search,applySearchFilters,searchFiltersFromQuery,omSearchResults,energyClassOfText,conditionOfText,furnishedOfText,zonesFor,CITY_COUNTRY,ALIAS,PORTALS_BY_COUNTRY,searchStays,hasAmenities,amenityState,stayRatingInfo,isStayListing,nightlyPrice,stayGuestsOf,stayRatingOf,stayQueries,portalSearchLinks,withStayParams,cleanListingTitle,cleanListingText,truncateClean,cityMismatch,cityMatchState,dedupeSearchResults,dedupeStayResults,stayCoreTitle,pickImageUrl,extractPageImage,listingKind,rankSearchResults,priceFmt,currencySymbol,groupNum,priceStats,bathsNum,floorNum,filterSearchResults,haversineKm,listingsInArea,extractGeo};

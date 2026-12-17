@@ -55,7 +55,7 @@
   const SELL_FLOW_KEY = 'omSellFlow';
   // La scheda Vendi È la scheda completa Pubblica annuncio (screenshot):
   // bozza di tutti i campi testo/select, mai file, mai consensi, mai password.
-  const SELL_FIELDS = ['pbOp','pbType','pbTitle','pbDesc','pbPrice','pbCurrency','pbCity','pbZone','pbCountry','pbAddress','pbLat','pbLng','pbSqm','pbRooms','pbBedrooms','pbBathrooms','pbFloor','pbEnergy','pbFeatures','pbVideoUrl','pbFloorplanUrl','pbTour360Url','pbVisitUrl','pbCin','pbStayType','pbGuests','pbBeds','pbCleaning','pbTax','pbMinNights','pbCheckIn','pbCheckOut','pbRules','pbCancellation','pbCancellationPolicy','pbBlockFrom','pbBlockTo','pbPets','pbAccessibility','pbSeasonPrice','pbSeasonFrom','pbSeasonTo','pbLongPct','pbLongNights','pbEmail','pbPhone','pbWhatsapp','pbAgency','pbPublisherType','pbCondition','pbFurnished'];
+  const SELL_FIELDS = ['pbOp','pbType','pbTitle','pbDesc','pbPrice','pbCurrency','pbCity','pbZone','pbCountry','pbAddress','pbLat','pbLng','pbSqm','pbRooms','pbBedrooms','pbBathrooms','pbFloor','pbEnergy','pbFeatures','pbVideoUrl','pbFloorplanUrl','pbTour360Url','pbVisitUrl','pbCin','pbStayType','pbGuests','pbBeds','pbCleaning','pbTax','pbMinNights','pbCheckIn','pbCheckOut','pbRules','pbCancellation','pbCancellationPolicy','pbBlockFrom','pbBlockTo','pbPets','pbAccessibility','pbSeasonPrice','pbSeasonFrom','pbSeasonTo','pbLongPct','pbLongNights','pbEmail','pbPhone','pbWhatsapp','pbAgency','pbPublisherType','pbCondition','pbFurnished','pbRegion','pbProvince','pbHeating','pbSaleType','pbAuctionDate'];
   const OLD_SELL_MAP = { sdType:'pbType', sdCity:'pbCity', sdZone:'pbZone', sdCountry:'pbCountry', sdSqm:'pbSqm', sdRooms:'pbRooms', sdPrice:'pbPrice', sdPhone:'pbPhone', sdMessage:'pbDesc' };
   const AUTH_FIELDS = ['mRgName','mRgEmail','mRgRole','mRgAgency','mRgPhone','mLiEmail'];
   function loadSellFlow() {
@@ -323,6 +323,7 @@
     set('pbPublisherType', L.publisherType || L.ownerRole || 'privato');
     set('pbCondition', L.condition || '');
     set('pbFurnished', L.furnished === true ? '1' : L.furnished === false ? '0' : '');
+    set('pbRegion', L.region); set('pbProvince', L.province); set('pbHeating', L.heating); set('pbSaleType', L.saleType); set('pbAuctionDate', L.auctionDate);
     set('pbVideoUrl', L.videoUrl); set('pbFloorplanUrl', L.floorplanUrl); set('pbTour360Url', L.tour360Url); set('pbVisitUrl', L.visitExternalUrl); if ($('pbRemoteVisit')) $('pbRemoteVisit').checked = L.remoteVisit === true;
     set('pbCin', L.cin); set('pbStayType', L.stayType || ({ 'B&B': 'bnb', Appartamento: 'appartamento', 'Casa vacanza': 'casa', Villa: 'villa', Hotel: 'hotel', Residence: 'residence', Agriturismo: 'agriturismo', Ostello: 'hostel', 'Campeggio / glamping': 'campeggio' }[L.type] || 'bnb')); syncPublishOp(); set('pbGuests', L.maxGuests); set('pbBeds', L.beds);
     set('pbCleaning', L.cleaningFee); set('pbTax', L.touristTaxPerPersonNight);
@@ -1034,6 +1035,9 @@
         condition: $('pbCondition') ? $('pbCondition').value : '',
         furnished: $('pbFurnished') && $('pbFurnished').value ? $('pbFurnished').value === '1' : null,
         publisherType: $('pbPublisherType') ? $('pbPublisherType').value : 'privato',
+        region: $('pbRegion') ? $('pbRegion').value : '', province: $('pbProvince') ? $('pbProvince').value : '',
+        heating: $('pbHeating') ? $('pbHeating').value : '', saleType: $('pbSaleType') ? $('pbSaleType').value : '',
+        auctionDate: $('pbAuctionDate') ? $('pbAuctionDate').value : '',
         status,
         features: $('pbFeatures').value.split(',').map(s => s.trim()).filter(Boolean),
         photos, videoUrl: $('pbVideoUrl').value, videoData, floorplan, floorplanUrl: $('pbFloorplanUrl').value, tour360Url: $('pbTour360Url') ? $('pbTour360Url').value : '', visitExternalUrl: $('pbVisitUrl') ? $('pbVisitUrl').value : '', remoteVisit: $('pbRemoteVisit') ? $('pbRemoteVisit').checked : false,
@@ -1369,9 +1373,14 @@
           (nights ? ' · ' + nights + ' notti · ' + adults + ' adulti' + (children ? ' + ' + children + ' bambini' : '') : '') + '<br><small>' + esc(d.note) + (d.sortNote ? ' ' + esc(d.sortNote) : '') + '</small></p>' +
           (portalBtns ? '<p class="acts">' + portalBtns + '</p>' : '')
         : '<p class="lead">' + esc(d.note) + '</p>';
-      box.innerHTML = d.results.length ? d.results.map(r => r.kind === 'om'
-        ? card(r.listing, { nights, guests, checkIn: d.checkIn, stayTypeLabel: r.stayTypeLabel, rating: r.rating, distanceKm: r.distanceKm })
-        : externalStayCard(r, { nights, guests })).join('')
+      const omStays = d.results.filter(r => r.kind === 'om');
+      const extStays = d.results.filter(r => r.kind !== 'om');
+      box.innerHTML = d.results.length ?
+        (omStays.length ? '<h3 class="omStayGroup">🏠 Soggiorni su OM (' + omStays.length + ')<small>Totale dichiarato da OM (notti + pulizie + tassa di soggiorno); richiesta diretta all’host, nessun pagamento online su OM per ora.</small></h3>' +
+          omStays.map(r => card(r.listing, { nights, guests, checkIn: d.checkIn, stayTypeLabel: r.stayTypeLabel, rating: r.rating, distanceKm: r.distanceKm })).join('') :
+          '<h3 class="omStayGroup">🏠 Soggiorni su OM (0)<small>Nessuna struttura OM pubblicata per questa ricerca: OM non inventa soggiorni.</small></h3>') +
+        (extStays.length ? '<h3 class="omStayGroup">🌐 Soggiorni da portali esterni (' + extStays.length + ')<small>Fonte dichiarata in scheda: prezzo, date e disponibilità vanno confermati sul portale originale.</small></h3>' +
+          extStays.map(r => externalStayCard(r, { nights, guests })).join('') : '')
         : (city ? '<p class="lead">' + esc(d.note || ('Nessuna scheda soggiorno utilizzabile restituita dalle fonti per ' + city + ': non significa che non esistano soggiorni; prova i portali qui sopra o un’altra destinazione.')) + '</p>' + ((d.alternatives||[]).length ? '<div class="lead"><b>Alternative applicabili:</b><p class="acts">' + d.alternatives.map(a=>'<button type="button" class="btn" data-stay-alt="'+esc(a.action||a.kind)+'" title="'+esc(a.change)+'">'+esc(a.label)+'</button>').join(' ') + '</p><ul>' + d.alternatives.map(a=>'<li><b>'+esc(a.label)+'</b> — '+esc(a.change)+'</li>').join('') + '</ul></div>' : '') + '<p class="lead">Sei un host? <a href="#" data-om-action="open-publish" data-om-arg="soggiorno" data-om-role="host"><b>Pubblica il tuo B&amp;B gratis su OM.</b></a></p>' : '');
       box.querySelectorAll('[data-stay-alt]').forEach(b=>b.onclick=()=>applyStayAlternative(b.dataset.stayAlt));
       bindCards(box);

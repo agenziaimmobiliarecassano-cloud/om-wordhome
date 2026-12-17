@@ -175,7 +175,7 @@
   async function loadProfessionals() {
     const box = $('proResults'); if (!box) return;
     const q = new URLSearchParams();
-    [['q', 'proQ'], ['category', 'proCategory'], ['city', 'proCity'], ['language', 'proLanguage']]
+    [['q', 'proQ'], ['category', 'proCategory'], ['city', 'proCity'], ['language', 'proLanguage'], ['sort', 'proSort'], ['verifiedOnly', 'proVerified']]
       .forEach(([k, id]) => { if ($(id) && $(id).value.trim()) q.set(k, $(id).value.trim()); });
     box.innerHTML = '<p class="lead">Caricamento professionisti OM…</p>';
     try {
@@ -247,7 +247,7 @@
   async function loadMarket() {
     const box = $('marketResults'); if (!box) return;
     const q = new URLSearchParams();
-    [['q', 'marketQ'], ['category', 'marketCategory'], ['city', 'marketCity'], ['kind', 'marketKind'], ['maxPrice', 'marketMaxPrice']]
+    [['q', 'marketQ'], ['category', 'marketCategory'], ['city', 'marketCity'], ['kind', 'marketKind'], ['maxPrice', 'marketMaxPrice'], ['minPrice', 'marketMinPrice'], ['condition', 'marketConditionFilter'], ['sort', 'marketSort']]
       .forEach(([k, id]) => { if ($(id) && $(id).value.trim()) q.set(k, $(id).value.trim()); });
     box.innerHTML = '<p class="lead">Caricamento catalogo OM…</p>';
     try {
@@ -308,6 +308,7 @@
     else if(a==='open-publish'){ if(window.omOpenPublish)window.omOpenPublish(arg||'vendita',role?{role:role}:undefined); }
     else if(a==='toggle-class-render'){ if(window.omToggleClassRender)window.omToggleClassRender(el); }
     else if(a==='toggle-map'){ if(window.toggleOmMap)window.toggleOmMap(); }
+    else if(a==='toggle-only-fav'){ window.OMONLYFAV=!window.OMONLYFAV; el.classList.toggle('on',!!window.OMONLYFAV); if(window.omShowReset)window.omShowReset(); }
     else if(a==='save-search'){ if(window.omSaveSearch)window.omSaveSearch(); }
     else if(a==='show-more'){ if(window.omShowMore)window.omShowMore(); }
     else if(a==='clear-compare'){ if(window.omClearCompare)window.omClearCompare(); }

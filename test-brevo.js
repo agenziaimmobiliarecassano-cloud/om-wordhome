@@ -10,12 +10,13 @@ let pass = 0, fail = 0;
 const ok = (name, cond, extra) => { if (cond) { pass++; console.log('OK  ', name); } else { fail++; console.log('FAIL', name, extra == null ? '' : JSON.stringify(extra)); } };
 const eq = (name, got, want) => ok(name + ' => ' + JSON.stringify(want), JSON.stringify(got) === JSON.stringify(want), got);
 
+function sessionFrom(r,j){const sc=r.headers.getSetCookie?r.headers.getSetCookie():[r.headers.get('set-cookie')||''];const cookie=sc.map(x=>String(x).split(';')[0]).filter(Boolean).join('; ');return cookie?{cookie,csrf:j.csrfToken||'',setCookie:sc.join('\n')}:null;}
 async function req(base, method, p, body, token) {
   const r = await fetch(base + p, {
-    method, headers: Object.assign({ 'content-type': 'application/json' }, token ? { authorization: 'Bearer ' + token } : {}),
+    method, headers: Object.assign({ 'content-type': 'application/json', origin: base }, token ? { cookie: token.cookie, 'x-om-csrf': token.csrf } : {}),
     body: body ? JSON.stringify(body) : undefined, signal: AbortSignal.timeout(15000),
   });
-  return { status: r.status, j: await r.json().catch(() => ({})) };
+  const j=await r.json().catch(()=>({})); return { status:r.status,j,session:sessionFrom(r,j) };
 }
 async function waitHealth(base) {
   for (let i = 0; i < 50; i++) {
@@ -97,7 +98,7 @@ function assertBrevoMail(label, mail, toEmail) {
     r = await req(base, 'POST', '/api/auth/register', { name: 'Brevo Prova', email: 'brevo-prova@example.it', password: 'password-brevo-1', role: 'privato', consent: true });
     eq('registrazione', r.status, 201);
     eq('email verifica inviata via Brevo', r.j.emailDelivery.sent, true);
-    const tok = r.j.token;
+    const tok = r.session;
     eq('una email catturata', mails.length, 1);
     eq('POST al path Brevo', mails[0].method + ' ' + mails[0].url, 'POST /v3/smtp/email');
     assertBrevoMail('verifica', mails[0], 'brevo-prova@example.it');

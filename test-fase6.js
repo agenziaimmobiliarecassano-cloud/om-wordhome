@@ -116,11 +116,12 @@ has('lang selector label', index, 'aria-label="Lingua / Language"');
     OM_EMAIL_API_URL: '', OM_EMAIL_API_KEY: '', OM_PUBLIC_URL: base,
     TAVILY_API_KEY: '', BRAVE_API_KEY: '', EXA_API_KEY: '' };
   const child = spawn(process.execPath, ['server.js'], { cwd: __dirname, env, stdio: ['ignore', 'pipe', 'pipe'] });
-  const call = async (method, pth, body, token) => {
-    const r = await fetch(base + pth, { method, headers: { 'content-type': 'application/json', ...(token ? { authorization: 'Bearer ' + token } : {}) },
+  function sessionFrom(r,j){const sc=r.headers.getSetCookie?r.headers.getSetCookie():[r.headers.get('set-cookie')||''];const cookie=sc.map(x=>String(x).split(';')[0]).filter(Boolean).join('; ');return cookie?{cookie,csrf:j.csrfToken||'',setCookie:sc.join('\n')}:null;}
+const call = async (method, pth, body, token) => {
+    const r = await fetch(base + pth, { method, headers: { 'content-type': 'application/json', origin: base, ...(token ? { cookie: token.cookie, 'x-om-csrf': token.csrf } : {}) },
       body: body ? JSON.stringify(body) : undefined });
     const j = await r.json().catch(() => ({}));
-    return { status: r.status, j };
+    return { status: r.status, j, session: sessionFrom(r,j) };
   };
   try {
     let health = null;
@@ -135,7 +136,7 @@ has('lang selector label', index, 'aria-label="Lingua / Language"');
       eq('register ' + email, r.status, 201);
       const l = await call('POST', '/api/auth/login', { email, password: 'password-locale-6' });
       eq('login ' + email, l.status, 200);
-      return l.j.token;
+      return l.session;
     };
     const ownerTok = await reg('Owner Fase6', 'owner6@example.it', 'host');
     const buyerTok = await reg('Buyer Fase6', 'buyer6@example.it', 'visitatore');

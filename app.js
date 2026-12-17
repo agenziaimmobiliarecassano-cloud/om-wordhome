@@ -7,6 +7,7 @@
 const crypto = require('crypto');
 const fs = require('fs');
 const M14 = require('./macro14-core');
+const MASTER = require('./master-assoluto-core'); // Master Assoluto staging: filtri/geografia dichiarati
 
 const norm = s => (s || '').toString().toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/\s+/g, ' ').trim();
 const str = (v, max) => (v == null ? '' : String(v)).trim().slice(0, max || 300);
@@ -692,6 +693,9 @@ function validateListing(b, user) {
     type: str(b.type, 40) || 'Appartamento', stayType: '',
     price: moneyNum(b.price, 1, 1e10), currency: str(b.currency, 3).toUpperCase() || 'EUR',
     city: str(b.city, 80), zone: str(b.zone, 80), country: str(b.country, 60) || 'Italia',
+    region: str(b.region, 60), province: str(b.province, 60),
+    heating: str(b.heating, 40), saleType: norm(b.saleType) === 'asta' ? 'asta' : '',
+    auctionDate: /^\d{4}-\d{2}-\d{2}$/.test(str(b.auctionDate, 10)) ? str(b.auctionDate, 10) : '',
     address: str(b.address, 160),
     lat: num(b.lat, -90, 90), lng: num(b.lng, -180, 180),
     sqm: int(b.sqm, 5, 100000), rooms: int(b.rooms, 1, 100), bedrooms: int(b.bedrooms, 0, 100),
@@ -1134,7 +1138,7 @@ const paramOf = (q, keys) => {
   return '';
 };
 function listingSearchText(L) {
-  return norm([L.title, L.description, L.city, L.zone, L.country, L.type, L.stayType,
+  return norm([L.title, L.description, L.city, L.zone, L.country, L.region, L.province, L.heating, L.saleType, L.type, L.stayType,
     L.agencyName, L.ownerName, PUBLISHER_LABELS[publisherTypeOf(L, null)], L.condition,
     L.energyClass ? 'classe ' + L.energyClass : '', L.furnished === true ? 'arredato' : '',
     (L.features || []).join(' '), (L.accessibility || []).join(' ')].filter(Boolean).join(' '));
@@ -1160,7 +1164,10 @@ function searchListings(q) {
     publishedAfter: paramOf(q, ['publishedAfter', 'dateFrom']),
     publishedBefore: paramOf(q, ['publishedBefore', 'dateTo']),
     publishedWithinDays: intP(['publishedWithinDays', 'publishedDays']),
-    guests: intP(['guests']), bedroomsMin: intP(['bedroomsMin']),
+    guests: intP(['guests']), bedroomsMin: intP(['bedroomsMin']), bedroomsMax: intP(['bedroomsMax']),
+    region: paramOf(q, ['region']), province: paramOf(q, ['province']),
+    saleType: paramOf(q, ['saleType']), heating: paramOf(q, ['heating']),
+    features: paramOf(q, ['features', 'feature']), onlyFloorplan: paramOf(q, ['onlyFloorplan']),
     pets: paramOf(q, ['pets']), freeCancellation: paramOf(q, ['freeCancellation']),
     accessibility: paramOf(q, ['accessibility']),
     checkIn: paramOf(q, ['checkIn']), checkOut: paramOf(q, ['checkOut']),
@@ -1189,6 +1196,20 @@ function searchListings(q) {
     if (F.city && norm(L.city) !== norm(F.city)) { excludedKnown++; continue; }
     if (F.zone && !norm(L.zone + ' ' + L.description).includes(norm(F.zone))) { excludedKnown++; continue; }
     if (F.country && norm(L.country) !== norm(F.country)) { excludedKnown++; continue; }
+    // Master Assoluto: regione/provincia dichiarate o derivate dalla città
+    // dichiarata (geografia); se ignote e filtro attivo -> escluse e contate.
+    const geo = MASTER.CITY_GEO[norm(L.city)] || null;
+    const regionOf = L.region || (geo ? geo[0] : ''), provinceOf = L.province || (geo ? geo[1] : '');
+    if (F.region && norm(regionOf) !== norm(F.region)) { if (!regionOf) excludedUnknown++; else excludedKnown++; continue; }
+    if (F.province && norm(provinceOf) !== norm(F.province)) { if (!provinceOf) excludedUnknown++; else excludedKnown++; continue; }
+    if (F.saleType && norm(L.saleType || '') !== norm(F.saleType)) { excludedKnown++; continue; }
+    if (F.heating && !norm(L.heating || '').includes(norm(F.heating))) { if (!L.heating) excludedUnknown++; else excludedKnown++; continue; }
+    if (F.onlyFloorplan === '1' && !(L.floorplan || L.floorplanUrl)) { excludedUnknown++; continue; }
+    if (F.features) {
+      const want = F.features.split(',').map(x => x.trim()).filter(k => MASTER.FEATURES[k]);
+      const bad = want.some(k => MASTER.featureState(L, k) !== true);
+      if (bad) { if (want.some(k => MASTER.featureState(L, k) == null)) excludedUnknown++; else excludedKnown++; continue; }
+    }
     if (F.operation && L.operation !== F.operation) { excludedKnown++; continue; }
     if (F.type) {
       const qt = canonicalStayType(F.type);
@@ -1198,7 +1219,8 @@ function searchListings(q) {
     const hay = listingSearchText(L);
     if (tokens.length && !tokens.every(t => hay.includes(t))) { excludedKnown++; continue; }
     if (F.guests && !(L.maxGuests >= F.guests)) { excludedKnown++; continue; }
-    if (F.bedroomsMin && !(L.bedrooms >= F.bedroomsMin)) { excludedKnown++; continue; }
+    if (F.bedroomsMin && !(L.bedrooms >= F.bedroomsMin)) { if (!L.bedrooms) excludedUnknown++; else excludedKnown++; continue; }
+    if (F.bedroomsMax && !(L.bedrooms && L.bedrooms <= F.bedroomsMax)) { if (!L.bedrooms) excludedUnknown++; else excludedKnown++; continue; }
     if (F.pets === '1' && !(L.petsAllowed === true || /animali ammessi|pet friendly/i.test((L.houseRules || '') + ' ' + (L.features || []).join(' ')))) { excludedKnown++; continue; }
     if (F.freeCancellation === '1' && cancellationPolicyOf(L) !== 'flessibile' && !/gratuita|free cancellation/i.test(L.cancellation || '')) { excludedKnown++; continue; }
     if (F.accessibility === '1' && !((L.accessibility || []).length || /accessibil|senza barriere|ascensore/i.test((L.features || []).join(' ') + ' ' + L.description))) { excludedKnown++; continue; }
@@ -2405,7 +2427,13 @@ async function handle(req, res, u) {
       if(city) list=list.filter(x=>norm(x.city+' '+x.zone).includes(city));
       if(lang) list=list.filter(x=>(x.languages||[]).some(l=>norm(l)===lang));
       if(q) list=list.filter(x=>norm([x.name,x.headline,x.description,x.category,x.city,(x.services||[]).join(' ')].join(' ')).includes(q));
-      json(200,{professionals:list.slice(0,100).map(publicProfessional),categories:PRO_CATEGORIES,
+      if(u.searchParams.get('verifiedOnly')==='1') list=list.filter(x=>x.verified===true);
+      const proSort=u.searchParams.get('sort')||'';
+      if(proSort==='verified') list.sort((a,b)=>(b.verified?1:0)-(a.verified?1:0));
+      else if(proSort==='rate-asc') list.sort((a,b)=>(a.hourlyRate||Infinity)-(b.hourlyRate||Infinity));
+      else if(proSort==='rate-desc') list.sort((a,b)=>(b.hourlyRate||0)-(a.hourlyRate||0));
+      else if(proSort==='name') list.sort((a,b)=>String(a.name).localeCompare(String(b.name),'it'));
+      json(200,{count:list.length,verifiedCount:list.filter(x=>x.verified).length,professionals:list.slice(0,100).map(publicProfessional),categories:PRO_CATEGORIES,
         note:list.length?'Profili inseriti dagli operatori su OM.':'Nessun professionista OM pubblicato con questi filtri: nessun profilo inventato.'});
       return true;
     }
@@ -2490,8 +2518,16 @@ async function handle(req, res, u) {
       if(kind)list=list.filter(x=>x.kind===kind);
       if(city)list=list.filter(x=>norm(x.city).includes(city));
       if(maxPrice)list=list.filter(x=>x.price<=maxPrice);
+      const minPrice=moneyNum(u.searchParams.get('minPrice'),0,1e10);
+      if(minPrice)list=list.filter(x=>x.price>=minPrice);
+      const cond=norm(u.searchParams.get('condition')||'');
+      if(cond)list=list.filter(x=>norm(x.condition)===cond);
       if(q)list=list.filter(x=>norm([x.title,x.description,x.category,x.city].join(' ')).includes(q));
-      json(200,{items:list.slice(0,100).map(publicMarket),categories:MARKET_CATEGORIES,paymentsEnabled:false,
+      const mkSort=u.searchParams.get('sort')||'';
+      if(mkSort==='price-asc')list.sort((a,b)=>a.price-b.price);
+      else if(mkSort==='price-desc')list.sort((a,b)=>b.price-a.price);
+      else if(mkSort==='stock-desc')list.sort((a,b)=>(b.stock||0)-(a.stock||0));
+      json(200,{count:list.length,items:list.slice(0,100).map(publicMarket),categories:MARKET_CATEGORIES,paymentsEnabled:false,
         note:list.length?'Annunci inseriti dai venditori su OM; ordini solo simulati.':'Nessun prodotto o servizio OM pubblicato con questi filtri: nessun catalogo inventato.'});
       return true;
     }

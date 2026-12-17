@@ -109,9 +109,10 @@ has('agenzie vuoto onesto', omapp, 'Ancora nessuna agenzia registrata');
 has('richieste area personale', omapp, 'Le mie richieste OM');
 has('richieste delivery onesta UI', omapp, 'emailDelivery');
 
+function sessionFrom(r,j){const sc=r.headers.getSetCookie?r.headers.getSetCookie():[r.headers.get('set-cookie')||''];const cookie=sc.map(x=>String(x).split(';')[0]).filter(Boolean).join('; ');return cookie?{cookie,csrf:j.csrfToken||'',setCookie:sc.join('\n')}:null;}
 async function req(base, method, p, body, token) {
-  const r = await fetch(base + p, { method, headers: Object.assign({ 'content-type': 'application/json' }, token ? { authorization: 'Bearer ' + token } : {}), body: body ? JSON.stringify(body) : undefined, signal: AbortSignal.timeout(15000) });
-  return { status: r.status, j: await r.json().catch(() => ({})) };
+  const r = await fetch(base + p, { method, headers: Object.assign({ 'content-type': 'application/json', origin: base }, token ? { cookie: token.cookie, 'x-om-csrf': token.csrf } : {}), body: body ? JSON.stringify(body) : undefined, signal: AbortSignal.timeout(15000) });
+  const j=await r.json().catch(()=>({})); return { status:r.status,j,session:sessionFrom(r,j) };
 }
 
 (async () => {
@@ -134,7 +135,7 @@ async function req(base, method, p, body, token) {
     has('endpoint mutuo tasso onesto', mort.j.rateSource, 'non è un tasso di banca');
 
     const agency = await req(base, 'POST', '/api/auth/register', { name: 'Agente Prova', email: 'agenzia.fase2@example.it', password: 'password-prova-1', role: 'agenzia', agencyName: 'Agenzia Prova OM', consent: true });
-    ok('account agenzia locale', !!agency.j.token, agency.status);
+    ok('account agenzia locale cookie HttpOnly', !!agency.session && !agency.j.token, agency.status);
     let agencies = (await req(base, 'GET', '/api/agencies')).j.agencies;
     eq('agenzia da account anche senza annunci', agencies.length, 1);
     eq('agenzia 0 annunci onesto', agencies[0].listings, 0);
@@ -144,19 +145,19 @@ async function req(base, method, p, body, token) {
       description: 'Descrizione di prova abbastanza lunga per la scheda annuncio OM locale Fase 2.',
       price: 300000, currency: 'EUR', city: 'Milano', zone: 'Navigli', country: 'Italia',
       sqm: 90, rooms: 3, bathrooms: 1, photos: [], truthful: true, consent: true,
-    }, agency.j.token);
+    }, agency.session);
     eq('annuncio agenzia pubblicato locale', listing.status, 201);
     agencies = (await req(base, 'GET', '/api/agencies')).j.agencies;
     eq('scheda agenzia con annuncio', [agencies[0].listings, agencies[0].listingItems.length], [1, 1]);
     eq('scheda agenzia niente ownerId', 'ownerId' in agencies[0].listingItems[0], false);
 
     const buyer = await req(base, 'POST', '/api/auth/register', { name: 'Cliente Prova', email: 'cliente.fase2@example.it', password: 'password-prova-2', role: 'visitatore', consent: true });
-    const sell = await req(base, 'POST', '/api/service-requests', { service: 'vendi', name: 'Cliente Prova', email: 'cliente.fase2@example.it', city: 'Milano', country: 'Italia', message: 'Trilocale 90 mq Navigli, stato buono, tempi 3 mesi. Voglio vendere con OM.', consent: true }, buyer.j.token);
+    const sell = await req(base, 'POST', '/api/service-requests', { service: 'vendi', name: 'Cliente Prova', email: 'cliente.fase2@example.it', city: 'Milano', country: 'Italia', message: 'Trilocale 90 mq Navigli, stato buono, tempi 3 mesi. Voglio vendere con OM.', consent: true }, buyer.session);
     eq('richiesta vendi salvata', sell.status, 201);
     has('richiesta email fallback onesto', sell.j.request.emailDelivery, 'nessuna email inviata');
-    const inv = await req(base, 'POST', '/api/service-requests', { service: 'investimenti', name: 'Cliente Prova', email: 'cliente.fase2@example.it', city: 'Milano', message: 'Budget 200000, rendimento cercato 5%, cerco immobili da investimento.', consent: true }, buyer.j.token);
+    const inv = await req(base, 'POST', '/api/service-requests', { service: 'investimenti', name: 'Cliente Prova', email: 'cliente.fase2@example.it', city: 'Milano', message: 'Budget 200000, rendimento cercato 5%, cerco immobili da investimento.', consent: true }, buyer.session);
     eq('richiesta investi salvata', inv.status, 201);
-    const mine = await req(base, 'GET', '/api/service-requests', null, buyer.j.token);
+    const mine = await req(base, 'GET', '/api/service-requests', null, buyer.session);
     eq('richieste in area personale API', mine.j.requests.length, 2);
     const anon = await req(base, 'GET', '/api/service-requests');
     eq('richieste anonimo rifiutato', anon.status, 401);

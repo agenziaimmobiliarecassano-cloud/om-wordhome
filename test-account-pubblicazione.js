@@ -11,13 +11,14 @@ let pass = 0, fail = 0;
 const ok = (name, cond, extra) => { if (cond) { pass++; console.log('OK  ', name); } else { fail++; console.log('FAIL', name, extra == null ? '' : JSON.stringify(extra)); } };
 const eq = (name, got, want) => ok(name + ' => ' + JSON.stringify(want), JSON.stringify(got) === JSON.stringify(want), got);
 
+function sessionFrom(r,j){const sc=r.headers.getSetCookie?r.headers.getSetCookie():[r.headers.get('set-cookie')||''];const cookie=sc.map(x=>String(x).split(';')[0]).filter(Boolean).join('; ');return cookie?{cookie,csrf:j.csrfToken||'',setCookie:sc.join('\n')}:null;}
 async function req(base, method, p, body, token) {
   const r = await fetch(base + p, {
-    method, headers: Object.assign({ 'content-type': 'application/json' }, token ? { authorization: 'Bearer ' + token } : {}),
+    method, headers: Object.assign({ 'content-type': 'application/json', origin: base }, token ? { cookie: token.cookie, 'x-om-csrf': token.csrf } : {}),
     body: body ? JSON.stringify(body) : undefined, signal: AbortSignal.timeout(15000),
   });
   const j = await r.json().catch(() => ({}));
-  return { status: r.status, j };
+  return { status: r.status, j, session: sessionFrom(r,j) };
 }
 async function waitHealth(base) {
   for (let i = 0; i < 50; i++) {
@@ -66,10 +67,10 @@ const listingBody = {
 
     r = await req(b1, 'POST', '/api/auth/register', { name: 'Paolo Prova', email: 'prova1@example.it', password: 'password-prova-1', role: 'privato', consent: true });
     eq('registrazione valida', r.status, 201);
-    ok('token sessione presente', !!r.j.token);
+    ok('sessione cookie HttpOnly presente, token assente dal JSON', !!r.session && /om_session=.*HttpOnly/i.test(r.session.setCookie) && !r.j.token && r.j.sessionMode==='httponly-cookie', {session:!!r.session,setCookie:r.session&&r.session.setCookie.replace(/=[^;]+/g,'=***'),token:!!r.j.token,mode:r.j.sessionMode});
     eq('emailVerified false alla registrazione', r.j.user.emailVerified, false);
     eq('invio email dichiarato non attivo (nessun finto invio)', r.j.emailDelivery.sent, false);
-    const tok1 = r.j.token;
+    const tok1 = r.session;
 
     r = await req(b1, 'POST', '/api/auth/register', { name: 'Altro', email: 'prova1@example.it', password: 'password-prova-2', role: 'privato', consent: true });
     eq('email duplicata rifiutata', r.status, 400);
@@ -144,7 +145,7 @@ const listingBody = {
     r = await req(b2, 'POST', '/api/auth/register', { name: 'Maria Prova', email: 'prova2@example.it', password: 'password-prova-9', role: 'privato', consent: true });
     eq('registrazione con email attiva', r.status, 201);
     eq('email di verifica inviata (endpoint locale)', r.j.emailDelivery.sent, true);
-    const tok2 = r.j.token;
+    const tok2 = r.session;
     eq('una email catturata', mails.length, 1);
     eq('mittente email', mails[0].from, 'agenziaimmobiliarecassano@gmail.com');
     eq('destinatario email', mails[0].to, 'prova2@example.it');
