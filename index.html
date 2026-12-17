@@ -573,7 +573,7 @@ if(location.hash==='#soggiorni')setTimeout(function(){window.omShowBnb()},50);
 if(location.hash==='#valutazione')setTimeout(function(){window.omShowValuta()},50);
 if(location.hash==='#mutui')setTimeout(function(){window.omShowMutuo()},50);
 window.addEventListener('hashchange',function(){if(location.hash==='#valutazione')window.omShowValuta();if(location.hash==='#mutui')window.omShowMutuo();if(location.hash==='#investimenti')window.omShowInvest();if(location.hash==='#soggiorni')window.omShowBnb()});
-document.querySelectorAll('.tabs button').forEach(b=>b.onclick=()=>{if(b.hasAttribute('data-open-publish')||b.hasAttribute('data-open-sell')){if(window.omOpenPublish)window.omOpenPublish('vendita',{role:'privato'});return}if(b.hasAttribute('data-open-bnb')){window.omShowBnb();return}if(b.hasAttribute('data-open-invest')){window.omShowInvest();return}if(b.hasAttribute('data-open-valuta')){window.omShowValuta();return}if(b.hasAttribute('data-open-mutuo')){window.omShowMutuo();return}window.omShowHomeSearch();const lr=document.getElementById('omLiveResults');if(lr)lr.innerHTML='<p class="lead">Risultati precedenti azzerati: avvia una nuova ricerca.</p>';document.querySelectorAll('.tabs button').forEach(x=>x.setAttribute('aria-selected','false'));b.setAttribute('aria-selected','true');if(b.dataset.go)document.querySelector(b.dataset.go).scrollIntoView({behavior:'smooth'})});
+document.querySelectorAll('.tabs button').forEach(b=>b.onclick=()=>{if(b.hasAttribute('data-open-publish')||b.hasAttribute('data-open-sell')){if(window.omOpenPublish)window.omOpenPublish('vendita',{role:'privato'});return}if(b.hasAttribute('data-open-bnb')){window.omShowBnb();return}if(b.hasAttribute('data-open-invest')){window.omShowInvest();return}if(b.hasAttribute('data-open-valuta')){window.omShowValuta();return}if(b.hasAttribute('data-open-mutuo')){window.omShowMutuo();return}window.omShowHomeSearch();const lr=document.getElementById('omLiveResults');if(lr)lr.innerHTML='<p class="lead">Risultati precedenti azzerati: avvia una nuova ricerca '+(/affitta/i.test(b.textContent)?'in affitto':'in vendita')+'.</p>';document.querySelectorAll('.tabs button').forEach(x=>x.setAttribute('aria-selected','false'));b.setAttribute('aria-selected','true');if(b.dataset.go)document.querySelector(b.dataset.go).scrollIntoView({behavior:'smooth'})});
 
 let OMRES=[],OMCITY='',OMSHOW=24;
 const favs=()=>{try{return JSON.parse(localStorage.getItem('omFavs')||'[]')}catch(e){return[]}};
@@ -1008,4 +1008,4 @@ document.querySelectorAll('.pwToggle').forEach(function(b){b.addEventListener('c
  if(city){const input=document.getElementById('sDove');if(input){input.value=city;input.dispatchEvent(new Event('input',{bubbles:true}));setTimeout(()=>{const f=document.getElementById('searchForm');if(f)f.requestSubmit()},350);}}
 })();
 </script>
-<script src="/macro13.js?v=20261217-budget3" defer></script></body></html>
+<script src="/macro13.js?v=20261217-budget4" defer></script></body></html>

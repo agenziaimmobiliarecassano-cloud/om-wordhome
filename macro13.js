@@ -81,6 +81,16 @@
     if ($('sDove')) $('sDove').value = st.city;
     if ($('sPaese')) $('sPaese').value = st.country;
   }
+  // Messaggio stato sincronizzato con la modalità corrente: gli handler
+  // inline di tab/nav lo scrivono al clic, ma indietro/avanti/hash non
+  // passano da lì e lasciavano es. "in affitto" mentre era Compra.
+  // Aggiorna solo il messaggio di azzeramento, mai risultati reali.
+  function syncResetMessage() {
+    const lr = $('omLiveResults');
+    if (!lr || !/Risultati precedenti azzerati/.test(lr.innerHTML || lr.textContent || '')) return;
+    lr.innerHTML = '<p class="lead">Risultati precedenti azzerati: avvia una nuova ricerca ' +
+      (currentMode === 'rent' ? 'in affitto' : 'in vendita') + '.</p>';
+  }
   function markTabs() {
     const tabs = [...document.querySelectorAll('.tabs button')];
     if (tabs[0]) tabs[0].setAttribute('aria-selected', String(currentMode === 'sale'));
@@ -100,7 +110,7 @@
     captureFields();
     const changed = mode !== currentMode;
     currentMode = mode;
-    writeFields(); markTabs(); persistSearch();
+    writeFields(); markTabs(); persistSearch(); syncResetMessage();
     if (opts.push && changed) tagHistory(true);
     else if (opts.replace) tagHistory(false);
   }
@@ -144,7 +154,7 @@
     const fromHash = hashMode();
     const h = (window.location && window.location.hash) || '';
     if (fromHash) currentMode = fromHash;
-    writeFields(); markTabs(); persistSearch();
+    writeFields(); markTabs(); persistSearch(); syncResetMessage();
     if (!h || fromHash || h === '#ricerca') {
       if (window.omShowHomeSearch) window.omShowHomeSearch();
       markTabs(); tagHistory(false);

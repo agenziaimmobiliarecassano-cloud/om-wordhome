@@ -51,7 +51,8 @@ async function req(base, method, p, body, token, headers) {
       sBudget: { id: 'sBudget', value: '', placeholder: '€' },
       sBudgetMin: { id: 'sBudgetMin', value: '', placeholder: '€' },
       sDove: { id: 'sDove', value: '' }, sPaese: { id: 'sPaese', value: '' },
-      ricerca: { id: 'ricerca', scrollIntoView: () => {} }
+      ricerca: { id: 'ricerca', scrollIntoView: () => {} },
+      omLiveResults: { id: 'omLiveResults', innerHTML: '' }
     };
     const tabs = [0, 1].map(() => ({ attrs: {}, getAttribute(n) { return this.attrs[n] || null; }, setAttribute(n, v) { this.attrs[n] = v; } }));
     const dom = { els, tabs, clickHandlers: [], inputHandlers: [], popHandlers: [], hashHandlers: [],
@@ -108,10 +109,30 @@ async function req(base, method, p, body, token, headers) {
   ok('fix3 dopo ricarica Compra ancora 100-250k', d2.els.sBudgetMin.value === '100000' && d2.els.sBudget.value === '250000' && d2.els.sDove.value === 'Molfetta');
   const d3 = makeDom(store, '');
   ok('fix3 ricarica senza hash da sessionStorage (Compra)', d3.els.sBudget.value === '250000' && d3.tabs[0].attrs['aria-selected'] === 'true', d3.els);
+  // Fix4 b1a173a: indietro ripristinava modalità/budget ma il messaggio
+  // restava "nuova ricerca in affitto" mentre era Compra. Deve seguire
+  // popstate/hash/nav/tab; risultati reali non vanno toccati.
+  const dMsg = makeDom({}, '#ricerca');
+  const lrMsg = dMsg.els.omLiveResults;
+  dMsg.clickMode('rent');
+  lrMsg.innerHTML = '<p class="lead">Risultati precedenti azzerati: avvia una nuova ricerca in affitto.</p>';
+  dMsg.back();
+  ok('fix4 indietro messaggio in vendita (Compra)', /nuova ricerca in vendita/.test(lrMsg.innerHTML) && dMsg.tabs[0].attrs['aria-selected'] === 'true', lrMsg.innerHTML);
+  dMsg.forward();
+  ok('fix4 avanti messaggio in affitto', /nuova ricerca in affitto/.test(lrMsg.innerHTML) && dMsg.tabs[1].attrs['aria-selected'] === 'true', lrMsg.innerHTML);
+  dMsg.window.location.hash = '#ricerca-compra'; dMsg.hashHandlers.forEach(fn => fn());
+  ok('fix4 hashchange messaggio in vendita', /nuova ricerca in vendita/.test(lrMsg.innerHTML), lrMsg.innerHTML);
+  dMsg.clickTab(1);
+  ok('fix4 TAB messaggio in affitto', /nuova ricerca in affitto/.test(lrMsg.innerHTML), lrMsg.innerHTML);
+  dMsg.clickMode('sale');
+  ok('fix4 nav messaggio in vendita', /nuova ricerca in vendita/.test(lrMsg.innerHTML), lrMsg.innerHTML);
+  lrMsg.innerHTML = '<article>Risultato reale</article>'; dMsg.back();
+  ok('fix4 popstate non tocca risultati reali', lrMsg.innerHTML === '<article>Risultato reale</article>', lrMsg.innerHTML);
+  ok('fix4 tab inline messaggio specifico', indexHtml.includes("? 'in affitto' : 'in vendita'") || indexHtml.includes("?'in affitto':'in vendita'"));
   ok('fix3 sessionStorage solo filtri non sensibili', !/token|password|email/i.test(store.omSearchStateV1 || ''), store.omSearchStateV1);
-  ok('index macro13 versionato anti-cache budget3', indexHtml.includes('/macro13.js?v=20261217-budget3'));
+  ok('index macro13 versionato anti-cache budget4', indexHtml.includes('/macro13.js?v=20261217-budget4'));
   const swJs = fs.readFileSync(path.join(__dirname, 'sw.js'), 'utf8');
-  ok('sw cache bump budget3 + js network-first', swJs.includes('om-v20261217-budget3') && swJs.includes("endsWith('.js')"));
+  ok('sw cache bump budget4 + js network-first', swJs.includes('om-v20261217-budget4') && swJs.includes("endsWith('.js')"));
 
   const port = 3341, dataFile = path.join(os.tmpdir(), 'om-m13-' + Date.now() + '.json');
   const child = spawn(process.execPath, ['server.js'], { cwd: __dirname, env: { ...process.env, PORT: String(port), OM_DATA_FILE: dataFile, SUPABASE_URL: '', SUPABASE_SERVICE_KEY: '', BRAVE_API_KEY: '', TAVILY_API_KEY: '', EXA_API_KEY: '', OM_ADMIN_TOKEN: 'test-admin-only' }, stdio: ['ignore', 'pipe', 'pipe'] });
@@ -121,7 +142,7 @@ async function req(base, method, p, body, token, headers) {
     const home = await (await fetch(base + '/')).text();
     ok('home professional+market+ruoli', home.includes('id="professional"') && home.includes('id="market"') && home.includes('value="professionista"') && home.includes('value="venditore"'));
     ok('home terreno+scroll margin', home.includes('<option>Terreno</option>') && home.includes('scroll-margin-top'));
-    const js = await fetch(base + '/macro13.js?v=20261217-budget3'); ok('macro13.js servito no-cache', js.status === 200 && /no-cache/.test(js.headers.get('cache-control') || ''), js.headers.get('cache-control'));
+    const js = await fetch(base + '/macro13.js?v=20261217-budget4'); ok('macro13.js servito no-cache', js.status === 200 && /no-cache/.test(js.headers.get('cache-control') || ''), js.headers.get('cache-control'));
     const nf = await fetch(base + '/pagina-inesistente'); ok('404 brandizzata', nf.status === 404 && (await nf.text()).includes('Pagina non trovata'));
 
     let r = await req(base, 'GET', '/api/professionals'); ok('directory vuota onesta', r.status === 200 && r.j.professionals.length === 0);
