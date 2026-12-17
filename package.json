@@ -3,7 +3,9 @@
   "version": "1.0.0",
   "main": "server.js",
   "scripts": {
-    "start": "node server.js"
+    "start": "node server.js",
+    "test": "for f in test-*.js; do echo \"== $f\"; node \"$f\" || exit 1; done",
+    "check": "for f in *.js; do node --check \"$f\" || exit 1; done"
   },
   "engines": {
     "node": ">=20"

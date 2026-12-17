@@ -23,14 +23,17 @@ const parseItalianAmount = v => {
 };
 const moneyNum = (v, min, max) => { const n = parseItalianAmount(v); return Number.isFinite(n) && n >= min && n <= max && n !== 0 ? n : (n === 0 && min <= 0 ? 0 : null); };
 // Tassonomia unica soggiorni (pubblicazione = ricerca B&B).
-const STAY_TYPES = ['bnb', 'appartamento', 'casa', 'hotel', 'agriturismo', 'hostel'];
-const STAY_TYPE_LABELS = { bnb: 'B&B', appartamento: 'Appartamento', casa: 'Casa vacanza', hotel: 'Hotel', agriturismo: 'Agriturismo', hostel: 'Ostello' };
+const STAY_TYPES = ['bnb', 'appartamento', 'casa', 'villa', 'hotel', 'residence', 'agriturismo', 'hostel', 'campeggio'];
+const STAY_TYPE_LABELS = { bnb: 'B&B / affittacamere / guest house', appartamento: 'Appartamento turistico', casa: 'Casa vacanza', villa: 'Villa', hotel: 'Hotel', residence: 'Residence', agriturismo: 'Agriturismo', hostel: 'Ostello', campeggio: 'Campeggio / glamping' };
 function canonicalStayType(v) {
   const t = norm(v).replace(/[^a-z0-9& ]/g, '').trim();
   if (STAY_TYPES.includes(t)) return t;
   if (/^(b&b|bed and breakfast|bed breakfast|affittacamere|guest ?house)$/.test(t)) return 'bnb';
   if (/^appartamento/.test(t)) return 'appartamento';
-  if (/^(casa|casa vacanza|case vacanza|villa|holiday home|vacation rental)/.test(t)) return 'casa';
+  if (/^villa/.test(t)) return 'villa';
+  if (/^(casa|casa vacanza|case vacanza|holiday home|vacation rental)/.test(t)) return 'casa';
+  if (/^(residence|residenza turistica|aparthotel)/.test(t)) return 'residence';
+  if (/^(campeggio|camping|glamping)/.test(t)) return 'campeggio';
   if (/^hotel/.test(t)) return 'hotel';
   if (/^agriturismo/.test(t)) return 'agriturismo';
   if (/^(ostello|hostel)/.test(t)) return 'hostel';
@@ -937,7 +940,7 @@ const listingRating = listingId => { const rs = (store.reviews || []).filter(r =
   for (const k of REVIEW_CATEGORIES) { const vals = rs.map(r => r.categories && r.categories[k]).filter(v => v >= 1 && v <= 5);
     if (vals.length) categoryAverages[k] = Math.round(vals.reduce((a, v) => a + v, 0) / vals.length * 10) / 10; }
   return rs.length ? { ratingAvg: Math.round(rs.reduce((a, r) => a + r.stars, 0) / rs.length * 10) / 10, reviewsCount: rs.length, categoryAverages, categoryLabels: REVIEW_CATEGORY_LABELS } : { ratingAvg: 0, reviewsCount: 0, categoryAverages, categoryLabels: REVIEW_CATEGORY_LABELS }; };
-const publicListing = L => { const { ownerId, reports, address, lat, lng, ...pub } = L; const owner = store.users.find(u => u.id === ownerId);
+const publicListing = L => { const { ownerId, reports, address, lat, lng, contactEmail, contactPhone, whatsapp, visitExternalUrl, warnings, moderation, ...pub } = L; const owner = store.users.find(u => u.id === ownerId);
   const aLat = lat != null ? Math.round(lat * 100) / 100 : null, aLng = lng != null ? Math.round(lng * 100) / 100 : null;
   const mapUrl = (aLat != null && aLng != null) ? 'https://www.openstreetmap.org/?mlat=' + aLat + '&mlon=' + aLng + '#map=14/' + aLat + '/' + aLng
     : 'https://www.openstreetmap.org/search?query=' + encodeURIComponent([L.zone, L.city, L.country].filter(Boolean).join(', '));
@@ -1126,7 +1129,7 @@ function teamAccess(user, L, perm) {
 }
 const publicVisit = v => ({ id: v.id, code: v.code, listingId: v.listingId, listingTitle: v.listingTitle, requesterName: v.requesterName,
   scheduledAt: v.scheduledAt, durationMin: v.durationMin, participants: v.participants, status: v.status,
-  externalUrl: v.externalUrl || '', roomPath: '/visita/' + v.id + '?code=' + v.roomCode, note: v.note || '', createdAt: v.createdAt, updatedAt: v.updatedAt || v.createdAt });
+  externalUrl: v.status === 'confermata' ? (v.externalUrl || '') : '', roomPath: '/visita/' + v.id + '?code=' + v.roomCode, note: v.note || '', createdAt: v.createdAt, updatedAt: v.updatedAt || v.createdAt });
 const publicInvite = t => ({ id: t.id, ownerId: t.ownerId, listingId: t.listingId || '', listingTitle: t.listingTitle || '', email: t.email,
   role: t.role, permissions: t.permissions, status: t.status, expiresAt: t.expiresAt, createdAt: t.createdAt, acceptedBy: t.acceptedBy || '' });
 

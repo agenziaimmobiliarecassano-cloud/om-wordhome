@@ -847,6 +847,7 @@ function parseBraveResults(j){
 // of failure). Nessuna chiave viene mai esposta nella diagnostica.
 let lastExternalDiagnostics=null;
 function sourceStateFor(http){return (http===401||http===403)?'auth':(http===402||http===429||http===432||http===433)?'quota':'error'}
+function fetchErrorState(e){return (e&&(e.name==='TimeoutError'||e.name==='AbortError'||/timeout|timed out|aborted/i.test(e.message||'')))?'timeout':'error'}
 async function fetchExternalItems(queries,opts){
  opts=opts||{};const maxQueries=opts.maxQueries||4,numResults=opts.numResults||10;
  const validator=typeof opts.validator==='function'?opts.validator:null;
@@ -881,7 +882,7 @@ async function fetchExternalItems(queries,opts){
     if(r.status===400){const retry=await exaCall({highlights:true});r=retry.r;j=retry.j}
     if(r.ok){answered=true;http=r.status;items.push(...parseExaResults(j))}
     else{http=r.status;errState=sourceStateFor(r.status)}
-   }catch(e){errState=errState||'error'}
+   }catch(e){errState=errState||fetchErrorState(e)}
   }));
   const kept=record('exa',answered?'answered':(errState||'error'),items,http);setStatus('exa');
   if(kept>0){lastExternalDiagnostics=diag;all.diagnostics=diag;return all}
@@ -896,29 +897,29 @@ async function fetchExternalItems(queries,opts){
     const j=await r.json().catch(()=>({}));
     if(r.ok){answered=true;http=r.status;items.push(...parseBraveResults(j))}
     else{http=r.status;errState=sourceStateFor(r.status)}
-   }catch(e){errState=errState||'error'}
+   }catch(e){errState=errState||fetchErrorState(e)}
   }));
   const kept=record('brave',answered?'answered':(errState||'error'),items,http);setStatus('brave');
   if(kept>0){lastExternalDiagnostics=diag;all.diagnostics=diag;return all}
  }
  // 3) Bing RSS + Tavily insieme
- const bingItems=[],tavilyItems=[];let bingAnswered=false,bingHttp=0,tavilyAnswered=false,tavilyHttp=0,tavilyErr='';
+ const bingItems=[],tavilyItems=[];let bingAnswered=false,bingHttp=0,bingErr='',tavilyAnswered=false,tavilyHttp=0,tavilyErr='';
  await Promise.all(queries.map(async(x,qi)=>{
   try{const r=await doFetch('https://www.bing.com/search?format=rss&count=20&q='+encodeURIComponent(x),{headers:{'user-agent':'Mozilla/5.0'},signal:AbortSignal.timeout(8000)});
    bingHttp=r.status;const xml=await r.text();if(r.ok)bingAnswered=true;
    for(const m of xml.matchAll(/<item>([\s\S]*?)<\/item>/g)){const b=m[1],g=t=>dec((b.match(new RegExp('<'+t+'[^>]*>([\\s\\S]*?)</'+t+'>'))||[])[1]||'');bingItems.push({title:g('title'),url:g('link'),description:g('description')})}
-  }catch(e){}
+  }catch(e){bingErr=bingErr||fetchErrorState(e)}
   if(process.env.TAVILY_API_KEY&&qi<4){try{const r=await doFetch('https://api.tavily.com/search',{method:'POST',headers:{'content-type':'application/json',authorization:'Bearer '+process.env.TAVILY_API_KEY},body:JSON.stringify({query:x,max_results:20,search_depth:'basic',include_images:false}),signal:AbortSignal.timeout(10000)});const j=await r.json().catch(()=>({}));
    tavilyHttp=r.status;
    if(r.ok){tavilyAnswered=true;(j.results||[]).forEach(it=>tavilyItems.push({title:it.title,url:it.url,description:dec(it.content||'')}))}
    else tavilyErr=sourceStateFor(r.status);
-  }catch(e){tavilyErr=tavilyErr||'error'}}
+  }catch(e){tavilyErr=tavilyErr||fetchErrorState(e)}}
  }));
  // Bing RSS restituisce spesso gli stessi 10 risultati generici per ogni
  // query (verificato live): dedupe grezzi per URL+titolo prima della
  // diagnostica, così rawCount non gonfia a 80 copie identiche.
  const bingUnique=[...new Map(bingItems.map(it=>[it.url+'|'+norm(it.title),it])).values()];
- record('bing',bingAnswered?'answered':'error',bingUnique,bingHttp);
+ record('bing',bingAnswered?'answered':(bingErr||'error'),bingUnique,bingHttp);
  if(!process.env.TAVILY_API_KEY)diag.sources.tavily={state:'missing',rawCount:0,keptCount:0,http:0};
  else record('tavily',tavilyAnswered?'answered':(tavilyErr||'error'),tavilyItems,tavilyHttp);
  setStatus('tavily');
@@ -937,6 +938,8 @@ const externalNote=(diag)=>{
  if(!states.length||states.some(x=>x==='ok'))return '';
  if(states.every(x=>['quota','missing'].includes(x)))
   return 'Fonte esterna temporaneamente non disponibile: crediti di ricerca esauriti o non configurati. Riprova più tardi o apri i portali collegati.';
+ if(states.some(x=>x==='timeout'))
+  return 'Una fonte esterna non ha risposto entro il tempo limite (timeout): riprova tra poco o apri i portali collegati.';
  if(states.some(x=>x==='auth'))
   return 'Fonte esterna temporaneamente non disponibile: chiave di ricerca non valida.';
  if(states.some(x=>x==='filtered-zero'))
@@ -1369,7 +1372,13 @@ function nightlyPrice(text){
  return{pricePerNight:0,currency:'',priceExplicit:false};
 }
 function stayGuestsOf(text){const t=String(text||'');const m=t.match(/(?:sleeps|accommodates|accoglie|ospita)\s*(\d{1,2})\b/i)||t.match(/(?:max|maximo|fino a|up to)?\s*(\d{1,2})\s*(?:ospiti|guests|personas|persone|huespedes|voyageurs)\b/i);const n=m?parseInt(m[1]):0;return n>=1&&n<=30?n:0}
-function stayRatingOf(text){const m=String(text||'').match(/(?:valutazione|rating|punteggio|recensioni|reviews?)[^\d]{0,20}([0-9][.,][0-9])\b|\b([0-9][.,][0-9])\s*\/\s*(?:5|10)\b/i);if(!m)return 0;const n=parseFloat((m[1]||m[2]).replace(',','.'));return n>0&&n<=10?n:0}
+function stayRatingInfo(text){const t=String(text||'');
+ const explicit=t.match(/\b([0-9][.,][0-9]{1,2})\s*(?:\/|out of)\s*(5|10)\b/i);
+ if(explicit){const n=parseFloat(explicit[1].replace(',','.')),scale=parseInt(explicit[2],10);if(n>0&&n<=scale)return{rating:n,ratingScale:scale,rating10:Math.round(n/scale*1000)/100};}
+ const total=t.match(/(?:valutazione complessiva|overall rating|guest rating|punteggio ospiti|rating|valutazione|punteggio)[^\d]{0,25}([0-9][.,][0-9])\b/i);
+ if(total){const n=parseFloat(total[1].replace(',','.'));const scale=n>5?10:5;if(n>0&&n<=10)return{rating:n,ratingScale:scale,rating10:Math.round(n/scale*1000)/100};}
+ return{rating:0,ratingScale:null,rating10:0};}
+function stayRatingOf(text){return stayRatingInfo(text).rating}
 // Zone generiche: "Centro" (o Downtown/Centre) esiste in ogni città, da sola
 // non prova il luogo. Valgono solo zone specifiche (Navigli, Trastevere...).
 const GENERIC_ZONE_RE=/^(centro|centro storico|centro citta|downtown|central|centre|center|centrum|old town|zona centrale|periferia|zona residenziale|zona (nord|sud|est|ovest))$/;
@@ -1397,7 +1406,8 @@ const BOOKING_CC={italia:'it',italy:'it',francia:'fr',spagna:'es',germania:'de',
 function isStayListing(x,city,country){
  let u;try{u=new URL(x.url)}catch(e){return false}
  const host=u.hostname.replace(/^www\./,'');
- if(/(facebook|instagram|youtube|tiktok|wikipedia|google|bing|linkedin|twitter|x\.com|pinterest)/.test(host))return false;
+ if(/(facebook|instagram|youtube|tiktok|wikipedia|google|bing|linkedin|twitter|x\.com|pinterest|exa\.ai|tavily\.com|brave\.com)/.test(host))return false;
+ if(/\/(library|places|search|results|listings?)\b/i.test(u.pathname)&&!isSingleStayUrl(host,u.pathname))return false;
  const hay=norm(x.title+' '+x.url+' '+(x.description||''));
  const titleUrl=norm(x.title+' '+x.url),c=norm(city),alt=ALIAS[c]||'';
  const inTitle=wordIn(titleUrl,c)||(alt&&wordIn(titleUrl,alt));
@@ -1446,14 +1456,17 @@ function isStayListing(x,city,country){
  return true;
 }
 // Tassonomia unica soggiorni: pubblicazione e ricerca parlano gli stessi tipi.
-const STAY_TYPES=['bnb','appartamento','casa','hotel','agriturismo','hostel'];
-const STAY_TYPE_LABELS={bnb:'B&B',appartamento:'Appartamento',casa:'Casa vacanza',hotel:'Hotel',agriturismo:'Agriturismo',hostel:'Ostello'};
+const STAY_TYPES=['bnb','appartamento','casa','villa','hotel','residence','agriturismo','hostel','campeggio'];
+const STAY_TYPE_LABELS={bnb:'B&B / affittacamere / guest house',appartamento:'Appartamento turistico',casa:'Casa vacanza',villa:'Villa',hotel:'Hotel',residence:'Residence',agriturismo:'Agriturismo',hostel:'Ostello',campeggio:'Campeggio / glamping'};
 function canonicalStayType(v){
  const t=norm(v).replace(/[^a-z0-9& ]/g,'').trim();
  if(STAY_TYPES.includes(t))return t;
  if(/^(b&b|bed and breakfast|bed breakfast|affittacamere|guest ?house)$/.test(t))return 'bnb';
  if(/^appartamento/.test(t))return 'appartamento';
- if(/^(casa|casa vacanza|case vacanza|villa|holiday home|vacation rental)/.test(t))return 'casa';
+ if(/^villa/.test(t))return 'villa';
+ if(/^(casa|casa vacanza|case vacanza|holiday home|vacation rental)/.test(t))return 'casa';
+ if(/^(residence|residenza turistica|aparthotel)/.test(t))return 'residence';
+ if(/^(campeggio|camping|glamping)/.test(t))return 'campeggio';
  if(/^hotel/.test(t))return 'hotel';
  if(/^agriturismo/.test(t))return 'agriturismo';
  if(/^(ostello|hostel)/.test(t))return 'hostel';
@@ -1465,6 +1478,9 @@ function externalStayType(x){
  if(/agriturismo/.test(hay))return 'agriturismo';
  if(/\b(ostello|hostel)\b/.test(hay)||/hostelworld/.test(hay))return 'hostel';
  if(/bed and breakfast|bed & breakfast|\bb&b\b|affittacamere/.test(hay))return 'bnb';
+ if(/campeggio|camping|glamping/.test(hay))return 'campeggio';
+ if(/\bresidence\b|aparthotel|residenza turistica/.test(hay))return 'residence';
+ if(/\bvilla\b/.test(norm(x.title||'')))return 'villa';
  if(/casa vacanza|case vacanza|holiday home|vacation home/.test(hay))return 'casa';
  if(/\bhotel\b/.test(norm(x.title||'')))return 'hotel';
  if(/\bappartamento\b|\bapartment\b/.test(hay))return 'appartamento';
@@ -1481,7 +1497,7 @@ function stayDistanceKm(text){
  if(mm){const n=parseInt(mm[1],10);if(n>=20&&n<=20000)return Math.round(n/100)/10;}
  return null;
 }
-const STAY_TYPE_KW={bnb:'bed and breakfast',appartamento:'appartamento affitto breve',casa:'casa vacanza',hotel:'hotel',agriturismo:'agriturismo',hostel:'ostello hostel'};
+const STAY_TYPE_KW={bnb:'bed and breakfast affittacamere guest house',appartamento:'appartamento turistico affitto breve',casa:'casa vacanza',villa:'villa vacanza',hotel:'hotel',residence:'residence aparthotel',agriturismo:'agriturismo',hostel:'ostello hostel',campeggio:'campeggio glamping camping'};
 function stayQueries(city,country,type){
  const countryEn=COUNTRY_EN[norm(country)]||country||'',cityEn=ALIAS[norm(city)]||city;
  const kw=STAY_TYPE_KW[type]||'bed and breakfast casa vacanza';
@@ -1521,7 +1537,11 @@ function withStayParams(url,checkIn,checkOut,guests,party){
 const fetchStayItems=(queries,city,country)=>fetchExternalItems(queries,{includeDomains:true,maxQueries:5,numResults:10,validator:it=>isStayListing(it,city,country)});
 const stayCache=new Map();
 const AMENITY_SYN={'wifi':/wi-?fi|internet/i,'aria condizionata':/aria condizionata|air conditioning|climatizz/i,'piscina':/piscina|pool/i,'vista mare':/vista mare|sea view|ocean view/i,'parcheggio':/parcheggio|parking/i,'self check-in':/self check|check-in autonomo/i,'animali':/animali|pets? (allowed|welcome)|pet friendly/i,'cancellazione gratuita':/cancellazione gratuita|free cancellation/i,'accessibilita':/accessibil|senza barriere|wheelchair|step-free|ascensore/i,'animali ammessi':/animali ammessi|pets? (allowed|welcome)|pet friendly/i};
-function hasAmenities(text,amenities){return (amenities||[]).every(a=>{const re=AMENITY_SYN[norm(a)];return re?re.test(text||''):norm(text).includes(norm(a))})}
+function amenityState(text,a){const t=norm(text);const re=AMENITY_SYN[norm(a)];
+ const neg=new RegExp('\\b(non|no|senza|not|without)\\s+(?:\\w+\\s+){0,3}'+(norm(a)==='animali'||norm(a)==='animali ammessi'?'animali|pets':norm(a).replace(/ /g,'\\s+'))+'|'+(norm(a)==='animali'||norm(a)==='animali ammessi'?'animali non ammessi|pets not allowed|no pets':norm(a).replace(/ /g,'\\s+')+'\\s+(non disponibile|not available)'),'i');
+ if(neg.test(t))return 'contrary';
+ return (re?re.test(text||''):t.includes(norm(a)))?'known':'unknown';}
+function hasAmenities(text,amenities){return (amenities||[]).every(a=>amenityState(text,a)==='known')}
 async function searchStays(q,deps){
  deps=deps||{};
  const gv=k=>((q.get?q.get(k):q[k])||'').toString();
@@ -1538,6 +1558,9 @@ async function searchStays(q,deps){
  const guests=Math.min(16,(adults||0)+children||guestsIn);
  const party={adults:adults||guests||2,children};
  const budgetMax=parseItalianAmount(gv('budgetMax'))||0;
+ const budgetMin=parseItalianAmount(gv('budgetMin'))||0;
+ const region=gv('region').slice(0,80).trim();
+ const province=gv('province').slice(0,80).trim();
  const sort=gv('sort');
  const ratingMin=Math.max(0,parseItalianAmount(gv('ratingMin'))||0);
  const distanceMaxKm=Math.max(0,parseItalianAmount(gv('distanceMaxKm'))||0);
@@ -1548,16 +1571,24 @@ async function searchStays(q,deps){
  if(!country&&city)country=CITY_COUNTRY[norm(city)]||'';
  const dateRe=/^\d{4}-\d{2}-\d{2}$/;
  const todayRome=new Intl.DateTimeFormat('en-CA',{timeZone:'Europe/Rome'}).format(new Date());
- if((checkIn&&!dateRe.test(checkIn))||(checkOut&&!dateRe.test(checkOut))||(checkIn&&!checkOut)||(!checkIn&&checkOut)||(checkIn&&checkOut<=checkIn)||(checkIn&&checkIn<todayRome))
+ const validDate=d=>{if(!dateRe.test(d))return false;const x=new Date(d+'T00:00:00Z');return !isNaN(x)&&x.toISOString().slice(0,10)===d};
+ const nightsRaw=(checkIn&&checkOut)?Math.round((Date.parse(checkOut)-Date.parse(checkIn))/86400000):0;
+ if((budgetMin&&budgetMax&&budgetMin>budgetMax)||ratingMin>10||distanceMaxKm>500||bedroomsMin>20)
+  return{error:'Filtri non validi: controlla budget min/max, valutazione, distanza e camere.',results:[],alternatives:[],diagnostics:{rawCount:0,keptCount:0,filterStats:{},sources:{},summary:{reason:'invalid-filters'}}};
+ if((checkIn&&!validDate(checkIn))||(checkOut&&!validDate(checkOut))||(checkIn&&!checkOut)||(!checkIn&&checkOut)||(checkIn&&checkOut<=checkIn)||(checkIn&&checkIn<todayRome)||nightsRaw>365)
   return{error:'Date non valide: scegli check-in da oggi in poi e check-out dopo il check-in.',results:[],diagnostics:{rawCount:0,keptCount:0,filterStats:{},sources:{}}};
  const nights=checkIn?Math.round((Date.parse(checkOut)-Date.parse(checkIn))/86400000):0;
  // 1) Soggiorni OM: filtri veri (città, tipo struttura, capienza, budget,
  // date bloccate, notti minime). Totale vero solo con date scelte.
  const om=(APP._store().listings||[]).filter(L=>L.operation==='soggiorno'&&APP.isLiveListing(L))
+  .filter(L=>!country||!L.country||norm(L.country)===norm(country))
   .filter(L=>!city||norm(L.city)===norm(city)||wordIn(L.city+' '+L.zone,city))
   .filter(L=>!type||(L.stayType||canonicalStayType(L.type)||'')===type)
   .filter(L=>!guests||(L.maxGuests||0)>=guests)
   .filter(L=>!budgetMax||L.price<=budgetMax)
+  .filter(L=>!budgetMin||L.price>=budgetMin)
+  .filter(L=>!region||wordIn([L.region,L.zone,L.address,L.city].filter(Boolean).join(' '),region))
+  .filter(L=>!province||wordIn([L.province,L.zone,L.address,L.city].filter(Boolean).join(' '),province))
   .filter(L=>!nights||(nights>=(L.minNights||1)&&APP.stayAvailable(L,checkIn,checkOut)))
   .filter(L=>!bedroomsMin||(L.bedrooms||0)>=bedroomsMin)
   .filter(L=>!pets||L.petsAllowed===true||/animali ammessi|pet friendly/i.test((L.houseRules||'')+' '+(L.features||[]).join(' ')))
@@ -1581,17 +1612,17 @@ async function searchStays(q,deps){
  const fstats={duplicates:0,notStayListing:0,knownContrary:0};
  if(city){
   const fetchRaw=async(typeQ)=>{
-   const key=[norm(city),norm(country),typeQ].join('|');
+   const key=[norm(city),norm(province),norm(region),norm(country),typeQ].join('|');
    const hit=deps.fetchItems?null:stayCache.get(key);
    if(hit&&Date.now()-hit.t<(hit.ttl||SEARCH_CACHE_MS)){
     return{raw:hit.v,diagnostics:hit.diagnostics||null,cache:hit.negative?'negative-hit':'hit'};}
-   const raw=await (deps.fetchItems?deps.fetchItems(stayQueries(city,country,typeQ)):fetchStayItems(stayQueries(city,country,typeQ),city,country));
+   const dest=[city,province,region].filter(Boolean).join(' ');const raw=await (deps.fetchItems?deps.fetchItems(stayQueries(dest,country,typeQ)):fetchStayItems(stayQueries(dest,country,typeQ),city,country));
    const list=raw||[];
    // Cache lunga SOLO se almeno una scheda è valida; grezzi inutilizzabili
    // (o zero) = cache negativa 5 minuti, mai 6 ore di spazzatura.
    const valid=list.filter(it=>isStayListing(it,city,country)).length;
    if(!deps.fetchItems)stayCache.set(key,{t:Date.now(),v:list,diagnostics:list.diagnostics||null,
-    ttl:valid?SEARCH_CACHE_MS:NEGATIVE_CACHE_MS,negative:!valid});
+    ttl:valid?SEARCH_CACHE_MS:((list.diagnostics&&Object.values(list.diagnostics.sources||{}).some(x=>['empty','filtered-zero'].includes(x.state)))?NEGATIVE_CACHE_SHORT_MS:NEGATIVE_CACHE_MS),negative:!valid});
    return{raw:list,diagnostics:list.diagnostics||null,cache:'miss'};
   };
   const collect=(raw)=>{
@@ -1617,7 +1648,12 @@ async function searchStays(q,deps){
   const enriched=[];let idx=0;
   async function worker(){while(idx<items.length){const it=items[idx++]
    let image=pickImageUrl(it.image||'',it.url),desc=it.description||'';
-   if(!deps.fetchItems&&(!image||desc.length<40||!nightlyPrice(it.title+' '+desc).pricePerNight)){try{const r=await fetch(it.url,{headers:{'user-agent':'Mozilla/5.0'},signal:AbortSignal.timeout(3000)});const h=(await r.text()).slice(0,400000);const metas=[...h.matchAll(/<meta[^>]+>/gi)].map(m=>m[0]);const meta=k=>{const m=metas.find(x=>new RegExp('(property|name)=["\']'+k+'["\']','i').test(x));return m?dec((m.match(/content=["\']([^"\']+)/i)||[])[1]||''):''};image=image||extractPageImage(h,it.url);desc=meta('og:description')||desc}catch(e){}}
+   if(!deps.fetchItems&&(!image||desc.length<40||!nightlyPrice(it.title+' '+desc).pricePerNight)){try{
+   const eu=new URL(it.url);const eh=eu.hostname.toLowerCase();
+   if(eu.protocol!=='https:'||/^(localhost|127\.|10\.|192\.168\.|172\.(1[6-9]|2\d|3[01])\.|169\.254\.|\[?::1)/.test(eh))throw new Error('blocked-enrichment-url');
+   const r=await fetch(it.url,{headers:{'user-agent':'Mozilla/5.0'},signal:AbortSignal.timeout(3000),redirect:'manual'});
+   if(r.status>=300&&r.status<400)throw new Error('blocked-enrichment-redirect');
+   const h=(await r.text()).slice(0,400000);const metas=[...h.matchAll(/<meta[^>]+>/gi)].map(m=>m[0]);const meta=k=>{const m=metas.find(x=>new RegExp('(property|name)=["\']'+k+'["\']','i').test(x));return m?dec((m.match(/content=["\']([^"\']+)/i)||[])[1]||''):''};image=image||extractPageImage(h,it.url);const og=meta('og:description');desc=[desc,og].filter(Boolean).join(' ')}catch(e){}}
    const all=it.title+' '+desc,np=nightlyPrice(all);
    const totalEstimate=(nights&&np.pricePerNight)?Math.round(nights*np.pricePerNight*100)/100:0;
    const dist=stayDistanceKm(all);
@@ -1627,7 +1663,7 @@ async function searchStays(q,deps){
     totalEstimate,totalPrice:totalEstimate||null,
     totalNote:totalEstimate?'Totale stimato: prezzo a notte della fonte × '+nights+' notti; pulizie, tasse e disponibilità da verificare sul sito originale.'
       :(nights?'Totale non calcolabile: prezzo a notte non indicato nella fonte, verifica sul sito originale.':'Scegli le date per stimare il totale dal prezzo a notte della fonte.'),
-    maxGuests:stayGuestsOf(all),rating:stayRatingOf(all),distanceKm:dist,
+    maxGuests:stayGuestsOf(all),rating:stayRatingInfo(all).rating,ratingScale:stayRatingInfo(all).ratingScale,rating10:stayRatingInfo(all).rating10,distanceKm:dist,
     distanceNote:dist!=null?'Distanza dichiarata nella fonte.':'Distanza dal centro non indicata nella fonte.',
     source:new URL(it.url).hostname.replace(/^www\./,'')});
   }}
@@ -1640,21 +1676,21 @@ async function searchStays(q,deps){
    const bed=bedroomsOf(r);r.bedrooms=bed||null;
    if(bedroomsMin){if(bed&&bed<bedroomsMin){fstats.knownContrary++;return null} if(bed)known.push('camere');else unknown.push('camere min '+bedroomsMin);}
    if(type){if(r.stayType&&r.stayType!==type){fstats.knownContrary++;return null} if(r.stayType)known.push('tipo struttura');else unknown.push('tipo struttura');}
-   if(ratingMin){if(r.rating&&r.rating<ratingMin){fstats.knownContrary++;return null} if(r.rating)known.push('valutazione');else unknown.push('valutazione');}
+   if(ratingMin){const want10=ratingMin<=5?ratingMin*2:ratingMin;if(r.rating10&&r.rating10<want10){fstats.knownContrary++;return null} if(r.rating)known.push('valutazione');else unknown.push('valutazione');}
    if(distanceMaxKm){if(r.distanceKm!=null&&r.distanceKm>distanceMaxKm){fstats.knownContrary++;return null} if(r.distanceKm!=null)known.push('distanza');else unknown.push('distanza');}
    const checks=[];
    if(pets)checks.push(['animali ammessi','animali ammessi']);
    if(freeCancellation)checks.push(['cancellazione gratuita','cancellazione gratuita']);
    if(accessibility)checks.push(['accessibilita','accessibilità']);
    amenities.forEach(a=>{if(!checks.some(c=>norm(c[0])===norm(a)))checks.push([a,a])});
-   for(const [key,label] of checks){if(hasAmenities(text,[key]))known.push(label);else unknown.push(label);}
-   if(budgetMax&&!r.pricePerNight)unknown.push('prezzo a notte');
+   for(const [key,label] of checks){const st=amenityState(text,key);if(st==='contrary'){fstats.knownContrary++;return null} if(st==='known')known.push(label);else unknown.push(label);}
+   if((budgetMax||budgetMin)&&!r.pricePerNight)unknown.push('prezzo a notte');
    if(guests&&!r.maxGuests)unknown.push('capienza ospiti');
    r.knownFilters=[...new Set(known)];r.unknownFilters=[...new Set(unknown)];
    r.filterNote=unknown.length?'Da verificare sul sito originale: '+r.unknownFilters.join(', ')+'.':'Filtri richiesti indicati nella scheda esterna.';
    return r;
   }).filter(Boolean)
-   .filter(r=>{const bad=(guests&&r.maxGuests&&r.maxGuests<guests)||(budgetMax&&r.pricePerNight&&r.pricePerNight>budgetMax);if(bad)fstats.knownContrary++;return !bad})
+   .filter(r=>{const bad=(guests&&r.maxGuests&&r.maxGuests<guests)||(budgetMax&&r.pricePerNight&&r.pricePerNight>budgetMax)||(budgetMin&&r.pricePerNight&&r.pricePerNight<budgetMin);if(bad)fstats.knownContrary++;return !bad})
    .sort((a,b)=>(a.unknownFilters.length-b.unknownFilters.length));
  }
  diag.keptCount=external.length;
@@ -1675,7 +1711,17 @@ async function searchStays(q,deps){
   externalKnownMatch:external.filter(r=>r.knownFilters&&r.knownFilters.length).length,
   sortUnknown,rule:'dato noto contrario escluso; dato ignoto mantenuto, dichiarato da verificare e ordinato in fondo'};
  diag.filterStats=filterStats;
- return{city,country,type,checkIn,checkOut,guests,adults:party.adults,children,nights,budgetMax:budgetMax||null,bedroomsMin:bedroomsMin||null,
+ const alternatives=results.length?[]:[
+  ...(checkIn?[{kind:'dates',label:'Prova date differenti',change:'Sposta check-in/check-out: la disponibilità esterna va verificata sul portale.'}]:[]),
+  {kind:'nearby',label:'Prova località vicine',change:'Allarga la destinazione a comuni o zone vicine a '+(city||'questa destinazione')+'.'},
+  ...(budgetMax?[{kind:'budget',label:'Aumenta il budget',change:'Budget max attuale '+budgetMax+' a notte: prova un tetto più alto.'}]:[{kind:'budget',label:'Imposta o modifica il budget',change:'Prova con un budget a notte diverso.'}]),
+  ...(type?[{kind:'type',label:'Altre tipologie',change:'Rimuovi il filtro tipo struttura ('+(STAY_TYPE_LABELS[type]||type)+').'}]:[]),
+  ...(amenities.length?[{kind:'services',label:'Riduci i servizi richiesti',change:'Togli uno o più servizi: '+amenities.join(', ')+'.'}]:[]),
+ ];
+ diag.summary={internalOm:om.length,externalKept:external.length,
+  reason:!city?'destination-missing':results.length?'ok':(!om.length&&external.length===0?'no-internal-and-no-usable-external':'filtered-zero'),
+  sources:Object.fromEntries(Object.entries(diag.sources||{}).map(([k,v])=>[k,{state:v.state,http:v.http||0,rawCount:v.rawCount||0,keptCount:v.keptCount||0}]))};
+ return{city,country,region:region||null,province:province||null,type,checkIn,checkOut,guests,adults:party.adults,children,nights,budgetMin:budgetMin||null,budgetMax:budgetMax||null,bedroomsMin:bedroomsMin||null,alternatives,
   ratingMin:ratingMin||null,distanceMaxKm:distanceMaxKm||null,sort:sort||null,
   sortNote:sort?(sortUnknown?sortUnknown+' schede senza il dato di ordinamento: mostrate in fondo, dato da verificare.':'Ordinamento sui dati dichiarati nelle schede.'):'',
   amenities,pets,freeCancellation,accessibility,filterStats,
@@ -1739,6 +1785,14 @@ if(require.main===module){
 const server=http.createServer(async(req,res)=>{
  const u=new URL(req.url,'http://x');
  const json=(code,obj)=>{res.writeHead(code,{'content-type':'application/json','cache-control':(u.pathname==='/api/health'||u.pathname==='/api/stays')?'no-store':'public,max-age=300','x-content-type-options':'nosniff','x-frame-options':'SAMEORIGIN','referrer-policy':'strict-origin-when-cross-origin'});res.end(JSON.stringify(obj))};
+ if(u.pathname==='/api/admin/diagnostics'){
+  const token=process.env.OM_ADMIN_TOKEN||'';
+  if(!token||req.headers['x-om-admin']!==token){json(401,{error:'Diagnostica admin protetta: token admin richiesto.'});return}
+  json(200,{ok:true,generatedAt:new Date().toISOString(),health:healthDiagnostics(),
+   sources:{exa:{...exaStatus,configured:!!process.env.EXA_API_KEY},brave:{...braveStatus,configured:!!process.env.BRAVE_API_KEY},bing:{state:'no-key-required',configured:true,note:'Bing RSS pubblico: qualità generica possibile, risultati filtrati.'},tavily:{...tavilyStatus,configured:!!process.env.TAVILY_API_KEY}},
+   lastExternalDiagnostics:lastExternalDiagnostics||null,
+   caches:{searchEntries:cache.size,stayEntries:stayCache.size},
+   note:'Nessuna chiave o credenziale esposta: solo stati, HTTP e conteggi.'});return}
  if(u.pathname==='/api/health'){json(200,healthDiagnostics());return}
  if(u.pathname==='/api/zones'){const city=(u.searchParams.get('city')||'').slice(0,80);json(200,{city,country:CITY_COUNTRY[norm(city)]||'',zones:zonesFor(city),generic:!ZONES[norm(city)]});return}
  if(u.pathname==='/api/ai-parse'){const q=u.searchParams.get('q')||'';let prev=null;try{prev=JSON.parse((u.searchParams.get('prev')||'').slice(0,2000)||'null')}catch(e){}
@@ -1841,4 +1895,4 @@ const server=http.createServer(async(req,res)=>{
 });
 APP.init().then(r=>{console.log('OM store',JSON.stringify(r));if(r.failClosed){console.error('OM fail-closed: database configurato ma non caricato, server non avviato');process.exit(1)}server.listen(process.env.PORT||3000);});
 }
-module.exports={AI,APP,slugify,listingSlug,listingPath,cityInventory,sitemapXml,healthDiagnostics,breadcrumbLd,fetchExternalItems,externalDiagnostics,externalSourceState,externalNote,parseItalianAmount,isSingleStayUrl,isGenericZone,canonicalStayType,externalStayType,stayDistanceKm,STAY_TYPES,STAY_TYPE_LABELS,_stayCache:stayCache,_searchCache:cache,NEGATIVE_CACHE_MS,NEGATIVE_CACHE_SHORT_MS,SEARCH_CACHE_MS,getTavilyStatus:()=>tavilyStatus,getBraveStatus:()=>braveStatus,getExaStatus:()=>exaStatus,parseBraveResults,parseExaResults,norm,wordIn,priceNum,priceInfo,priceCandidates,currencyOf,sqmNum,roomsNum,roomsInfo,isListing,isCategoryPage,search,applySearchFilters,searchFiltersFromQuery,omSearchResults,energyClassOfText,conditionOfText,furnishedOfText,zonesFor,CITY_COUNTRY,ALIAS,PORTALS_BY_COUNTRY,searchStays,hasAmenities,isStayListing,nightlyPrice,stayGuestsOf,stayRatingOf,stayQueries,portalSearchLinks,withStayParams,cleanListingTitle,cleanListingText,truncateClean,cityMismatch,cityMatchState,dedupeSearchResults,pickImageUrl,extractPageImage,listingKind,rankSearchResults,priceFmt,currencySymbol,groupNum,priceStats,bathsNum,floorNum,filterSearchResults,haversineKm,listingsInArea,extractGeo};
+module.exports={AI,APP,slugify,listingSlug,listingPath,cityInventory,sitemapXml,healthDiagnostics,breadcrumbLd,fetchExternalItems,fetchErrorState,externalDiagnostics,externalSourceState,externalNote,parseItalianAmount,isSingleStayUrl,isGenericZone,canonicalStayType,externalStayType,stayDistanceKm,STAY_TYPES,STAY_TYPE_LABELS,_stayCache:stayCache,_searchCache:cache,NEGATIVE_CACHE_MS,NEGATIVE_CACHE_SHORT_MS,SEARCH_CACHE_MS,getTavilyStatus:()=>tavilyStatus,getBraveStatus:()=>braveStatus,getExaStatus:()=>exaStatus,parseBraveResults,parseExaResults,norm,wordIn,priceNum,priceInfo,priceCandidates,currencyOf,sqmNum,roomsNum,roomsInfo,isListing,isCategoryPage,search,applySearchFilters,searchFiltersFromQuery,omSearchResults,energyClassOfText,conditionOfText,furnishedOfText,zonesFor,CITY_COUNTRY,ALIAS,PORTALS_BY_COUNTRY,searchStays,hasAmenities,amenityState,stayRatingInfo,isStayListing,nightlyPrice,stayGuestsOf,stayRatingOf,stayQueries,portalSearchLinks,withStayParams,cleanListingTitle,cleanListingText,truncateClean,cityMismatch,cityMatchState,dedupeSearchResults,pickImageUrl,extractPageImage,listingKind,rankSearchResults,priceFmt,currencySymbol,groupNum,priceStats,bathsNum,floorNum,filterSearchResults,haversineKm,listingsInArea,extractGeo};

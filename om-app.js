@@ -257,7 +257,7 @@
     set('pbCondition', L.condition || '');
     set('pbFurnished', L.furnished === true ? '1' : L.furnished === false ? '0' : '');
     set('pbVideoUrl', L.videoUrl); set('pbFloorplanUrl', L.floorplanUrl); set('pbTour360Url', L.tour360Url); set('pbVisitUrl', L.visitExternalUrl); if ($('pbRemoteVisit')) $('pbRemoteVisit').checked = L.remoteVisit === true;
-    set('pbCin', L.cin); set('pbStayType', L.stayType || ({ 'B&B': 'bnb', Appartamento: 'appartamento', 'Casa vacanza': 'casa', Hotel: 'hotel', Agriturismo: 'agriturismo', Ostello: 'hostel' }[L.type] || 'bnb')); syncPublishOp(); set('pbGuests', L.maxGuests); set('pbBeds', L.beds);
+    set('pbCin', L.cin); set('pbStayType', L.stayType || ({ 'B&B': 'bnb', Appartamento: 'appartamento', 'Casa vacanza': 'casa', Villa: 'villa', Hotel: 'hotel', Residence: 'residence', Agriturismo: 'agriturismo', Ostello: 'hostel', 'Campeggio / glamping': 'campeggio' }[L.type] || 'bnb')); syncPublishOp(); set('pbGuests', L.maxGuests); set('pbBeds', L.beds);
     set('pbCleaning', L.cleaningFee); set('pbTax', L.touristTaxPerPersonNight);
     set('pbMinNights', L.minNights); set('pbCheckIn', L.checkIn); set('pbCheckOut', L.checkOut);
     set('pbRules', L.houseRules); set('pbCancellation', L.cancellation); set('pbCancellationPolicy', L.cancellationPolicy || 'moderata');
@@ -1240,6 +1240,10 @@
     const q = new URLSearchParams({ guests: String(guests), adults: String(adults), children: String(children) });
     if (city) q.set('city', city);
     const budgetNum = parseItalianAmount(budget); if (budgetNum) q.set('budgetMax', String(budgetNum));
+    if ($('stBudgetMin') && $('stBudgetMin').value.trim()) { const bm = parseItalianAmount($('stBudgetMin').value); if (bm) q.set('budgetMin', String(bm)); }
+    if ($('stRegion') && $('stRegion').value.trim()) q.set('region', $('stRegion').value.trim());
+    if ($('stProvince') && $('stProvince').value.trim()) q.set('province', $('stProvince').value.trim());
+    if ($('stCountry') && $('stCountry').value.trim()) q.set('country', $('stCountry').value.trim());
     if ($('stRatingMin') && $('stRatingMin').value) q.set('ratingMin', $('stRatingMin').value);
     if ($('stDistanceMax') && $('stDistanceMax').value.trim()) { const dm = parseItalianAmount($('stDistanceMax').value); if (dm) q.set('distanceMaxKm', String(dm)); }
     if ($('stType') && $('stType').value) q.set('type', $('stType').value);
@@ -1268,7 +1272,7 @@
       box.innerHTML = d.results.length ? d.results.map(r => r.kind === 'om'
         ? card(r.listing, { nights, guests, checkIn: d.checkIn, stayTypeLabel: r.stayTypeLabel, rating: r.rating, distanceKm: r.distanceKm })
         : externalStayCard(r, { nights, guests })).join('')
-        : (city ? '<p class="lead">' + esc(d.note || ('Nessuna scheda soggiorno utilizzabile restituita dalle fonti per ' + city + ': non significa che non esistano soggiorni; prova i portali qui sopra o un’altra destinazione.')) + ' Sei un host? <a href="#" onclick="return window.omOpenPublish?window.omOpenPublish(\'soggiorno\',{role:\'host\'}):false"><b>Pubblica il tuo B&amp;B gratis su OM.</b></a></p>' : '');
+        : (city ? '<p class="lead">' + esc(d.note || ('Nessuna scheda soggiorno utilizzabile restituita dalle fonti per ' + city + ': non significa che non esistano soggiorni; prova i portali qui sopra o un’altra destinazione.')) + '</p>' + ((d.alternatives||[]).length ? '<div class="lead"><b>Alternative:</b><ul>' + d.alternatives.map(a=>'<li><b>'+esc(a.label)+'</b> — '+esc(a.change)+'</li>').join('') + '</ul></div>' : '') + '<p class="lead">Sei un host? <a href="#" onclick="return window.omOpenPublish?window.omOpenPublish(\'soggiorno\',{role:\'host\'}):false"><b>Pubblica il tuo B&amp;B gratis su OM.</b></a></p>' : '');
       bindCards(box);
     } catch (e) {
       if (head) { head.innerHTML = '<p class="lead"><b>Ricerca soggiorni non riuscita:</b> ' + esc(e.message) + ' Riprova tra poco.</p>'; head.scrollIntoView({ behavior: 'smooth', block: 'start' }); }
