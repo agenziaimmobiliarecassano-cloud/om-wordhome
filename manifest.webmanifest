@@ -21,5 +21,28 @@
       "type": "image/png",
       "purpose": "any maskable"
     }
+  ],
+  "id": "/",
+  "categories": [
+    "business",
+    "lifestyle",
+    "travel"
+  ],
+  "shortcuts": [
+    {
+      "name": "Case nel mondo",
+      "short_name": "Estate",
+      "url": "/estate"
+    },
+    {
+      "name": "Soggiorni",
+      "short_name": "Stay",
+      "url": "/stay"
+    },
+    {
+      "name": "Primi operatori",
+      "short_name": "Pubblica",
+      "url": "/primi-operatori"
+    }
   ]
 }
