@@ -103,5 +103,65 @@ eq('extra non e prezzo notte', SRV.nightlyPrice('Pulizie extra €50 a notte').p
 has('UI soggiorni priceNote', omapp, 'r.priceNote');
 has('UI soggiorni prezzo assente', omapp, 'Prezzo non indicato nella fonte');
 
+
+// 8 Collaudo conclusivo 6846c7a: hero rosa, Assistente coperto
+has('hero senza banda rosa destra', index, 'rgba(5,10,20,.42)),url(/hero-om.svg)');
+lacks('hero niente overlay rosso .28', index, 'rgba(227,6,19,.28)');
+has('hero contenuto sopra sfondo', index, '.hero .in{position:relative;z-index:2}');
+has('hero chip cliccabili z-index', index, '.hero .chips button{position:relative;z-index:4;pointer-events:auto');
+has('hero chip touch 44px', index, 'min-height:44px;background:rgba(5,10,20,.72)');
+has('assistente sopra cookie z130', index, '#omAssistant{z-index:130!important;pointer-events:auto}');
+has('assistente inline z130', index, 'id="omAssistant" style="position:fixed;right:14px;bottom:14px;z-index:130;');
+has('assistente pannello scroll cliccabile', index, '#omAssistant #asstPanel{position:relative;z-index:3;pointer-events:auto');
+has('assistente link cliccabili', index, '#omAssistant #asstPanel a,#omAssistant #asstPanel button{position:relative;z-index:4;pointer-events:auto}');
+has('assistente hidden vero', index, '#omAssistant #asstPanel[hidden]{display:none!important}');
+
+// 9 Molfetta aggregati residui esatti + dedupe Sant'Alfonso fonti diverse
+[
+  ['Molfetta — 80 risultati', 'https://vistocasa.it/molfetta', 'Molfetta'],
+  ['Molfetta - 80 risultati', 'https://vistocasa.it/case/molfetta', 'Molfetta'],
+  ['Risultati: 80 a Molfetta', 'https://vistocasa.it/molfetta', 'Molfetta'],
+  ['Nova Domus Immobiliare', 'https://portale.it/agenzia/nova-domus-immobiliare', 'Molfetta'],
+  ['Nova Domus Immobiliare', 'https://novadomus.example/', 'Molfetta'],
+  ['Annunci case in vendita a Molfetta', 'https://portale.it/annunci-case-molfetta', 'Molfetta'],
+  ['Annunci case in vendita', 'https://portale.it/annunci', 'Molfetta'],
+].forEach(([title, url, city]) => eq('aggregato residuo fuori: ' + title,
+  SRV.isCategoryPage({ title, url, description: city + ' Italia annunci prezzo mq via' }, city), true));
+eq('singolo brand agenzia resta',
+  SRV.isCategoryPage({ title: 'Trilocale in via Roma 10 a Molfetta - Nova Domus Immobiliare', url: 'https://portale.it/annunci/12345678', description: 'Molfetta 90 mq 3 locali' }, 'Molfetta'), false);
+const dupSA = SRV.dedupeSearchResults([
+  { title: "Quadrilocale Sant'Alfonso Molfetta", url: 'https://a.it/annunci/111', priceNum: 200000, roomsNum: 4, sqmNum: 90, image: '', description: 'Molfetta' },
+  { title: "Appartamento 4 locali zona Sant'Alfonso, Molfetta", url: 'https://b.it/annunci/222', priceNum: 200000, roomsNum: 4, sqmNum: 90, image: 'foto.jpg', description: 'Molfetta balcone' },
+  { title: "Bilocale Sant'Alfonso Molfetta", url: 'https://c.it/annunci/333', priceNum: 120000, roomsNum: 2, sqmNum: 55, image: '', description: 'altro immobile' },
+  { title: "Quadrilocale Sant'Alfonso Molfetta", url: 'https://d.it/annunci/444', priceNum: 210000, roomsNum: 4, sqmNum: 95, image: '', description: 'prezzo diverso' },
+]);
+eq('dedupe Sant Alfonso fonti diverse', dupSA.length, 3);
+ok('dedupe Sant Alfonso tiene foto', dupSA.some(r => r.image === 'foto.jpg'), dupSA);
+
+// 10 Verona Isola della Scala varianti formato + generico aggregatore
+[
+  'Trilocale a Isola della Scala (VR)',
+  'Vendita trilocale - Isola della Scala (VR)',
+  'Isola della Scala - trilocale in vendita',
+  'Appartamento in vendita Isola della Scala, Verona',
+  'Trilocale Isola della Scala, provincia di Verona',
+  'Casa in vendita a Isola della Scala vicino Verona',
+].forEach(title => eq('Isola fuori variante: ' + title,
+  SRV.cityMismatch({ title, description: 'Verona Italia 90 mq 3 locali' }, 'Verona'), 'isola della scala'));
+eq('Verona vero vicino Isola resta mismatch=false',
+  SRV.cityMismatch({ title: 'Trilocale a Verona vicino a Isola della Scala', description: 'Verona via Roma 90 mq' }, 'Verona'), false);
+eq('generico aggregatore Verona fuori',
+  SRV.isCategoryPage({ title: 'Annunci case in vendita a Verona', url: 'https://aggregatore.it/verona', description: 'Verona annunci' }, 'Verona'), true);
+eq('titolo generico Attivita commerciale aggregato fuori',
+  SRV.isCategoryPage({ title: 'Attività commerciale a Verona', url: 'https://aggregatore.it/attivita-commerciale-verona', description: 'Verona annunci commerciali' }, 'Verona'), true);
+
+// 11 Milano 3,5 vani: mai 5 locali
+eq('3,5 vani roomsNum', SRV.roomsNum('3,5 vani in via Monte di Pietà a Milano, 5 locali, 90 mq'), 3.5);
+eq('3,5 vani label', SRV.roomsInfo('Appartamento 3,5 vani via Monte di Pietà Milano').label, '3,5 vani');
+eq('3.5 vani punto roomsNum', SRV.roomsNum('3.5 vani Milano'), 3.5);
+eq('4 vani interi label', SRV.roomsInfo('4 vani a Milano').label, '4 vani');
+eq('trilocale resta 3 locali', SRV.roomsInfo('Trilocale in via Roma a Milano').label, '3 locali');
+has('scheda usa rooms label', require('fs').readFileSync(__dirname + '/server.js', 'utf8'), 'rooms:ri.label');
+
 console.log('\n' + pass + ' passati, ' + fail + ' falliti');
 process.exit(fail ? 1 : 0);

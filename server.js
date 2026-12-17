@@ -220,8 +220,15 @@ function sqmNum(s){
  for(const v of vals)for(const w of vals)if(v!==w&&String(v).endsWith(String(w))&&String(v).length>String(w).length)return w;
  return vals[0];
 }
-function roomsNum(s){
+function roomsInfo(s){
  s=norm(s);
+ // Vani decimali espliciti ("3,5 vani", live Milano via Monte di Pieta):
+ // sono il dato principale nel titolo; un "5 locali" da campi concatenati
+ // nella descrizione non deve vincerli. roomsNum resta 3.5 per i filtri.
+ const dv=s.match(/\b(\d{1,2})[,.](5)\s*(vani|locali|stanze)\b/);
+ if(dv){const n=parseInt(dv[1],10)+0.5;if(n>=1.5&&n<=20.5)return{n,label:String(n).replace('.',',')+' vani'}}
+ const iv=s.match(/\b(\d{1,2})\s+vani\b/);
+ if(iv&&iv.index<120){const n=parseInt(iv[1],10);if(n>=1&&n<=20)return{n,label:n+' vani'}}
  // Tipologia nominata (anche "tri-locale"): conta la PRIMA menzione, di
  // solito nel titolo. Prima vinceva sempre "monolocale" ovunque fosse nel
  // testo, anche in una dependance citata in descrizione (live Milano:
@@ -237,24 +244,25 @@ function roomsNum(s){
  const namedVals=distinct(named),explVals=distinct(expl);
  // Accordo tra tipologia ed esplicito: dato certo.
  const agree=namedVals.find(n=>explVals.includes(n));
- if(agree)return agree;
- if(named.length&&!expl.length)return namedVals.length===1?named[0].n:0;
+ if(agree)return{n:agree,label:agree+' locali'};
+ if(named.length&&!expl.length)return namedVals.length===1?{n:named[0].n,label:named[0].n+' locali'}:{n:0,label:''};
  if(expl.length&&!named.length){
-  if(explVals.length===1)return explVals[0];
+  if(explVals.length===1)return{n:explVals[0],label:explVals[0]+' locali'};
   // Espliciti in conflitto ("1 locali ... 7 locali", concatenazione campi):
   // dato dubbio = assente, mai il primo numero capitato.
-  return 0;
+  return{n:0,label:''};
  }
  if(named.length&&expl.length){
   // Conflitto tipologia/esplicito: vince la tipologia se e nel titolo
   // (inizio testo, dove "all" mette il titolo per primo); altrimenti
   // l'esplicito solo se univoco, senno assente.
-  if(expl[0].index<named[0].index)return explVals.length===1?explVals[0]:0;
-  if(named[0].index<90)return named[0].n;
-  return explVals.length===1?explVals[0]:0;
+  if(expl[0].index<named[0].index)return explVals.length===1?{n:explVals[0],label:explVals[0]+' locali'}:{n:0,label:''};
+  if(named[0].index<90)return{n:named[0].n,label:named[0].n+' locali'};
+  return explVals.length===1?{n:explVals[0],label:explVals[0]+' locali'}:{n:0,label:''};
  }
- return 0;
+ return{n:0,label:''};
 }
+function roomsNum(s){return roomsInfo(s).n}
 // --- Pulizia testi schede esterne (audit Milano 2026-12-17) ---
 // Gli highlights dei portali arrivano grezzi: suffissi del portale, "Vedi
 // mappa", rate mensili in vendita, telefoni agenzia, cancelletti,
@@ -529,6 +537,20 @@ function isCategoryPage(x,city){
    &&!/(for sale|for rent|to rent|in vendita|in affitto|bedroom|locali|mq|m2|\d)/.test(title)
    &&(descPlural||new RegExp('\\b('+pluralEn+'|city|tower|towers|heights|village|community|gardens|district|estate|residences?|developments?|properties)$').test(title)))return true;
  if(/^\d+\s+annunci\b/.test(title)||/\b\d{2,}\s+annunci\b/.test(title)||/\btutti gli annunci\b/.test(title))return true;
+ // Generici collaudo conclusivo: "Annunci case in vendita (a Molfetta)",
+ // "Molfetta - 80 risultati" anche con separatori/spazi diversi.
+ if(/^annunci\b[^|]{0,60}\b(case|appartamenti|immobili|ville|in vendita|in affitto)\b/.test(title)&&!hasAddress)return true;
+ if(/^(attivita commerciale|locali commerciali|immobili commerciali|negozi|uffici)(\s+(a|in)\s+[a-z ]+)?$/.test(title)&&!hasAddress&&!/(mq|m2|locali|vani)/.test(title))return true;
+ if(/\b(risultati|annunci trovati|immobili trovati)\s*[:\-]?\s*\d+\b/.test(title)&&!hasAddress)return true;
+ if(/\b\d[\d.,]*\s*(risultati|annunci trovati|immobili trovati)\b/.test(title)&&!hasAddress)return true;
+ // Pagina agenzia brand: "Nova Domus Immobiliare" senza tipologia,
+ // indirizzo, mq/locali nel titolo; URL /agenzia/... singolare incluso.
+ // Singolo vero brandizzato ("Trilocale via Roma - Nova Domus Immobiliare") resta.
+ const singleType=/\b(mono|bi|tri|quadri)[\s-]?local[ei]\b|\b(appartamento|villa|attico|loft|negozio|ufficio|capannone|terreno|box)\b/.test(title);
+ if(/\/(agenzia|agenzie|agency|agencies|immobiliare|real-estate-agency)(\/|$|[-.])/.test(path)&&!singleType&&!hasAddress)return true;
+ if(!singleType&&!hasAddress&&!/(mq|m2|locali|vani|\d{2,})/.test(title)
+   &&/\b(immobiliare|real estate|properties|agenzia immobiliare|immobiliari)\s*$/.test(title))return true;
+ if(/\b(pagina agenzia|annunci dell agenzia|immobili dell agenzia|tutti gli immobili|profilo agenzia)\b/.test(title+' '+desc.slice(0,200))&&!singleType&&!hasAddress)return true;
  // Aggregati collaudo finale: "80 risultati", "19 immobili", pagine
  // agenzie, "Vacanze a Milano" generico. Singolo vero con indirizzo resta.
  if(!hasAddress&&/\b\d[\d.,]*\s+(risultati|immobili|annunci|properties|results|homes|houses|case|appartamenti|soluzioni)\b/.test(title+' '+desc.slice(0,160)))return true;
@@ -588,12 +610,23 @@ function cityMismatch(x,city){
  const known=[...Object.keys(CITY_COUNTRY),...EXTRA_COMUNI].filter(k=>k&&k!==c&&k.length>=4).sort((a,b)=>b.length-a.length);
  for(const k of known){
   if(!wordIn(title,k))continue;
+  // Nome via, non comune: "via Roma 10 a Verona" resta Verona.
+  if(new RegExp('\\b(via|corso|viale|piazza|strada|lungomare|contrada)\\s+'+escRe(k)+'\\b').test(title)
+     &&!new RegExp('\\b(a|in|comune di)\\s+'+escRe(k)+'\\b').test(title))continue;
   // Il comune diverso è nel titolo: la città cercata vale solo se è
   // anch'essa luogo esplicito nel titolo (non provincia/vicino/zona).
-  const searchedAsPlace=wordIn(title,c)&&!/provincia di|vicino a|near|zona|area|dintorni/.test(title);
   const otherExplicit=new RegExp('(^|[^a-z0-9])(a|in|di|comune di)?\\s*'+escRe(k)+'([^a-z0-9]|$)').test(title);
-  if(otherExplicit&&!searchedAsPlace)return k;
-  if(otherExplicit&&new RegExp('provincia di\\s+'+escRe(c)).test(title+' '+desc))return k;
+  if(!otherExplicit)continue;
+  // Citta cercata luogo esplicito PRIMA dell'altro comune, e altro comune
+  // solo come riferimento vicino/dintorni: singolo vero, resta.
+  const searchedPlace=new RegExp('\\b(a|in)\\s+'+escRe(c)+'\\b').exec(title);
+  const otherIdx=title.indexOf(k);
+  const otherAsNearby=new RegExp('\\b(vicino a|near|dintorni di|a pochi minuti da)\\s+'+escRe(k)+'\\b').test(title);
+  if(searchedPlace&&searchedPlace.index<otherIdx&&otherAsNearby)continue;
+  // Altri formati collaudo: "Isola della Scala - trilocale", "trilocale -
+  // Isola della Scala (VR)", "in vendita Isola della Scala, Verona":
+  // Verona nuda dopo virgola/provincia non rende l'annuncio veronese.
+  return k;
  }
  return false;
 }
@@ -612,6 +645,15 @@ function dedupeSearchResults(results){
   const tk=norm(r.title||'').replace(/[^a-z0-9 ]/g,'').replace(/\s+/g,' ').trim();
   const keys=[];
   if(tk.length>=12&&(r.priceNum||r.pricePerNight))keys.push('tp:'+tk+'|'+Math.round(r.priceNum||r.pricePerNight));
+  // Stesso immobile fonti diverse (collaudo Molfetta Sant'Alfonso):
+  // stesso prezzo + stessa via/zona nominata + stessi locali o mq.
+  const hay=norm((r.title||'')+' '+(r.description||''));
+  const loc=(hay.match(/\bsant\s*'?\s*([a-z]{3,})/)||[])[0]
+    ||(hay.match(/\b(via|corso|viale|piazza|strada|lungomare|contrada)\s+([a-z]+(?:\s+[a-z]+)?)/)||[])[0]
+    ||(hay.match(/\bzona\s+([a-z]+(?:\s+[a-z]+)?)/)||[])[0]||'';
+  const price=Math.round(r.priceNum||r.pricePerNight||0);
+  if(price&&loc&&(r.roomsNum||r.sqmNum))keys.push('loc:'+loc.replace(/[^a-z0-9]/g,'')+'|'+price+'|'+(r.roomsNum||'')+'|'+(r.sqmNum||''));
+  if(price&&loc&&r.roomsNum&&r.sqmNum)keys.push('loc2:'+loc.replace(/[^a-z0-9]/g,'')+'|'+price+'|'+r.roomsNum);
   const cu=canonUrl(r.url);if(cu)keys.push('url:'+cu);
   let hit=null;for(const k of keys)if(best.has(k)){hit=best.get(k);break}
   if(!hit){const entry={r,keys};for(const k of keys)best.set(k,entry);order.push(entry);continue}
@@ -802,7 +844,7 @@ async function search(q){
   // ("prezzo: 395.000 €"), mai una scelta a intuito tra due numeri nudi.
   const piDesc=priceInfo(ogDesc+' '+desc,{rent});
   if(piDesc.explicit&&piDesc.n&&(piDesc.currency||pi.currency)===(pi.currency||piDesc.currency))pi=piDesc;
-  const pn=pi.n,sn=sqmNum(all),rn=roomsNum(all),cur=pi.currency||currencyOf(all)||(isItaly?'EUR':'');
+  const pn=pi.n,sn=sqmNum(all),ri=roomsInfo(all),rn=ri.n,cur=pi.currency||currencyOf(all)||(isItaly?'EUR':'');
   desc=ogDesc&&ogDesc.length>desc.length?ogDesc:desc;
   const cleanTitle=cleanListingTitle(it.title,{rent});
   desc=truncateClean(cleanListingText(desc,{rent,title:cleanTitle,city,priceNum:pn}),420);
@@ -813,7 +855,7 @@ async function search(q){
   let pps=(pn&&sn)?Math.round(pn/sn):0;
   const PPS={EUR:[300,30000],USD:[300,60000],GBP:[300,60000],CHF:[300,60000],AED:[1000,200000],JPY:[50000,10000000],RUB:[10000,3000000],COP:[500000,50000000]};
   if(!rent&&PPS[cur]&&(pps<=PPS[cur][0]||pps>=PPS[cur][1]))pps=0;
-  results.push({title:cleanTitle,url:it.url,description:desc,image,kind,kindLabel:kind==='commerciale'?'Commerciale':'',cityMatch:cityMatchState({title:cleanTitle,description:desc},city),tour360Url:'',remoteVisit:null,contactAvailable:false,price:pn?priceFmt(pn,cur):'',priceNum:pn,currency:cur,sqm:sn?sn+' mq':'',sqmNum:sn,rooms:rn?rn+' locali':'',roomsNum:rn,eurMq:(cur==='EUR')?pps:0,pricePerSqm:pps,bathsNum:bathsNum(all),floorNum:floorNum(all),lat:geo.lat,lng:geo.lng,zoneMatched:zone?wordIn(all,zone):false,source:new URL(it.url).hostname.replace(/^www\./,'')});
+  results.push({title:cleanTitle,url:it.url,description:desc,image,kind,kindLabel:kind==='commerciale'?'Commerciale':'',cityMatch:cityMatchState({title:cleanTitle,description:desc},city),tour360Url:'',remoteVisit:null,contactAvailable:false,price:pn?priceFmt(pn,cur):'',priceNum:pn,currency:cur,sqm:sn?sn+' mq':'',sqmNum:sn,rooms:ri.label,roomsNum:rn,eurMq:(cur==='EUR')?pps:0,pricePerSqm:pps,bathsNum:bathsNum(all),floorNum:floorNum(all),lat:geo.lat,lng:geo.lng,zoneMatched:zone?wordIn(all,zone):false,source:new URL(it.url).hostname.replace(/^www\./,'')});
  }}
  await Promise.all(Array.from({length:12},worker));
  // Se la zona è scelta e ci sono abbastanza annunci di quella zona, mostra solo quelli; altrimenti tutti, con quelli di zona prima.
@@ -1259,4 +1301,4 @@ const server=http.createServer(async(req,res)=>{
 });
 APP.init().then(r=>{console.log('OM store',JSON.stringify(r));if(r.failClosed){console.error('OM fail-closed: database configurato ma non caricato, server non avviato');process.exit(1)}server.listen(process.env.PORT||3000);});
 }
-module.exports={AI,APP,fetchExternalItems,getTavilyStatus:()=>tavilyStatus,getBraveStatus:()=>braveStatus,getExaStatus:()=>exaStatus,parseBraveResults,parseExaResults,norm,wordIn,priceNum,priceInfo,priceCandidates,currencyOf,sqmNum,roomsNum,isListing,isCategoryPage,search,applySearchFilters,zonesFor,CITY_COUNTRY,ALIAS,PORTALS_BY_COUNTRY,searchStays,hasAmenities,isStayListing,nightlyPrice,stayGuestsOf,stayRatingOf,stayQueries,portalSearchLinks,withStayParams,cleanListingTitle,cleanListingText,truncateClean,cityMismatch,cityMatchState,dedupeSearchResults,pickImageUrl,extractPageImage,listingKind,rankSearchResults,priceFmt,currencySymbol,groupNum,priceStats,bathsNum,floorNum,filterSearchResults,haversineKm,listingsInArea,extractGeo};
+module.exports={AI,APP,fetchExternalItems,getTavilyStatus:()=>tavilyStatus,getBraveStatus:()=>braveStatus,getExaStatus:()=>exaStatus,parseBraveResults,parseExaResults,norm,wordIn,priceNum,priceInfo,priceCandidates,currencyOf,sqmNum,roomsNum,roomsInfo,isListing,isCategoryPage,search,applySearchFilters,zonesFor,CITY_COUNTRY,ALIAS,PORTALS_BY_COUNTRY,searchStays,hasAmenities,isStayListing,nightlyPrice,stayGuestsOf,stayRatingOf,stayQueries,portalSearchLinks,withStayParams,cleanListingTitle,cleanListingText,truncateClean,cityMismatch,cityMatchState,dedupeSearchResults,pickImageUrl,extractPageImage,listingKind,rankSearchResults,priceFmt,currencySymbol,groupNum,priceStats,bathsNum,floorNum,filterSearchResults,haversineKm,listingsInArea,extractGeo};
