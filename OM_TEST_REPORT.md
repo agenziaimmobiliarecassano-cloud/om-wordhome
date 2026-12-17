@@ -95,3 +95,14 @@ Esiti controlli post-deploy:
 - Diagnostica residua da correggere: `diagnostics.duplicatesRemoved` è calcolato come schede arricchite meno schede finali, quindi nelle prove budget/tipo include anche esclusioni da filtro stretto e non solo duplicati rimossi. Non altera i risultati, ma l'etichetta diagnostica è fuorviante.
 - Inventario OM resta 0: ricerca interna/prenotazione OM non collaudabile con strutture reali finché nessun host pubblica.
 - Dopo aggiornamento report: `npm run check` OK, `npm test` 1.348 passati, 0 falliti, 17 file. Nessun push in questo blocco.
+
+## Correzioni difetti mobile live a0f279e/3e670d7 — 2026-12-17
+Correzioni locali, nessun push/deploy in questo blocco; verifica visiva live da ripetere dopo pubblicazione.
+- Assistente: contenimento entro viewport con safe-area, pannello mobile `calc(100vw - 20px)`, pulsante/pannello senza sporgenza destra, padding inferiore pagina, X esplicita 44px, `aria-expanded`, Esc e chiusura seguendo link interni.
+- Etichette lunghe/focus: label e pulsanti modali/tab vanno a capo; focus interno (`outline-offset:-3px`) nei controlli che potevano essere tagliati da contenitori con overflow.
+- Campi account: bordo, sfondo, altezza e focus coerenti; “Mostra/Nascondi” password posizionato dentro il campo a destra, non sotto l'input.
+- Area personale: icona SVG inline in entrambe le modali, senza dipendenza dall'emoji.
+- Lingua: su schermi ≤700px il selettore mostra solo il codice (IT/EN/…), su schermi più larghi il nome intero; aggiornamento al resize.
+- Testo schede: preposizione incollata a città nota corretta (`aMolfetta` → `a Molfetta`, `inMilano` → `in Milano`), senza spezzare nomi propri non riconosciuti.
+- Test mirati: `test-layout.js` 66/66, `test-live-fix.js` 12/12. `npm run check` OK. `npm test`: 1.361 passati, 0 falliti, 17 file.
+- Delta locale da pubblicare: `index.html`, `om-app.js`, `server.js`, `test-layout.js`, `test-live-fix.js`, `OM_TEST_REPORT.md`.

@@ -1412,7 +1412,7 @@
   document.querySelectorAll('[data-open-assistant]').forEach(b => b.addEventListener('click', () => {
     const btn = $('asstBtn'), panel = $('asstPanel');
     if (panel && panel.hidden && btn) btn.click();
-    else if (panel) panel.hidden = false;
+    else if (panel) { panel.hidden = false; if (btn) btn.setAttribute('aria-expanded', 'true'); const q = $('asstQ'); if (q) q.focus(); }
   }));
   const svf = $('omServiceForm');
   if (svf) svf.onsubmit = async e => {

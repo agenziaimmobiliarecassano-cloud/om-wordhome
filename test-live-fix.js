@@ -7,6 +7,9 @@ ok('assistente non copre modali/contenuti',html.includes('body:has(.authOverlay.
 ok('categoria Elenco B&B provincia fuori',S.isStayListing({title:'Elenco B&B in provincia di Roma',url:'https://www.bedandbreakfast.it/it/provincia/roma',description:'B&B Roma'},'Roma','Italia')===false);
 ok('Visit Molfetta fuori',S.isStayListing({title:'Visit Molfetta: turismo e vacanze a Molfetta',url:'http://www.visitmolfetta.it/visitmolfetta/strutture.asp?id_tipo_struttura=1',description:'B&B Molfetta'},'Molfetta','Italia')===false);
 ok('città inesistente scheda altro luogo fuori',S.isStayListing({title:'Luxury Glamping Tent in Hildale, Utah',url:'https://www.airbnb.com/rooms/123456',description:'glamping'},'Zzxqvville','')===false);
+ok('spazio a Molfetta da titolo incollato',S.cleanListingTitle('Trilocale aMolfetta vicino al mare')==='Trilocale a Molfetta vicino al mare');
+ok('spazio in Milano, nomi propri non spezzati',S.cleanListingText('Casa inMilano, zona Navigli')==='Casa in Milano, zona Navigli'&&S.cleanListingTitle('Villa Ambra con giardino')==='Villa Ambra con giardino');
+ok('assistente X e contenimento mobile',html.includes('id="asstClose"')&&html.includes('max-width:calc(100vw - 20px)')&&html.includes('aria-expanded="false"'));
 const d=S.dedupeStayResults([
  {title:'Atupertu B&B - Bed and breakfasts in affitto in Molfetta, Puglia, Italy - Airbnb',url:'https://www.airbnb.com/rooms/13088282',source:'airbnb.com',description:'x'},
  {title:'Atupertu B&B - Pernottamento e colazione in affitto a Molfetta, Puglia, Italia - Airbnb',url:'https://www.airbnb.it/rooms/13088282',source:'airbnb.it',description:'y'},
