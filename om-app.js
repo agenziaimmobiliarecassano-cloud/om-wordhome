@@ -543,7 +543,7 @@
       if ($('omListCity').value.trim()) q.set('city', $('omListCity').value.trim());
       const d = await api('/api/listings?' + q);
       box.innerHTML = d.listings.length ? d.listings.map(L => card(L)).join('')
-        : '<p class="lead">Ancora nessun annuncio OM con questi filtri. <a href="#" onclick="return window.omOpenPublish?window.omOpenPublish(\'vendita\'):false"><b>Pubblica tu il primo, gratis.</b></a></p>';
+        : '<p class="lead emptyState">Ancora nessun annuncio OM con questi filtri. <a href="#" onclick="return window.omOpenPublish?window.omOpenPublish(\'vendita\'):false"><b>Pubblica tu il primo, gratis.</b></a></p>';
       bindCards(box);
     } catch (e) { box.innerHTML = '<p class="lead">Annunci OM non caricati: riprova tra poco.</p>'; }
   }
@@ -683,7 +683,7 @@
       box.innerHTML = d.agencies.length ? d.agencies.map(g =>
         '<div class="notif"><b>' + esc(g.agencyName) + '</b> · ' + esc([g.city, g.country].filter(Boolean).join(', ')) +
         ' · ' + g.listings + ' annunci su OM (' + g.operations.map(esc).join(', ') + ')</div>').join('')
-        : '<p class="lead">Ancora nessuna agenzia con annunci pubblicati su OM: la prima può essere la tua.</p>';
+        : '<p class="lead emptyState">Ancora nessuna agenzia con annunci pubblicati su OM: la prima può essere la tua.</p>';
     } catch (e) { box.innerHTML = ''; }
   }
   renderAccount(); loadListings(); loadStays(); loadAgencies();

@@ -46,7 +46,56 @@ form.search,#bnbPanel,#investPanel,#valutaPanel,#mutuoPanel{position:relative;z-
  .tabs button:last-child{grid-column:1/-1}
  form.search,#bnbPanel,#investPanel,#valutaPanel,#mutuoPanel{border-radius:18px!important;margin-top:10px}}
 @media(max-width:700px){.authBtns{grid-template-columns:1fr 1fr}.authBtn{white-space:nowrap}}
-#omMessaggi,#omRecensioni,#omPreferiti,#omMieiAnnunci,#omPrenotazioni{scroll-margin-top:180px}
+#omMessaggi,#omRecensioni,#omPreferiti,#omMieiAnnunci,#omPrenotazioni{scroll-margin-top:118px}
+
+/* Header compatto 2026-12-17: riga azioni + riga nav (desktop), azioni essenziali visibili (mobile) */
+.topbar{box-shadow:0 4px 18px rgba(15,30,55,.06)}
+.bar{flex-wrap:wrap;row-gap:0;column-gap:14px;padding:8px 18px 0}
+.logo{font-size:30px;flex:0 0 auto}
+.logo small{font-size:9px;margin-top:2px}
+nav{order:10;flex:1 1 100%;flex-wrap:nowrap;overflow-x:auto;scrollbar-width:none;gap:24px;padding:9px 2px 11px;border-top:1px solid #eef1f6;font-size:14.5px}
+nav::-webkit-scrollbar{display:none}
+nav a{flex:0 0 auto;padding:2px 0}
+.soc{font-size:14px;white-space:nowrap}
+.langBox{flex:0 0 auto}
+.langBox select{max-width:118px}
+.authBtn{padding:9px 15px;font-size:14px;min-height:42px}
+.pub{padding:10px 16px;font-size:14.5px;white-space:nowrap}
+#ricerca{scroll-margin-top:118px}
+label.check{display:flex;gap:10px;align-items:flex-start;text-transform:none;letter-spacing:0;font-size:15px;font-weight:600;color:#111111;line-height:1.45;cursor:pointer}
+label.check input[type=checkbox]{width:19px;height:19px;flex:0 0 auto;margin:2px 0 0;accent-color:#D90429;cursor:pointer}
+.compareLbl{display:inline-flex;gap:8px;align-items:center;font-weight:800;cursor:pointer;padding:6px 0;text-transform:none;letter-spacing:0;font-size:15px;color:#111111}
+.compareLbl input[type=checkbox]{width:19px;height:19px;margin:0;accent-color:#D90429;cursor:pointer}
+#aiForm label[for=aiQ]{text-transform:none;letter-spacing:0;font-size:16px;color:#111111}
+#aiForm label[for=aiQ] .badge{margin-left:8px;vertical-align:middle}
+.emptyState{background:#fff;border:1.5px dashed #d9e0ea;border-radius:16px;padding:16px 18px;margin:0 0 14px;color:#526173}
+#agenzie,#annunci-om{padding-top:24px}
+#agenzie .lead,#annunci-om .lead{margin-bottom:12px}
+@media(min-width:981px){.soc{display:block}.pub{display:block}.menuBtn{display:none!important}}
+@media(max-width:980px){
+ .topbar{position:static}
+ .bar{padding:10px 12px 12px;column-gap:8px;row-gap:8px}
+ .logo{order:1}
+ .langBox{order:2;margin-left:auto}
+ .langBox select{max-width:96px}
+ .menuBtn{order:3;display:block;min-height:44px;padding:10px 14px}
+ .authBtns{order:4}
+ .pub{order:5;display:block;flex:1 1 auto;text-align:center;min-height:44px;padding:12px 14px}
+ .soc{order:6;display:block;align-self:center;font-size:13px;padding:10px 2px}
+ nav{order:7;display:none;flex:1 1 100%;flex-direction:column;flex-wrap:nowrap;overflow:visible;gap:0;padding:4px 0 0;border-top:1px solid #e6eaf0;font-size:15px}
+ nav.open{display:flex}
+ nav a{padding:12px 4px;border-top:1px solid #eef1f6}
+ nav a:first-child{border-top:0}
+ #ricerca{scroll-margin-top:16px}
+}
+@media(max-width:700px){
+ .bar{padding:10px 12px 12px}
+ .logo{font-size:28px}
+ .authBtns{order:4;flex:1 1 100%;width:100%;display:grid;grid-template-columns:1fr 1fr;gap:8px;margin:0}
+ .authBtn{width:100%;min-height:44px}
+ .pub{order:5;flex:1 1 52%}
+ .soc{order:6}
+}
 </style></head><body>
 <header class="topbar"><div class="bar">
 <a class="logo" href="#ricerca">O<b>M</b><small>si pronuncia home</small></a><button class="menuBtn" id="menuBtn" type="button" aria-expanded="false">☰ Menu</button>
@@ -216,7 +265,6 @@ document.getElementById('publishClose').addEventListener('click',function(){if(w
 <div class="quick">
 <a href="#aiForm"><span class="ic">🤖</span>Ricerca AI<span>Descrivi la casa ideale, OM la trova</span></a>
 <a href="#" data-open-publish onclick="return window.omOpenPublish?window.omOpenPublish('vendita'):false"><span class="ic">📣</span>Pubblica<span>Privati e agenzie: foto, video, planimetria</span></a>
-<a href="#" data-open-sell onclick="return window.omOpenSell?window.omOpenSell():false"><span class="ic">📣</span>Pubblica<span>Pubblica il tuo annuncio: registrazione gratuita obbligatoria</span></a>
 <a href="#ricerca" data-open-valuta onclick="return window.omShowValuta?window.omShowValuta():false"><span class="ic">📊</span>Valuta<span>Minimo, valore reale e massimo</span></a>
 <a href="#mia-casa"><span class="ic">🏠</span>Mia casa<span>Valore, annunci e avvisi personali</span></a>
 <a href="#prezzi"><span class="ic">🗺️</span>Prezzi €/mq<span>Andamento per città e zona</span></a>
@@ -276,7 +324,7 @@ document.getElementById('publishClose').addEventListener('click',function(){if(w
 <div class="full" id="omServiceOut" aria-live="polite"></div></form></section>
 
 <style>
-section{scroll-margin-top:84px}section[hidden]{display:none!important}.omform{background:#fff;border-radius:18px;padding:18px;display:grid;grid-template-columns:1fr 1fr;gap:10px;box-shadow:0 10px 28px rgba(15,30,55,.08)}
+section{scroll-margin-top:118px}@media(max-width:980px){section{scroll-margin-top:16px}}section[hidden]{display:none!important}.omform{background:#fff;border-radius:18px;padding:18px;display:grid;grid-template-columns:1fr 1fr;gap:10px;box-shadow:0 10px 28px rgba(15,30,55,.08)}
 .omform .full{grid-column:1/-1}.omform textarea{width:100%;border:0;outline:0;font:inherit;font-size:16px;padding:5px 0;resize:vertical}
 .omform .check{display:flex;gap:10px;align-items:flex-start;font-size:15px;font-weight:600;text-transform:none;letter-spacing:0;color:#111111}
 .omform .check input{width:auto;margin-top:3px}.omgrid{display:grid;grid-template-columns:repeat(auto-fill,minmax(285px,1fr));gap:18px}
@@ -375,7 +423,7 @@ function renderRes(){
   const med=a=>a.length?Math.round(a[Math.floor(a.length/2)]).toLocaleString('it-IT'):'—';
   const sources=[...new Set(res.map(x=>x.source))];
   const f=favs();
-  $('omGrid').innerHTML=res.slice(0,OMSHOW).map(x=>{const em=(pnum(x)&&snum(x))?((x.currency||'')+' '+Math.round(pnum(x)/snum(x)).toLocaleString('it-IT')):'';return '<article class="card">'+(x.image?'<img class="ph" src="'+esc(x.image)+'" alt="" loading="lazy" onerror="this.remove()">':'')+'<div class="bd"><button class="fav" title="Salva nei preferiti" onclick="toggleFav(\''+esc(x.url)+'\',this)">'+(f.includes(x.url)?'❤️':'🤍')+'</button><label style="font-weight:800"><input class="omCompareCheck" type="checkbox" data-url="'+esc(x.url)+'"'+(((window.OMCOMPARE||[]).some(c=>c.url===x.url))?' checked':'')+' onchange="toggleCompare(this)"> ⚖️ Confronta</label><div class="price">'+esc(x.price||'Prezzo nell\u2019annuncio')+'</div><h3>'+esc(x.title)+'</h3><p>'+esc(x.description)+'</p><div>'+(x.sqm?'<span class="badge">📐 '+esc(x.sqm)+'</span>':'')+(x.rooms?'<span class="badge">🚪 '+esc(x.rooms)+'</span>':'')+(em?'<span class="badge">'+em+'/mq</span>':'')+'</div>'+((typeof OMFEATURES!=='undefined'&&OMFEATURES.length)?'<p class="src">AI: '+(OMFEATURES.filter(f=>new RegExp(f.split(' ')[0],'i').test(x.title+' '+x.description)).join(', ')||'caratteristiche non indicate')+'</p>':'')+'<p class="src">Fonte: '+esc(x.source)+'</p><a class="btn" href="'+esc(x.url)+'" target="_blank" rel="noopener">Apri annuncio originale</a> <a class="btn" style="background:#111111" href="https://wa.me/?text='+encodeURIComponent('Guarda questo annuncio su OM: '+x.title+' '+x.url)+'" target="_blank" rel="noopener">Condividi</a></div></article>'}).join('')||'<p>Nessun annuncio con questi filtri.</p>';
+  $('omGrid').innerHTML=res.slice(0,OMSHOW).map(x=>{const em=(pnum(x)&&snum(x))?((x.currency||'')+' '+Math.round(pnum(x)/snum(x)).toLocaleString('it-IT')):'';return '<article class="card">'+(x.image?'<img class="ph" src="'+esc(x.image)+'" alt="" loading="lazy" onerror="this.remove()">':'')+'<div class="bd"><button class="fav" title="Salva nei preferiti" onclick="toggleFav(\''+esc(x.url)+'\',this)">'+(f.includes(x.url)?'❤️':'🤍')+'</button><label class="compareLbl"><input class="omCompareCheck" type="checkbox" data-url="'+esc(x.url)+'"'+(((window.OMCOMPARE||[]).some(c=>c.url===x.url))?' checked':'')+' onchange="toggleCompare(this)"> ⚖️ Confronta</label><div class="price">'+esc(x.price||'Prezzo nell\u2019annuncio')+'</div><h3>'+esc(x.title)+'</h3><p>'+esc(x.description)+'</p><div>'+(x.sqm?'<span class="badge">📐 '+esc(x.sqm)+'</span>':'')+(x.rooms?'<span class="badge">🚪 '+esc(x.rooms)+'</span>':'')+(em?'<span class="badge">'+em+'/mq</span>':'')+'</div>'+((typeof OMFEATURES!=='undefined'&&OMFEATURES.length)?'<p class="src">AI: '+(OMFEATURES.filter(f=>new RegExp(f.split(' ')[0],'i').test(x.title+' '+x.description)).join(', ')||'caratteristiche non indicate')+'</p>':'')+'<p class="src">Fonte: '+esc(x.source)+'</p><a class="btn" href="'+esc(x.url)+'" target="_blank" rel="noopener">Apri annuncio originale</a> <a class="btn" style="background:#111111" href="https://wa.me/?text='+encodeURIComponent('Guarda questo annuncio su OM: '+x.title+' '+x.url)+'" target="_blank" rel="noopener">Condividi</a></div></article>'}).join('')||'<p>Nessun annuncio con questi filtri.</p>';
   $('omStats').innerHTML='<div><b>'+res.length+'</b>annunci singoli</div><div><b>'+sources.length+'</b>portali confrontati</div><div><b>'+(domCur?domCur+' ':'')+med(prices)+'</b>prezzo mediano</div>'+(emq.length?'<div><b>€ '+med(emq)+'/mq</b>mediano zona</div>':'')+'<div><b>'+f.length+'</b>preferiti salvati</div>';
   $('omMore').style.display=res.length>OMSHOW?'inline-block':'none';
   $('omMore').textContent='Mostra altri annunci ('+(res.length-OMSHOW)+' rimasti)';
