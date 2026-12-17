@@ -847,13 +847,18 @@ async function fetchExternalItems(queries,opts){
   await Promise.all(queries.slice(0,maxQueries).map(async x=>{
    let q=x,domains=null;
    if(opts.includeDomains){domains=[...x.matchAll(/site:([a-z0-9.-]+)/gi)].map(m=>m[1].replace(/\/$/,''));if(domains.length)q=x.replace(/\s*\bOR\b\s*site:[a-z0-9.-]+/gi,'').replace(/\s*site:[a-z0-9.-]+/gi,'').replace(/\s+/g,' ').trim();else domains=null}
-   try{const r=await doFetch('https://api.exa.ai/search',{method:'POST',
+   // REGRESSIONE Master360: contents.summary NON è supportato da type:'lite'
+   // (Exa risponde 400 INVALID_REQUEST_BODY) e azzerava tutte le ricerche.
+   // Su lite sono validi text+highlights. Se Exa risponde 400, retry una
+   // volta con payload minimo precedente (solo highlights), mai summary.
+   const exaCall=async(contents)=>{
+    const r=await doFetch('https://api.exa.ai/search',{method:'POST',
      headers:{'content-type':'application/json','x-api-key':process.env.EXA_API_KEY},
-     // text+summary+highlights: gli highlights soli spesso omettono città,
-     // prezzo e servizi, e i filtri scartavano schede vere.
-     body:JSON.stringify({query:q,type:'lite',numResults,contents:{text:{maxCharacters:1500},summary:true,highlights:true},...(domains?{includeDomains:domains}:{})}),
+     body:JSON.stringify({query:q,type:'lite',numResults,contents,...(domains?{includeDomains:domains}:{})}),
      signal:AbortSignal.timeout(10000)});
-    const j=await r.json().catch(()=>({}));
+    const j=await r.json().catch(()=>({}));return{r,j}};
+   try{let{r,j}=await exaCall({text:{maxCharacters:1500},highlights:true});
+    if(r.status===400){const retry=await exaCall({highlights:true});r=retry.r;j=retry.j}
     if(r.ok){answered=true;http=r.status;items.push(...parseExaResults(j))}
     else{http=r.status;errState=sourceStateFor(r.status)}
    }catch(e){errState=errState||'error'}
@@ -889,7 +894,11 @@ async function fetchExternalItems(queries,opts){
    else tavilyErr=sourceStateFor(r.status);
   }catch(e){tavilyErr=tavilyErr||'error'}}
  }));
- record('bing',bingAnswered?'answered':'error',bingItems,bingHttp);
+ // Bing RSS restituisce spesso gli stessi 10 risultati generici per ogni
+ // query (verificato live): dedupe grezzi per URL+titolo prima della
+ // diagnostica, così rawCount non gonfia a 80 copie identiche.
+ const bingUnique=[...new Map(bingItems.map(it=>[it.url+'|'+norm(it.title),it])).values()];
+ record('bing',bingAnswered?'answered':'error',bingUnique,bingHttp);
  if(!process.env.TAVILY_API_KEY)diag.sources.tavily={state:'missing',rawCount:0,keptCount:0,http:0};
  else record('tavily',tavilyAnswered?'answered':(tavilyErr||'error'),tavilyItems,tavilyHttp);
  setStatus('tavily');
@@ -1108,10 +1117,13 @@ async function search(q){
  const rawCount=items.length;
  const seen=new Set(),seenTitle=new Set();let dupCount=0,filteredCount=0;
  items=items.filter(it=>{try{const u=new URL(it.url),k=u.hostname+u.pathname;
+   // Utilizzabilità PRIMA dei duplicati: copie identiche di schede generiche
+   // (Bing RSS) sono notUsable, non "duplicati" di annunci veri.
+   if(!usableListing(it)){filteredCount++;return false}
    if(seen.has(k)){dupCount++;return false}seen.add(k);
    const tk=norm(it.title).replace(/[^a-z0-9]/g,'').slice(0,90);
    if(tk.length>25&&seenTitle.has(tk)){dupCount++;return false}seenTitle.add(tk);
-   if(!usableListing(it)){filteredCount++;return false}return true;
+   return true;
  }catch(e){filteredCount++;return false}}).slice(0,90);
  const results=[];let idx=0;
  async function worker(){while(idx<items.length){const it=items[idx++];

@@ -90,10 +90,53 @@ const validator = it => SRV.isStayListing(it, 'Milano', 'Italia');
   eq('diag keptCount', items.diagnostics.keptCount, 1);
   ok('bing non chiamato se brave ok', !calls.some(c => c.url.includes('bing.com')), calls.map(c => c.url));
   const exaBody = calls.find(c => c.url.includes('api.exa.ai')).body;
-  ok('exa contents text+summary+highlights', !!(exaBody.contents.text && exaBody.contents.summary && exaBody.contents.highlights), exaBody.contents);
+  ok('exa lite contents text+highlights SENZA summary (summary=400 su lite)', !!(exaBody.contents.text && exaBody.contents.highlights && !('summary' in exaBody.contents)), exaBody.contents);
   eq('exa includeDomains', exaBody.includeDomains, ['booking.com']);
   lacks('chiavi mai in diagnostics', JSON.stringify(items.diagnostics), 'TEST-');
   eq('externalSource aggregato', SRV.externalSourceState(items.diagnostics), 'exa:empty,brave:ok');
+
+  // REGRESSIONE live e1a56a7: Exa 400 -> retry payload minimo highlights
+  calls = [];
+  let exaAttempts = 0;
+  items = await SRV.fetchExternalItems(['Milano b&b site:booking.com'], {
+    includeDomains: true, validator,
+    fetchImpl: stubFetch({
+      exa: () => (++exaAttempts === 1 ? resp(400, { error: 'INVALID_REQUEST_BODY contents.summary unsupported on lite' }) : resp(200, { results: [validStay] })),
+      brave: () => resp(200, { web: { results: [] } }),
+      bing: () => resp(200, {}, rss([])), tavily: () => resp(200, { results: [] }),
+    }, calls),
+  });
+  eq('exa 400 retry riuscito', items.diagnostics.sources.exa.state, 'ok');
+  eq('exa tentativi 2', exaAttempts, 2);
+  const exaBodies = calls.filter(c => c.url.includes('api.exa.ai')).map(c => c.body);
+  ok('retry payload minimo solo highlights', !!(exaBodies[1] && exaBodies[1].contents.highlights && !exaBodies[1].contents.text && !('summary' in exaBodies[1].contents)), exaBodies[1]);
+  ok('nessun payload con summary', exaBodies.every(b => !('summary' in b.contents)), exaBodies);
+
+  // Bing RSS generico identico su piu query: raw dedupato, non 80 copie
+  delete process.env.BRAVE_API_KEY;
+  const generic = [
+    { title: 'Milan - Wikipedia', url: 'https://en.wikipedia.org/wiki/Milan', description: 'Milan city' },
+    { title: 'Milano - Wikipedia', url: 'https://it.wikipedia.org/wiki/Milano', description: 'Milano citta' },
+  ];
+  items = await SRV.fetchExternalItems(['q1 Milano', 'q2 Milano', 'q3 Milano'], {
+    validator,
+    fetchImpl: stubFetch({
+      exa: () => resp(200, { results: [] }),
+      brave: () => resp(200, { web: { results: [] } }),
+      bing: () => resp(200, {}, rss(generic)), tavily: () => resp(200, { results: [] }),
+    }, []),
+  });
+  eq('bing raw dedupato 2 non 6', items.diagnostics.sources.bing.rawCount, 2);
+  eq('bing generic filtered-zero', items.diagnostics.sources.bing.state, 'filtered-zero');
+
+  // Singoli veri Bing non scartati dalla dedupe
+  const singles = [
+    { title: 'Trilocale in via Roma 10 a Milano', url: 'https://www.immobiliare.it/annunci/111/', description: 'Trilocale Milano via Roma 10, 90 mq, 3 locali, 450.000 euro', priceNum: 450000, roomsNum: 3, sqmNum: 90 },
+    { title: 'Bilocale in via Po 5 a Milano', url: 'https://www.immobiliare.it/annunci/222/', description: 'Bilocale Milano via Po 5, 60 mq, 2 locali, 320.000 euro', priceNum: 320000, roomsNum: 2, sqmNum: 60 },
+    { title: 'Trilocale in via Roma 10 a Milano', url: 'https://www.immobiliare.it/annunci/111/', description: 'copia', priceNum: 450000, roomsNum: 3, sqmNum: 90 },
+  ];
+  eq('dedupe tiene singoli veri diversi', SRV.dedupeSearchResults(singles).length, 2);
+  process.env.BRAVE_API_KEY = 'TEST-BRAVE';
 
   // Exa filtered-zero -> Brave empty -> Bing+Tavily
   process.env.TAVILY_API_KEY = 'TEST-TAVILY-KEY';
