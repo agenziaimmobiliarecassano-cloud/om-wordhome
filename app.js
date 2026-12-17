@@ -43,7 +43,7 @@ const isItalyCountry = c => ['italia', 'italy', 'it'].includes(norm(c));
 const int = (v, min, max) => { const n = num(v, min, max); return n == null ? null : Math.round(n); };
 const id = p => p + '_' + crypto.randomBytes(9).toString('hex');
 const now = () => new Date().toISOString();
-const ROLES = ['visitatore', 'privato', 'agenzia', 'host'];
+const ROLES = ['visitatore', 'privato', 'agenzia', 'host', 'professionista', 'venditore'];
 const OPS = ['vendita', 'affitto', 'soggiorno'];
 // MASTER360 P2-3: categorie inserzionista, ciclo di vita annuncio, eventi.
 const PUBLISHER_TYPES = ['privato', 'agenzia', 'costruttore', 'host', 'investitore'];
@@ -338,7 +338,7 @@ async function sendResetEmail(u) {
   return sendEmail(u.email, t.resetSubject, t.reset(u.name, publicBase() + '/?reset=' + raw));
 }
 
-function emptyStore() { return { _v: 0, users: [], sessions: {}, listings: [], profiles: [], notifications: [], bookings: [], serviceRequests: [], contacts: [], favorites: [], reviews: [], messages: [], myHomes: [], reportLog: [], visits: [], teamInvites: [], events: [], blockedUsers: [], hostTaskState: [] }; }
+function emptyStore() { return { _v: 0, users: [], sessions: {}, listings: [], profiles: [], notifications: [], bookings: [], serviceRequests: [], contacts: [], favorites: [], reviews: [], messages: [], myHomes: [], reportLog: [], visits: [], teamInvites: [], events: [], blockedUsers: [], hostTaskState: [], professionals: [], marketListings: [], marketOrders: [], quoteRequests: [] }; }
 let store = emptyStore();
 const DATA_FILE = process.env.OM_DATA_FILE || '';
 if (DATA_FILE) { try { store = Object.assign(emptyStore(), JSON.parse(fs.readFileSync(DATA_FILE, 'utf8'))); } catch (e) { /* primo avvio */ } }
@@ -437,7 +437,7 @@ function storeDiagnostics() {
     persistent: SB_ON && sbLoaded, supabaseConfigured: SB_ON, dataFile: !!DATA_FILE,
     lastSaveAt, lastSaveError: lastSaveError || null, conflict: saveConflict,
     counts: { users: store.users.length, listings: store.listings.length,
-      bookings: (store.bookings || []).length, messages: (store.messages || []).length } };
+      bookings: (store.bookings || []).length, messages: (store.messages || []).length, professionals: (store.professionals || []).length, marketListings: (store.marketListings || []).length, marketOrders: (store.marketOrders || []).length } };
 }
 function emailStatus() {
   const cfg = emailConfig();
@@ -1496,6 +1496,11 @@ async function handle(req, res, u) {
       store.events = (store.events || []).filter(x => x.ownerId !== user.id);
       store.blockedUsers = (store.blockedUsers || []).filter(x => x.userId !== user.id && x.blockedId !== user.id);
       store.hostTaskState = (store.hostTaskState || []).filter(x => x.hostId !== user.id);
+      store.professionals = (store.professionals || []).filter(x => x.ownerId !== user.id);
+      store.marketListings = (store.marketListings || []).filter(x => x.ownerId !== user.id);
+      store.quoteRequests = (store.quoteRequests || []).filter(x => x.requesterId !== user.id && x.professionalOwnerId !== user.id);
+      store.marketOrders = (store.marketOrders || []).filter(x => x.buyerId !== user.id);
+      store.marketOrders.forEach(o => o.items.forEach(i => { if (i.sellerId === user.id) i.sellerId = 'cancellato'; }));
       Object.keys(store.sessions).forEach(t => { if (store.sessions[t].userId === user.id) delete store.sessions[t]; });
       save(); json(200, { ok: true, note: 'Account e dati collegati cancellati da OM.' }); return true;
     }
@@ -1735,6 +1740,11 @@ async function handle(req, res, u) {
         events: (store.events || []).filter(e => e.ownerId === user.id),
         reviewsOnMyListings: (store.reviews || []).filter(r => store.listings.some(L => L.ownerId === user.id && L.id === r.listingId)).map(publicReview),
         blockedUsers: (store.blockedUsers || []).filter(x => x.userId === user.id),
+        professionals: (store.professionals || []).filter(x => x.ownerId === user.id),
+        marketListings: (store.marketListings || []).filter(x => x.ownerId === user.id),
+        marketOrders: (store.marketOrders || []).filter(x => x.buyerId === user.id),
+        quoteRequestsSent: (store.quoteRequests || []).filter(x => x.requesterId === user.id),
+        quoteRequestsReceived: (store.quoteRequests || []).filter(x => x.professionalOwnerId === user.id),
       }); return true;
     }
     const ics = p.match(/^\/api\/listings\/([\w-]+)\/calendar\.ics$/);
@@ -2116,6 +2126,205 @@ async function handle(req, res, u) {
       t.status = 'revocato'; delete t.tokenHash; save();
       json(200, { ok: true, invite: publicInvite(t), note: 'Accesso squadra revocato.' }); return true;
     }
+
+    // ---------- Macrofase 13: OM PROFESSIONAL + OM MARKET ----------
+    // Directory/catalogo reali solo da contenuti inseriti da utenti registrati:
+    // nessun profilo/prodotto sintetico in produzione, moderazione dichiarata,
+    // ordini esclusivamente simulati e pagamenti sempre disabilitati.
+    const PRO_CATEGORIES = ['agenzia-immobiliare','agente-immobiliare','architetto','ingegnere','avvocato','commercialista','impresa-edile','artigiano','pulizie','fotografo','trasporti','consulente','altro'];
+    const MARKET_CATEGORIES = ['arredamento','elettrodomestici','materiali-edili','attrezzi','giardino','illuminazione','servizi-casa','altro'];
+    const cleanPhotos13 = arr => {
+      const out=[]; const seen=new Set();
+      for (const ph of (Array.isArray(arr)?arr:[]).slice(0,12)) {
+        if (typeof ph!=='string' || !IMG_RE.test(ph) || ph.length>1200000) return null;
+        const h=crypto.createHash('sha256').update(ph).digest('hex');
+        if(!seen.has(h)){seen.add(h);out.push(ph);}
+      } return out;
+    };
+    const publicProfessional = x => ({ id:x.id, ownerId:x.ownerId, name:x.name, category:x.category, headline:x.headline,
+      description:x.description, city:x.city, zone:x.zone, country:x.country, languages:x.languages,
+      services:x.services, hourlyRate:x.hourlyRate, currency:x.currency, portfolio:x.portfolio,
+      photos:x.photos||[], verified:x.verified===true, verificationStatus:x.verificationStatus||'non verificato',
+      status:x.status, createdAt:x.createdAt, updatedAt:x.updatedAt,
+      reviews:(store.reviews||[]).filter(r=>r.professionalId===x.id&&r.moderation!=='nascosta').map(publicReview) });
+    const publicMarket = x => ({ id:x.id, ownerId:x.ownerId, sellerName:x.sellerName, kind:x.kind, category:x.category,
+      title:x.title, description:x.description, price:x.price, currency:x.currency, condition:x.condition,
+      stock:x.stock, variants:x.variants||[], city:x.city, country:x.country, photos:x.photos||[],
+      delivery:x.delivery, returns:x.returns, status:x.status, moderation:x.moderation,
+      createdAt:x.createdAt, updatedAt:x.updatedAt });
+    if (p === '/api/my/professionals' && req.method === 'GET') {
+      const user=needAuth(); if(!user)return true;
+      json(200,{professionals:(store.professionals||[]).filter(x=>x.ownerId===user.id).map(publicProfessional)}); return true;
+    }
+    if (p === '/api/my/market' && req.method === 'GET') {
+      const user=needAuth(); if(!user)return true;
+      json(200,{items:(store.marketListings||[]).filter(x=>x.ownerId===user.id).map(publicMarket)}); return true;
+    }
+    if (p === '/api/professionals' && req.method === 'GET') {
+      const q=norm(u.searchParams.get('q')||''), cat=norm(u.searchParams.get('category')||''),
+        city=norm(u.searchParams.get('city')||''), lang=norm(u.searchParams.get('language')||'');
+      let list=(store.professionals||[]).filter(x=>x.status==='pubblicato');
+      if(cat) list=list.filter(x=>x.category===cat);
+      if(city) list=list.filter(x=>norm(x.city+' '+x.zone).includes(city));
+      if(lang) list=list.filter(x=>(x.languages||[]).some(l=>norm(l)===lang));
+      if(q) list=list.filter(x=>norm([x.name,x.headline,x.description,x.category,x.city,(x.services||[]).join(' ')].join(' ')).includes(q));
+      json(200,{professionals:list.slice(0,100).map(publicProfessional),categories:PRO_CATEGORIES,
+        note:list.length?'Profili inseriti dagli operatori su OM.':'Nessun professionista OM pubblicato con questi filtri: nessun profilo inventato.'});
+      return true;
+    }
+    if (p === '/api/professionals' && req.method === 'POST') {
+      const user=needAuth(); if(!user)return true;
+      const b=await readBody(req); const photos=cleanPhotos13(b.photos);
+      const category=PRO_CATEGORIES.includes(norm(b.category))?norm(b.category):'';
+      const prof={id:id('pro'),ownerId:user.id,name:str(b.name,120)||user.name,category,
+        headline:str(b.headline,180),description:str(b.description,4000),city:str(b.city,80),zone:str(b.zone,120),
+        country:str(b.country,60)||'Italia',
+        languages:Array.isArray(b.languages)?b.languages.map(x=>str(x,30)).filter(Boolean).slice(0,10):[],
+        services:Array.isArray(b.services)?b.services.map(x=>str(x,80)).filter(Boolean).slice(0,30):[],
+        hourlyRate:moneyNum(b.hourlyRate,0,100000),currency:(str(b.currency,3).toUpperCase()||'EUR'),
+        portfolio:Array.isArray(b.portfolio)?b.portfolio.map(x=>str(x,500)).filter(x=>isHttps(x)).slice(0,20):[],
+        photos:photos||[],verified:false,verificationStatus:'in attesa di verifica',
+        status:b.status==='bozza'?'bozza':'pubblicato',createdAt:now(),updatedAt:now()};
+      if(!category){json(400,{error:'Scegli una categoria professionale valida.'});return true;}
+      if(prof.name.length<2||prof.headline.length<8||prof.description.length<30||!prof.city){
+        json(400,{error:'Compila nome, titolo, descrizione (almeno 30 caratteri) e città.'});return true;}
+      if(photos===null){json(400,{error:'Una foto non è valida o è troppo pesante.'});return true;}
+      if(b.truthful!==true||b.consent!==true){json(400,{error:'Servono dichiarazione di veridicità e consenso privacy.'});return true;}
+      if((store.professionals||[]).some(x=>x.ownerId===user.id&&norm(x.name)===norm(prof.name)&&x.category===category&&norm(x.city)===norm(prof.city))){
+        json(409,{error:'Profilo professionale duplicato: modifica quello esistente.'});return true;}
+      store.professionals=store.professionals||[];store.professionals.unshift(prof);save();
+      json(201,{professional:publicProfessional(prof),note:'Profilo pubblicato come non verificato finché OM non completa la verifica.'});
+      return true;
+    }
+    const proOne=p.match(/^\/api\/professionals\/([\w-]+)$/);
+    if(proOne && (req.method==='PATCH'||req.method==='DELETE')){
+      const user=needAuth();if(!user)return true;
+      const x=(store.professionals||[]).find(y=>y.id===proOne[1]);
+      if(!x||x.ownerId!==user.id){json(404,{error:'Profilo non trovato o non tuo.'});return true;}
+      if(req.method==='DELETE'){store.professionals=store.professionals.filter(y=>y.id!==x.id);save();json(200,{ok:true});return true;}
+      const b=await readBody(req);
+      if(b.headline!==undefined)x.headline=str(b.headline,180);
+      if(b.description!==undefined)x.description=str(b.description,4000);
+      if(b.city!==undefined)x.city=str(b.city,80);
+      if(b.zone!==undefined)x.zone=str(b.zone,120);
+      if(b.hourlyRate!==undefined)x.hourlyRate=moneyNum(b.hourlyRate,0,100000);
+      if(['bozza','pubblicato','pausa'].includes(b.status))x.status=b.status;
+      x.updatedAt=now();save();json(200,{professional:publicProfessional(x)});return true;
+    }
+    if(p==='/api/quote-requests'&&req.method==='POST'){
+      const user=needAuth();if(!user)return true;
+      const b=await readBody(req);
+      const prof=(store.professionals||[]).find(x=>x.id===b.professionalId&&x.status==='pubblicato');
+      if(!prof){json(404,{error:'Professionista non trovato.'});return true;}
+      if(prof.ownerId===user.id){json(400,{error:'Non puoi chiedere un preventivo a te stesso.'});return true;}
+      const text=str(b.text,2000);
+      if(text.length<10){json(400,{error:'Descrivi la richiesta in almeno 10 caratteri.'});return true;}
+      const qr={id:id('quo'),professionalId:prof.id,professionalName:prof.name,professionalOwnerId:prof.ownerId,
+        requesterId:user.id,requesterName:user.name,text,city:str(b.city,80),budget:moneyNum(b.budget,0,1e9),
+        status:'inviata',createdAt:now(),updatedAt:now()};
+      store.quoteRequests=store.quoteRequests||[];store.quoteRequests.unshift(qr);
+      notify(prof.ownerId,'preventivo','Nuova richiesta preventivo: '+prof.name,text,'','app');
+      save();json(201,{quoteRequest:qr,note:'Richiesta registrata su OM; nessun pagamento effettuato.'});return true;
+    }
+    if(p==='/api/quote-requests'&&req.method==='GET'){
+      const user=needAuth();if(!user)return true;
+      json(200,{sent:(store.quoteRequests||[]).filter(x=>x.requesterId===user.id),
+        received:(store.quoteRequests||[]).filter(x=>x.professionalOwnerId===user.id)});return true;
+    }
+    const quoteOne=p.match(/^\/api\/quote-requests\/([\w-]+)$/);
+    if(quoteOne&&req.method==='PATCH'){
+      const user=needAuth();if(!user)return true;
+      const x=(store.quoteRequests||[]).find(y=>y.id===quoteOne[1]);
+      if(!x||x.professionalOwnerId!==user.id){json(404,{error:'Richiesta non trovata o non tua.'});return true;}
+      const b=await readBody(req);
+      if(!['accettata','rifiutata','completata'].includes(b.status)){json(400,{error:'Stato non valido.'});return true;}
+      x.status=b.status;x.updatedAt=now();
+      notify(x.requesterId,'preventivo','Preventivo '+b.status+': '+x.professionalName,'La tua richiesta è stata aggiornata.','','app');
+      save();json(200,{quoteRequest:x});return true;
+    }
+    if(p==='/api/market'&&req.method==='GET'){
+      const q=norm(u.searchParams.get('q')||''),cat=norm(u.searchParams.get('category')||''),
+        city=norm(u.searchParams.get('city')||''),kind=norm(u.searchParams.get('kind')||'');
+      const maxPrice=moneyNum(u.searchParams.get('maxPrice'),0,1e10);
+      let list=(store.marketListings||[]).filter(x=>x.status==='pubblicato'&&x.stock>0);
+      if(cat)list=list.filter(x=>x.category===cat);
+      if(kind)list=list.filter(x=>x.kind===kind);
+      if(city)list=list.filter(x=>norm(x.city).includes(city));
+      if(maxPrice)list=list.filter(x=>x.price<=maxPrice);
+      if(q)list=list.filter(x=>norm([x.title,x.description,x.category,x.city].join(' ')).includes(q));
+      json(200,{items:list.slice(0,100).map(publicMarket),categories:MARKET_CATEGORIES,paymentsEnabled:false,
+        note:list.length?'Annunci inseriti dai venditori su OM; ordini solo simulati.':'Nessun prodotto o servizio OM pubblicato con questi filtri: nessun catalogo inventato.'});
+      return true;
+    }
+    if(p==='/api/market'&&req.method==='POST'){
+      const user=needAuth();if(!user)return true;
+      const b=await readBody(req);const photos=cleanPhotos13(b.photos);
+      const category=MARKET_CATEGORIES.includes(norm(b.category))?norm(b.category):'';
+      const item={id:id('mkt'),ownerId:user.id,sellerName:str(b.sellerName,120)||user.name,
+        kind:['prodotto','servizio'].includes(norm(b.kind))?norm(b.kind):'',category,
+        title:str(b.title,160),description:str(b.description,4000),price:moneyNum(b.price,0,1e9),
+        currency:(str(b.currency,3).toUpperCase()||'EUR'),condition:str(b.condition,40)||'nuovo',
+        stock:int(b.stock,0,100000),variants:Array.isArray(b.variants)?b.variants.map(x=>str(x,80)).filter(Boolean).slice(0,30):[],
+        city:str(b.city,80),country:str(b.country,60)||'Italia',photos:photos||[],
+        delivery:str(b.delivery,500),returns:str(b.returns,500),
+        status:b.status==='bozza'?'bozza':'pubblicato',moderation:'verifica in corso',createdAt:now(),updatedAt:now()};
+      if(!item.kind||!category){json(400,{error:'Scegli tipo e categoria Market validi.'});return true;}
+      if(item.title.length<8||item.description.length<30||item.price==null||item.stock==null||!item.city){
+        json(400,{error:'Compila titolo, descrizione, prezzo, disponibilità e città.'});return true;}
+      if(photos===null){json(400,{error:'Una foto non è valida o è troppo pesante.'});return true;}
+      if(b.truthful!==true||b.consent!==true){json(400,{error:'Servono dichiarazione di veridicità e consenso privacy.'});return true;}
+      if((store.marketListings||[]).some(x=>x.ownerId===user.id&&norm(x.title)===norm(item.title)&&x.price===item.price)){
+        json(409,{error:'Annuncio Market duplicato: modifica quello esistente.'});return true;}
+      store.marketListings=store.marketListings||[];store.marketListings.unshift(item);save();
+      json(201,{item:publicMarket(item),note:'Annuncio pubblicato; ordini e pagamenti reali restano disabilitati.'});return true;
+    }
+    const marketOne=p.match(/^\/api\/market\/([\w-]+)$/);
+    if(marketOne&&(req.method==='PATCH'||req.method==='DELETE')){
+      const user=needAuth();if(!user)return true;
+      const x=(store.marketListings||[]).find(y=>y.id===marketOne[1]);
+      if(!x||x.ownerId!==user.id){json(404,{error:'Annuncio Market non trovato o non tuo.'});return true;}
+      if(req.method==='DELETE'){store.marketListings=store.marketListings.filter(y=>y.id!==x.id);save();json(200,{ok:true});return true;}
+      const b=await readBody(req);
+      if(b.title!==undefined)x.title=str(b.title,160);
+      if(b.description!==undefined)x.description=str(b.description,4000);
+      if(b.price!==undefined)x.price=moneyNum(b.price,0,1e9);
+      if(b.stock!==undefined)x.stock=int(b.stock,0,100000);
+      if(['bozza','pubblicato','pausa'].includes(b.status))x.status=b.status;
+      x.updatedAt=now();save();json(200,{item:publicMarket(x)});return true;
+    }
+    if(p==='/api/market/orders'&&req.method==='POST'){
+      const user=needAuth();if(!user)return true;
+      const b=await readBody(req);
+      const lines=Array.isArray(b.items)?b.items.slice(0,30):[];
+      if(!lines.length){json(400,{error:'Carrello vuoto.'});return true;}
+      const resolved=[];let total=0;const currencies=new Set();
+      for(const line of lines){
+        const item=(store.marketListings||[]).find(x=>x.id===line.id&&x.status==='pubblicato');
+        const qty=int(line.qty,1,1000);
+        if(!item||!qty||qty>item.stock){json(409,{error:'Un articolo non è più disponibile nella quantità richiesta.'});return true;}
+        if(item.ownerId===user.id){json(400,{error:'Non puoi ordinare un tuo annuncio.'});return true;}
+        currencies.add(item.currency);total+=item.price*qty;
+        resolved.push({itemId:item.id,title:item.title,sellerId:item.ownerId,qty,unitPrice:item.price,currency:item.currency,variant:str(line.variant,80)});
+      }
+      if(currencies.size>1){json(400,{error:'Carrello con valute diverse non supportato.'});return true;}
+      const order={id:id('ord'),buyerId:user.id,items:resolved,total:Math.round(total*100)/100,
+        currency:[...currencies][0]||'EUR',status:'simulato',paymentStatus:'disabilitato',
+        note:'Ordine di prova OM: nessun pagamento, nessuna conferma commerciale reale.',createdAt:now(),updatedAt:now()};
+      store.marketOrders=store.marketOrders||[];store.marketOrders.unshift(order);save();
+      json(201,{order});return true;
+    }
+    if(p==='/api/market/orders'&&req.method==='GET'){
+      const user=needAuth();if(!user)return true;
+      json(200,{orders:(store.marketOrders||[]).filter(x=>x.buyerId===user.id||x.items.some(i=>i.sellerId===user.id))});return true;
+    }
+    if(p==='/api/admin/overview'&&req.method==='GET'){
+      if(!process.env.OM_ADMIN_TOKEN||req.headers['x-om-admin']!==process.env.OM_ADMIN_TOKEN){
+        json(401,{error:'Accesso amministrazione non autorizzato.'});return true;}
+      json(200,{counts:storeDiagnostics().counts,
+        professionals:(store.professionals||[]).length,marketListings:(store.marketListings||[]).length,
+        marketOrders:(store.marketOrders||[]).length,quoteRequests:(store.quoteRequests||[]).length,
+        reports:(store.reportLog||[]).length,recentLogs:recentLogs.slice(0,50)});return true;
+    }
     if (p === '/api/admin/backup' && req.method === 'GET') {
       if (!process.env.OM_ADMIN_TOKEN || req.headers['x-om-admin'] !== process.env.OM_ADMIN_TOKEN) { json(401, { error: 'Accesso backup non autorizzato.' }); return true; }
       const backup = backupExport();
@@ -2165,4 +2374,4 @@ async function handle(req, res, u) {
   return false;
 }
 
-module.exports = { parseItalianAmount, PUBLISHER_TYPES, PUBLISHER_LABELS, LISTING_TTL_DAYS, MAX_PHOTOS, searchListings, similarListings, logEvent, isLiveListing, effectiveStatus, publishedAtOf, expiresAtOf, priceHistoryOf, floorNumberOf, energyClassOf, canonicalStayType, STAY_TYPES, STAY_TYPE_LABELS, publicListing, listingRating, teamAccess, publicVisit, publicInvite, TEAM_ROLES, parseIcsDates, parseCsv, parseXmlListings, QUICK_REPLIES, emailConfig, sendEmail, init, persistent: () => SB_ON && sbLoaded, persistenceError: () => sbError, handle, register, login, validateListing, validateProfile, matchReasons, runMatchesForListing, runMatchesForProfile, alertDue, createBooking, createServiceRequest, createContact, EMAIL_TEMPLATES, pickLang, SERVICES, stayQuote, stayAvailable, CANCELLATION_POLICIES, REVIEW_CATEGORIES, REVIEW_CATEGORY_LABELS, BOOKING_PENDING_HOURS, cancellationPolicyOf, cancellationTerms, cancellationOutcome, stripeStatus, emailStatus, storeDiagnostics, backupExport, logStructured, flushSave, save, expirePendingBookings, bookingExpiresAt, isBlocked, publicReview, hostRevenue, hostTasks, dashboardSeries, funnelFrom, toCsv, _store: () => store, _reset: () => { store = emptyStore(); baseVersion = 0; saveConflict = null; lastSaveError = ''; }, _recentLogs: () => recentLogs };
+module.exports = { parseItalianAmount, PUBLISHER_TYPES, PUBLISHER_LABELS, LISTING_TTL_DAYS, MAX_PHOTOS, searchListings, similarListings, logEvent, isLiveListing, effectiveStatus, publishedAtOf, expiresAtOf, priceHistoryOf, floorNumberOf, energyClassOf, canonicalStayType, STAY_TYPES, STAY_TYPE_LABELS, publicListing, listingRating, teamAccess, publicVisit, publicInvite, TEAM_ROLES, parseIcsDates, parseCsv, parseXmlListings, QUICK_REPLIES, emailConfig, sendEmail, init, persistent: () => SB_ON && sbLoaded, persistenceError: () => sbError, handle, register, login, validateListing, validateProfile, matchReasons, runMatchesForListing, runMatchesForProfile, alertDue, createBooking, createServiceRequest, createContact, EMAIL_TEMPLATES, pickLang, SERVICES, stayQuote, stayAvailable, CANCELLATION_POLICIES, REVIEW_CATEGORIES, REVIEW_CATEGORY_LABELS, BOOKING_PENDING_HOURS, cancellationPolicyOf, cancellationTerms, cancellationOutcome, stripeStatus, emailStatus, PROFESSIONAL_CATEGORIES: ['agenzia-immobiliare','agente-immobiliare','architetto','ingegnere','avvocato','commercialista','impresa-edile','artigiano','pulizie','fotografo','trasporti','consulente','altro'], MARKET_CATEGORIES: ['arredamento','elettrodomestici','materiali-edili','attrezzi','giardino','illuminazione','servizi-casa','altro'], storeDiagnostics, backupExport, logStructured, flushSave, save, expirePendingBookings, bookingExpiresAt, isBlocked, publicReview, hostRevenue, hostTasks, dashboardSeries, funnelFrom, toCsv, _store: () => store, _reset: () => { store = emptyStore(); baseVersion = 0; saveConflict = null; lastSaveError = ''; }, _recentLogs: () => recentLogs };

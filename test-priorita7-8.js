@@ -33,7 +33,7 @@ const bc = AI.parseAI('Barcellona mare 250k 2 camere', S.CITY_COUNTRY);
 ok('AI Barcellona città/paese', bc.city === 'Barcellona' && bc.country === 'Spagna', bc);
 ok('AI Barcellona budget 250k', bc.budgetMax === 250000, bc);
 ok('AI Barcellona 2 camere', bc.roomsMin === 2);
-ok('AI Barcellona mare feature', bc.features.includes('vista mare'), bc.features);
+ok('AI Barcellona mare feature', bc.features.includes('vicino al mare'), bc.features);
 ok('AI budget nudo 250.000', AI.parseAI('Milano 250.000 trilocale', S.CITY_COUNTRY).budgetMax === 250000);
 const cmp = AI.compareTop([{ title: 'A', priceNum: 200000, roomsNum: 3, description: 'balcone' }, { title: 'B', priceNum: 300000, roomsNum: 2 }], { budgetMax: 250000, roomsMin: 3, features: ['balcone'] });
 ok('AI confronto top summary', cmp.comparison.length === 2 && /Corrisponde/.test(cmp.comparison[0].summary) && cmp.comparison[1].contrary.includes('budget'), cmp);
@@ -96,7 +96,7 @@ ok('UI imposte+opportunità+memoria sessione', html.includes('id="iTax"') && htm
     const invH = JSON.parse((await get('/api/investment?price=200000&rent=1000&costs=20&vacancy=5&tax=21&years=10&initial=15000')).text);
     ok('HTTP investment tax+scenari', invH.taxYear === 1915 && invH.scenarios.prudente.netYear < invH.scenarios.ottimistico.netYear, invH);
     const aiH = JSON.parse((await get('/api/ai-parse?q=' + encodeURIComponent('Barcellona mare 250k 2 camere'))).text);
-    ok('HTTP ai-parse Barcellona', aiH.city === 'Barcellona' && aiH.budgetMax === 250000 && aiH.roomsMin === 2 && aiH.features.includes('vista mare'), aiH);
+    ok('HTTP ai-parse Barcellona', aiH.city === 'Barcellona' && aiH.budgetMax === 250000 && aiH.roomsMin === 2 && aiH.features.includes('vicino al mare'), aiH);
     const prev = encodeURIComponent(JSON.stringify({ city: 'Milano', country: 'Italia', budgetMax: 300000, roomsMin: 3, features: ['balcone'], mode: 'sale' }));
     const memH = JSON.parse((await get('/api/ai-parse?q=' + encodeURIComponent('massimo 250k') + '&prev=' + prev)).text);
     ok('HTTP ai memoria dialogo', memH.city === 'Milano' && memH.budgetMax === 250000 && memH.memory.inherited.includes('city'), memH);

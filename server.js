@@ -536,7 +536,8 @@ function listingKind(title,desc,url){
  const commercial=/\b(negozio|locale commerciale|locali commerciali|ufficio|uffici|capannone|magazzino|commerciale|industriale|retail|office|warehouse|showroom|laboratorio artigianale)\b/.test(t)
   ||/\/(negozi|uffici|commerciale|industriale|capannoni|magazzini)\//.test(all);
  const residential=/\b(appartamento|bilocale|trilocale|quadrilocale|monolocale|attico|villa|villetta|loft|apartment|flat|penthouse|townhouse|duplex|studio|house|home|condo)\b/.test(t);
- if(commercial&&!residential)return'commerciale';
+ if(/\b(terreno|terreni|land plot|parcela|grundstuck)\b/.test(t))return'terreno';
+ if(commercial)return'commerciale';
  if(residential)return'residenziale';
  return'';
 }
@@ -968,7 +969,7 @@ function searchFiltersFromQuery(q){
   energyClass:g('energyClass','energy'),condition:g('condition','stato'),furnished:g('furnished','arredato'),
   publisherType:g('publisherType'),publishedAfter:g('publishedAfter','dateFrom'),
   publishedBefore:g('publishedBefore','dateTo'),publishedWithinDays:g('publishedWithinDays','publishedDays'),
-  sort:g('sort'),limit:g('limit'),offset:g('offset')};
+  sort:g('sort'),limit:g('limit'),offset:g('offset'),type:g('type'),onlyPhoto:g('onlyPhoto','photo','photos')};
 }
 function applySearchFilters(out,f){
  f=f||{};
@@ -982,7 +983,7 @@ function applySearchFilters(out,f){
   floorMin:intv(f.floorMin),floorMax:intv(f.floorMax),floor:String(f.floor||''),
   energyClass:String(f.energyClass||'').toUpperCase().replace(/[^A-G0-9]/g,''),
   condition:String(f.condition||''),furnished:String(f.furnished==null?'':f.furnished),
-  publisherType:String(f.publisherType||''),
+  publisherType:String(f.publisherType||''),type:String(f.type||''),onlyPhoto:['1','true','yes'].includes(String(f.onlyPhoto||'').toLowerCase()),
   publishedAfter:String(f.publishedAfter||''),publishedBefore:String(f.publishedBefore||''),
   publishedWithinDays:intv(f.publishedWithinDays),sort:String(f.sort||'relevance')};
  if(!/^(A[1-4]?|B|C|D|E|F|G)$/.test(F.energyClass))F.energyClass='';
@@ -1003,6 +1004,17 @@ function applySearchFilters(out,f){
  const kept=[];
  for(const r of all){
   const hay=norm((r.title||'')+' '+(r.description||'')+' '+(r.source||''));
+  if(/\b(trattativa conclusa|venduto|venduta|sold|under offer accepted)\b/.test(hay)){excludedKnown++;continue}
+  if(F.onlyPhoto){const imgs=[r.image,...(r.photos||[])].filter(x=>x&&!/placeholder|no[-_ ]?image|logo|icon/i.test(String(x)));if(!imgs.length){excludedUnknown++;continue}}
+  if(F.type){const wt=norm(F.type);const kind=r.kind||listingKind(r.title,r.description,r.url);
+   const typeOk=/commercial|industri/.test(wt)?kind==='commerciale'
+    :/terreno/.test(wt)?kind==='terreno'||/\bterreno\b/.test(hay)
+    :/villa/.test(wt)?/\bvilla\b/.test(hay)
+    :/attico/.test(wt)?/\battico\b|penthouse/.test(hay)
+    :/lusso/.test(wt)?/lusso|luxury|prestigio/.test(hay)
+    :/appartamento/.test(wt)?kind==='residenziale'&&!/\bvilla\b/.test(norm(r.title||''))
+    :hay.includes(wt);
+   if(!typeOk){excludedKnown++;continue}}
   if(tokens.length&&!tokens.every(t=>hay.includes(t))){excludedKnown++;continue}
   if(F.publisherType&&norm(r.publisherType||'')!==norm(F.publisherType)){excludedKnown++;continue}
   const checks=[
@@ -1063,8 +1075,8 @@ function omSearchResults(city,zone,country,rent,type){
    operation:rent?'affitto':'vendita',type:type||'',limit:'100',sort:'date-desc'});
   return (d.listings||[]).map(L=>({title:L.title,url:'/annuncio/'+L.id,description:L.description||'',
    image:(L.photos||[])[0]||'',photos:L.photos||[],
-   kind:/commercial|industri/i.test(L.type||'')?'commerciale':'residenziale',
-   kindLabel:/commercial|industri/i.test(L.type||'')?'Commerciale':'',
+   kind:/terreno/i.test(L.type||'')?'terreno':/commercial|industri/i.test(L.type||'')?'commerciale':'residenziale',
+   kindLabel:/terreno/i.test(L.type||'')?'Terreno':/commercial|industri/i.test(L.type||'')?'Commerciale':'',
    cityMatch:'confermata',tour360Url:L.tour360Url||'',remoteVisit:L.remoteVisit===true,
    contactAvailable:!!(L.contactEmail||L.contactPhone||L.whatsapp||L.agencyName||L.ownerName),
    price:L.price?priceFmt(L.price,L.currency||'EUR'):'',priceNum:L.price||0,currency:L.currency||'EUR',
@@ -1812,7 +1824,7 @@ function healthDiagnostics(){
 if(require.main===module){
 const server=http.createServer(async(req,res)=>{
  const u=new URL(req.url,'http://x');
- const json=(code,obj)=>{res.writeHead(code,{'content-type':'application/json','cache-control':(u.pathname==='/api/health'||u.pathname==='/api/stays')?'no-store':'public,max-age=300','x-content-type-options':'nosniff','x-frame-options':'SAMEORIGIN','referrer-policy':'strict-origin-when-cross-origin'});res.end(JSON.stringify(obj))};
+ const json=(code,obj)=>{res.writeHead(code,{'content-type':'application/json','cache-control':(u.pathname==='/api/health'||u.pathname==='/api/stays')?'no-store':'public,max-age=300','x-content-type-options':'nosniff','x-frame-options':'SAMEORIGIN','referrer-policy':'strict-origin-when-cross-origin','permissions-policy':'camera=(), microphone=(), geolocation=(self)','cross-origin-opener-policy':'same-origin'});res.end(JSON.stringify(obj))};
  if(u.pathname==='/api/admin/diagnostics'){
   const token=process.env.OM_ADMIN_TOKEN||'';
   if(!token||req.headers['x-om-admin']!==token){json(401,{error:'Diagnostica admin protetta: token admin richiesto.'});return}
@@ -1915,8 +1927,8 @@ const server=http.createServer(async(req,res)=>{
   return;
  }
  const f=u.pathname==='/'?'index.html':u.pathname.slice(1);
- const STATIC_OK=new Set(['index.html','om-app.js','ai.js','live-search.js','paolo.jpg','robots.txt','sitemap.xml','manifest.webmanifest','sw.js','icon-192.png','icon-512.png','hero-om.jpg','city-milano.jpg','city-roma.jpg','city-dubai.jpg','city-londra.jpg','city-molfetta.jpg','service-interior.jpg','service-villa.jpg','hero-om-480.jpg','hero-om-768.jpg','hero-om-1200.jpg','city-milano-480.jpg','city-roma-480.jpg','city-dubai-480.jpg','city-londra-480.jpg','city-molfetta-480.jpg']);
- if(!STATIC_OK.has(f)||!fs.existsSync(path.join(__dirname,f))){res.writeHead(404);res.end('not found');return}
+ const STATIC_OK=new Set(['index.html','om-app.js','macro13.js','ai.js','live-search.js','paolo.jpg','robots.txt','sitemap.xml','manifest.webmanifest','sw.js','icon-192.png','icon-512.png','hero-om.jpg','city-milano.jpg','city-roma.jpg','city-dubai.jpg','city-londra.jpg','city-molfetta.jpg','service-interior.jpg','service-villa.jpg','hero-om-480.jpg','hero-om-768.jpg','hero-om-1200.jpg','city-milano-480.jpg','city-roma-480.jpg','city-dubai-480.jpg','city-londra-480.jpg','city-molfetta-480.jpg']);
+ if(!STATIC_OK.has(f)||!fs.existsSync(path.join(__dirname,f))){res.writeHead(404,{'content-type':'text/html; charset=utf-8','x-content-type-options':'nosniff'});res.end('<!doctype html><html lang="it"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Pagina non trovata — OM</title></head><body style="font-family:Arial,sans-serif;padding:28px;background:#F8F9FA;color:#111"><main style="max-width:720px;margin:auto;background:#fff;border-radius:20px;padding:28px"><h1>Pagina non trovata</h1><p>Il collegamento potrebbe essere cambiato.</p><p><a href="/" style="color:#D90429;font-weight:900">Torna a OM — si pronuncia home</a> · <a href="/#divisioni">Quattro divisioni</a> · <a href="/#contatti">Contatti</a></p></main></body></html>');return}
  const ct=f.endsWith('.webmanifest')?'application/manifest+json':f.endsWith('.svg')?'image/svg+xml':f.endsWith('.js')?'text/javascript':f.endsWith('.xml')?'application/xml':f.endsWith('.jpg')||f.endsWith('.jpeg')?'image/jpeg':f.endsWith('.png')?'image/png':f.endsWith('.txt')?'text/plain':'text/html; charset=utf-8';
  res.writeHead(200,{'content-type':ct,'cache-control':(f==='index.html'||f==='om-app.js'||f==='sw.js'||f==='manifest.webmanifest')?'no-cache':'public,max-age=86400','x-content-type-options':'nosniff','x-frame-options':'SAMEORIGIN','referrer-policy':'strict-origin-when-cross-origin'});
  const stream=fs.createReadStream(path.join(__dirname,f));stream.on('error',()=>{if(!res.headersSent)res.writeHead(500);res.end('error')});stream.pipe(res);

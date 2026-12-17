@@ -544,7 +544,7 @@
   async function loadMy() {
     if (!token) return;
     try {
-      const [mine, bk, fav, msgs, revs, profs, reqs, dash, homes, visits, team, myRevs, hostReport] = await Promise.all([api('/api/my/listings'), api('/api/bookings'), api('/api/favorites').catch(() => ({ favorites: [] })), api('/api/messages').catch(() => ({ received: [], sent: [], quickReplies: [] })), api('/api/me/export').then(d => d.reviews || []).catch(() => []), api('/api/search-profiles').catch(() => ({ profiles: [] })), api('/api/service-requests').catch(() => ({ requests: [] })), api('/api/my/dashboard').then(d => d.dashboard).catch(() => null), api('/api/my/homes').then(d => d.homes || []).catch(() => []), api('/api/visits').catch(() => ({ sent: [], received: [] })), api('/api/team').catch(() => ({ sent: [], memberships: [] })), api('/api/my/reviews').catch(() => ({ mine: [], onMyListings: [] })), api('/api/my/host-report').catch(() => null)]);
+      const [mine, bk, fav, msgs, revs, profs, reqs, dash, homes, visits, team, myRevs, hostReport, myPros, quoteReqs, myMarket, marketOrders] = await Promise.all([api('/api/my/listings'), api('/api/bookings'), api('/api/favorites').catch(() => ({ favorites: [] })), api('/api/messages').catch(() => ({ received: [], sent: [], quickReplies: [] })), api('/api/me/export').then(d => d.reviews || []).catch(() => []), api('/api/search-profiles').catch(() => ({ profiles: [] })), api('/api/service-requests').catch(() => ({ requests: [] })), api('/api/my/dashboard').then(d => d.dashboard).catch(() => null), api('/api/my/homes').then(d => d.homes || []).catch(() => []), api('/api/visits').catch(() => ({ sent: [], received: [] })), api('/api/team').catch(() => ({ sent: [], memberships: [] })), api('/api/my/reviews').catch(() => ({ mine: [], onMyListings: [] })), api('/api/my/host-report').catch(() => null), api('/api/my/professionals').catch(() => ({ professionals: [] })), api('/api/quote-requests').catch(() => ({ sent: [], received: [] })), api('/api/my/market').catch(() => ({ items: [] })), api('/api/market/orders').catch(() => ({ orders: [] }))]);
       myListingsCache = [...(mine.listings || []), ...(mine.shared || [])];
       renderMyHomes(homes);
       $('omMyBox').innerHTML =
@@ -629,6 +629,15 @@
           ' <button class="btn" type="button" data-reviewreply="' + r.id + '">↩️ Rispondi come host</button>' +
           ' <button class="btn" type="button" data-reviewreport="' + r.id + '" style="background:#101826">🚩 Segnala recensione</button><span id="revreply-' + r.id + '"></span></div>').join('') ||
           '<p class="lead">Ancora nessuna recensione sui tuoi annunci.</p>') +
+        '<h3 id="omProfessional">🧑‍💼 OM PROFESSIONAL — i tuoi profili (' + (myPros.professionals || []).length + ')</h3>' +
+        ((myPros.professionals || []).map(x => '<div class="notif"><b>' + esc(x.name) + '</b> · ' + esc(x.category) + ' · ' + esc(x.city) + ' · ' + (x.verified ? 'verificato OM' : 'non ancora verificato OM') + '</div>').join('') || '<p class="lead">Nessun profilo professionale: <a href="#professional"><b>crealo nella directory OM</b></a>.</p>') +
+        '<h3>📩 Preventivi inviati ' + (quoteReqs.sent || []).length + ' · ricevuti ' + (quoteReqs.received || []).length + '</h3>' +
+        (quoteReqs.received || []).map(q => '<div class="notif"><b>' + esc(q.professionalName) + '</b> · ' + esc(q.requesterName) + '<br>' + esc(q.text) + '<br><small>' + esc(q.status) + '</small></div>').join('') +
+        (quoteReqs.sent || []).map(q => '<div class="notif read"><b>' + esc(q.professionalName) + '</b><br>' + esc(q.text) + '<br><small>' + esc(q.status) + '</small></div>').join('') +
+        '<h3 id="omMarket">🛒 OM MARKET — i tuoi prodotti/servizi (' + (myMarket.items || []).length + ')</h3>' +
+        ((myMarket.items || []).map(x => '<div class="notif"><b>' + esc(x.title) + '</b> · ' + esc(money(x.price, x.currency)) + ' · disponibilità ' + x.stock + ' · ' + esc(x.status) + '</div>').join('') || '<p class="lead">Nessun prodotto: <a href="#market"><b>pubblica nel catalogo OM</b></a>.</p>') +
+        '<h3>🧾 Ordini di prova OM MARKET (' + (marketOrders.orders || []).length + ')</h3>' +
+        ((marketOrders.orders || []).map(o => '<div class="notif read"><b>' + esc(o.id) + '</b> · ' + esc(money(o.total, o.currency)) + ' · ' + esc(o.status) + ' · pagamenti ' + esc(o.paymentStatus) + '</div>').join('') || '<p class="lead">Nessun ordine di prova.</p>') +
         '<p><button class="btn" type="button" id="omExport" style="background:#101826">⬇️ Esporta i miei dati OM (GDPR)</button></p>' +
         '<h3 id="omRicerche">🔔 Le mie ricerche salvate (' + (profs.profiles || []).length + ')</h3>' + ((profs.profiles || []).map(pr =>
           '<div class="notif' + (pr.active ? '' : ' read') + '"><b>' + esc(pr.operation) + ' · ' + esc(pr.city) + (pr.zone ? ' · ' + esc(pr.zone) : '') + '</b>' +

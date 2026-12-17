@@ -7,12 +7,12 @@ const FEATURES=[
  ['terrazzo',/terrazz|terrace|terraza|terrasse|dachterrasse/],['balcone',/balcon|balcony|balkon/],['cantina',/cantina|cellar|keller|cave|bodega|trastero/],
  ['giardino',/giardin|garden|jardin|garten/],['piscina',/piscin|pool|piscine|schwimmbad/],
  ['ascensore',/ascensor|elevator|lift|ascenseur|aufzug|fahrstuhl/],['posto auto',/posto auto|garage|parking|parcheggio|estacionamiento|parkplatz|stellplatz|box auto/],
- ['arredato',/arredat|furnished|amueblado|meuble|moblier/],['vista mare',/vista mare|sea view|vista al mar|vue mer|meerblick|vicino al mare|near the sea|cerca del mar|pres de la mer|nahe am meer|\bmare\b|\bsea\b|\bmar\b|\bmer\b|\bmeer\b/],
+ ['arredato',/arredat|furnished|amueblado|meuble|moblier/],['vicino al mare',/vicino al mare|near the sea|cerca del mar|pres de la mer|nahe am meer|\bmare\b|\bsea\b|\bmar\b|\bmer\b|\bmeer\b/],['vista mare',/vista mare|sea view|vista al mar|vue mer|meerblick/],
  ['camino',/camin|fireplace|chimenea|cheminee|kamin/],['parquet',/parquet|hardwood|parkett/],
  ['luminoso',/luminos|bright|luminieux|hell/],['ristrutturato',/ristrutturat|renovated|reformado|renove|renoviert|saniert/],
  ['piano alto',/piano alto|top floor|ultimo piano|dernier etage|oberste etage|letzte etage/],['aria condizionata',/aria condizionata|air conditioning|aire acondicionado|climatisation|klimaanlage/],
 ];
-const TYPES=[['Villa',/\bvilla\b|chalet|detached house|maison|haus\b|casa unifamiliar/],['Attico',/attico|penthouse|atico|dachwohnung/],['Commerciale',/negozio|commerciale|shop|local comercial|ufficio|office|oficina|bureau|buro|laden|geschaft/],['Industriale',/capannone|industriale|warehouse|nave industrial|entrepot|lagerhalle/],['Lusso',/lusso|luxury|lujo|luxe|luxus/],['Appartamento',/appartamento|apartment|apartamento|appartement|wohnung|trilocale|bilocale|monolocale|quadrilocale|flat|piso\b/]];
+const TYPES=[['Terreno',/\bterreno\b|land plot|parcela|terrain a batir|grundstuck/],['Villa',/\bvilla\b|chalet|detached house|maison|haus\b|casa unifamiliar/],['Attico',/attico|penthouse|atico|dachwohnung/],['Commerciale',/negozio|commerciale|shop|local comercial|ufficio|office|oficina|bureau|buro|laden|geschaft/],['Industriale',/capannone|industriale|warehouse|nave industrial|entrepot|lagerhalle/],['Lusso',/lusso|luxury|lujo|luxe|luxus/],['Appartamento',/appartamento|apartment|apartamento|appartement|wohnung|trilocale|bilocale|monolocale|quadrilocale|flat|piso\b/]];
 const ROOMWORDS={monolocale:1,bilocale:2,trilocale:3,quadrilocale:4,studio:1};
 function parseAmount(t){
   // "massimo 180.000", "max 180k", "hasta 200 mil", "up to 250,000", "budget 150000"
@@ -30,7 +30,7 @@ const CITY_ALIASES={barcelona:['Barcellona','Spagna'],lyon:['Lione','Francia'],n
 function parseAI(text,cityCountry){
   const raw=String(text||'').slice(0,500), t=norm(raw);
   const out={city:'',country:'',mode:'sale',type:'',budgetMax:0,roomsMin:0,sqmMin:0,bathsMin:0,features:[],missing:[],understood:[],language:'it',needsClarification:false,clarification:''};
-  if(/\b(ich|suche|wohnung|mieten|kaufen|zimmer|bis zu|maximal|mit|und)\b/.test(t))out.language='de';else if(/\b(je|cherche|appartement|louer|acheter|pieces|avec|jusqu)\b/.test(t))out.language='fr';else if(/\b(busco|quiero|piso|alquiler|comprar|habitaciones|con|hasta)\b/.test(t))out.language='es';else if(/\b(i|looking|search|apartment|rent|buy|bedrooms|with|up to)\b/.test(t))out.language='en';
+  if(/\b(ich|suche|wohnung|mieten|kaufen|zimmer|bis zu|maximal|mit|und)\b/.test(t))out.language='de';else if(/\b(je|cherche|appartement|louer|acheter|pieces|avec|jusqu)\b/.test(t))out.language='fr';else if(/\b(busco|quiero|piso|alquiler|comprar|habitaciones|hasta)\b/.test(t))out.language='es';else if(/\b(i|looking|search|apartment|rent|buy|bedrooms|with|up to)\b/.test(t))out.language='en';
   if(/affitt|rent|alquiler|alquilar|location|louer|for rent|in affitto|mieten|miete|zur miete/.test(t))out.mode='rent';
   // città nota più lunga presente nel testo
   const cities=[...Object.keys(cityCountry||{}),...Object.keys(CITY_ALIASES)].sort((a,b)=>b.length-a.length);
@@ -129,6 +129,11 @@ function assistantReply(text,cityCountry){
   for(const k of Object.keys(GLOSSARY)) if(t.includes(k)&&!/mutuo|mortgage|hipoteca|hypothek|financiamento/.test(t))return out(GLOSSARY[k],'',{disclaimer:'Informazione generale, non un parere legale/fiscale/finanziario vincolante.'});
   if(/salva.*(ricerca|preferit)|save.*(search|favorite)|guardar.*busqueda|enregistrer.*recherche|suche speichern|guardar.*pesquisa/.test(t))
     return out(T.save,'#ricerca',{requiresConfirm:true,intent:'save-search'});
+  const parsedEarly=parseAI(raw,cityCountry||{});
+  if(/\b(cerco|cerca|compr|affitt|looking|search|busco|cherche|suche|procuro|rent|buy|alquiler|louer|mieten|alugar)\b/.test(t)&&(parsedEarly.city||parsedEarly.type||parsedEarly.roomsMin||parsedEarly.budgetMax)){
+    if(parsedEarly.needsClarification)return out(T.searchAsk,'#ricerca',{intent:'search',filters:parsedEarly,clarification:parsedEarly.clarification});
+    return out(T.search+' '+parsedEarly.understood.join(' · '),'#aiForm',{intent:'search',filters:parsedEarly});
+  }
   if(/invia|manda.*messaggio|scrivi.*agenzia|send.*message|enviar.*mensaje|envoyer.*message|nachricht senden|enviar.*mensagem|prenota|book|reservar|reserver|buchen/.test(t))
     return out(T.send,'#contatti',{requiresConfirm:true,intent:'send'});
   if(/pubblic|vend|sell|vender|publier|veroffentlichen|publicar/.test(t))
