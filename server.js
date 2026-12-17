@@ -86,15 +86,25 @@ function isListing(x,city,country){
  return specific||priceNum(x.price||x.title+' '+(x.description||''))>=10000;
 }
 
-// Fonte esterna annunci/soggiorni: Brave Search API (account OM già esistente,
-// crediti gratuiti mensili) come fonte principale; se Brave manca o è esaurita,
-// fallback Bing RSS + Tavily (prime 4 query). Tavily si è esaurita il
-// 2026-12-16 sera (1000/1000) e Bing RSS da solo restituisce risultati
-// generici che i filtri scartano: senza Brave la ricerca torna a zero.
+// Fonte esterna annunci/soggiorni, in ordine: Exa (piano Starter gratuito
+// $10/mese, circa 2.500 ricerche Lite, nessuna carta: verificato su exa.ai
+// il 2026-12-16), Brave (crediti gratuiti ma carta anti-abuso richiesta,
+// Paolo non l'ha attivata), poi fallback Bing RSS + Tavily (prime 4 query).
+// Tavily si è esaurita il 2026-12-16 sera (1000/1000, reset il 1° del mese)
+// e Bing RSS da solo restituisce risultati generici che i filtri scartano:
+// senza una fonte con chiave la ricerca torna a zero.
 // Lo stato delle fonti viene esposto nelle risposte API: se i crediti
 // finiscono, OM deve dirlo invece di mostrare 0 come se la città fosse vuota.
 let tavilyStatus={state:process.env.TAVILY_API_KEY?'unknown':'missing',http:0,at:null};
 let braveStatus={state:process.env.BRAVE_API_KEY?'unknown':'missing',http:0,at:null};
+let exaStatus={state:process.env.EXA_API_KEY?'unknown':'missing',http:0,at:null};
+function parseExaResults(j){
+ return ((j&&j.results)||[]).map(it=>({
+  title:dec(it.title||''),url:it.url||'',
+  description:dec([it.summary||'',...((it.highlights)||[]),it.text||''].filter(Boolean).join(' ').slice(0,1200)),
+  image:it.image||''
+ })).filter(it=>it.title&&it.url);
+}
 function parseBraveResults(j){
  return ((j&&j.web&&j.web.results)||[]).map(it=>({
   title:dec(it.title||''),url:it.url||'',
@@ -104,6 +114,20 @@ function parseBraveResults(j){
 }
 async function fetchExternalItems(queries){
  let items=[];
+ if(process.env.EXA_API_KEY){
+  let exaAnswered=false;
+  await Promise.all(queries.slice(0,4).map(async x=>{
+   try{const r=await fetch('https://api.exa.ai/search',{method:'POST',
+     headers:{'content-type':'application/json','x-api-key':process.env.EXA_API_KEY},
+     body:JSON.stringify({query:x,type:'lite',numResults:10,contents:{highlights:true}}),
+     signal:AbortSignal.timeout(10000)});
+    const j=await r.json().catch(()=>({}));
+    if(r.ok){exaAnswered=true;items.push(...parseExaResults(j))}
+    else exaStatus={state:(r.status===401||r.status===403)?'auth':(r.status===402||r.status===429)?'quota':'error',http:r.status,at:new Date().toISOString()};
+   }catch(e){exaStatus={state:'error',http:0,at:new Date().toISOString()}}
+  }));
+  if(exaAnswered){exaStatus={state:items.length?'ok':'empty',http:200,at:new Date().toISOString()};return items}
+ }
  if(process.env.BRAVE_API_KEY){
   let braveAnswered=false;
   await Promise.all(queries.slice(0,4).map(async x=>{
@@ -128,10 +152,10 @@ async function fetchExternalItems(queries){
  }));
  return items;
 }
-const externalSourceState=()=>braveStatus.state==='ok'||braveStatus.state==='empty'?'brave-'+braveStatus.state:tavilyStatus.state;
-const externalNote=()=>(braveStatus.state==='quota'||braveStatus.state==='missing')&&(tavilyStatus.state==='quota'||tavilyStatus.state==='missing')
+const externalSourceState=()=>exaStatus.state==='ok'||exaStatus.state==='empty'?'exa-'+exaStatus.state:braveStatus.state==='ok'||braveStatus.state==='empty'?'brave-'+braveStatus.state:tavilyStatus.state;
+const externalNote=()=>['quota','missing'].includes(exaStatus.state)&&['quota','missing'].includes(braveStatus.state)&&['quota','missing'].includes(tavilyStatus.state)
  ?'Fonte esterna temporaneamente non disponibile: crediti di ricerca esauriti. Riprova più tardi o apri i portali collegati.'
- :(braveStatus.state==='auth'&&tavilyStatus.state!=='ok')||tavilyStatus.state==='auth'&&braveStatus.state!=='ok'
+ :[exaStatus,braveStatus,tavilyStatus].some(s=>s.state==='auth')&&![exaStatus,braveStatus,tavilyStatus].some(s=>s.state==='ok')
  ?'Fonte esterna temporaneamente non disponibile: chiave di ricerca non valida.'
  :'';
 const cache=new Map();
@@ -569,4 +593,4 @@ const server=http.createServer(async(req,res)=>{
 });
 APP.init().then(r=>{console.log('OM store',JSON.stringify(r));if(r.failClosed){console.error('OM fail-closed: database configurato ma non caricato, server non avviato');process.exit(1)}server.listen(process.env.PORT||3000);});
 }
-module.exports={AI,APP,fetchExternalItems,getTavilyStatus:()=>tavilyStatus,getBraveStatus:()=>braveStatus,parseBraveResults,norm,wordIn,priceNum,currencyOf,sqmNum,roomsNum,isListing,zonesFor,CITY_COUNTRY,ALIAS,PORTALS_BY_COUNTRY,searchStays,hasAmenities,isStayListing,nightlyPrice,stayGuestsOf,stayRatingOf,stayQueries,portalSearchLinks,withStayParams};
+module.exports={AI,APP,fetchExternalItems,getTavilyStatus:()=>tavilyStatus,getBraveStatus:()=>braveStatus,getExaStatus:()=>exaStatus,parseBraveResults,parseExaResults,norm,wordIn,priceNum,currencyOf,sqmNum,roomsNum,isListing,zonesFor,CITY_COUNTRY,ALIAS,PORTALS_BY_COUNTRY,searchStays,hasAmenities,isStayListing,nightlyPrice,stayGuestsOf,stayRatingOf,stayQueries,portalSearchLinks,withStayParams};
