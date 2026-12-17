@@ -116,7 +116,7 @@ const index = rd('index.html'), server = rd('server.js'), app = rd('app.js'),
   omApp = rd('om-app.js'), macro13 = rd('macro13.js'), css = rd('master-assoluto.css'),
   client = rd('master-assoluto.js');
 ok(index.includes('data-search-mode="auction"') && index.includes('🔨 Aste'), 'tab Aste in homepage');
-ok(index.includes('Trova casa.') && index.includes('master-assoluto.css'), 'hero v5 + CSS v5 collegato');
+ok(index.includes('Trova casa.') && index.includes('master-assoluto.css?v=20261217-v6-filo-rosso'), 'hero + CSS v6 filo rosso collegato');
 ok(index.includes('master-assoluto-core.js') && index.includes('master-assoluto.js'), 'script Master collegati');
 ok(index.includes('id="omSourceSel"') && index.includes('Solo preferiti') && index.includes('completeness'), 'toolbar fonte/preferiti/sort');
 ok(index.includes('id="proSort"') && index.includes('id="marketSort"'), 'sort Professional/Market in UI');
@@ -129,7 +129,7 @@ ok(app.includes('verifiedOnly') && app.includes('minPrice'), 'API Professional/M
 ok(omApp.includes('Soggiorni su OM (') && omApp.includes('portali esterni ('), 'STAY OM/esterni separati');
 ok(macro13.includes('toggle-only-fav'), 'toggle solo preferiti');
 ok(client.includes('Filtri avanzati ESTATE') && client.includes('non dichiarato'), 'pannello filtri + regola ignoto');
-ok(css.includes('--v5-teal') && css.includes('--v5-terra') && css.includes('Georgia'), 'design v5 crema/teal/terracotta/serif');
+ok(css.includes('--v6-red:#c8102e') && css.includes('--v6-graphite:#23262b') && css.includes('Il filo rosso') && css.includes('Georgia') && !css.includes('--v5-teal'), 'design v6 bianco/rosso/grigio filo rosso');
 // Preservazione funzioni esistenti (campione)
 for (const id of ['searchForm', 'omStayForm', 'proSearchForm', 'marketSearchForm', 'aiForm', 'valForm',
   'professional', 'market', 'account', 'divisioni', 'servizi', 'contatti'])
