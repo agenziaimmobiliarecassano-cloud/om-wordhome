@@ -66,10 +66,16 @@ const CUR=[[/\bCOP\b|pesos colombianos/i,'COP'],[/\bAED\b|dirham/i,'AED'],[/£|\
 function currencyOf(s){for(const[r,c]of CUR)if(r.test(s||''))return c;return''}
 // Importi con separatore migliaia italiano/inglese, token stretto: il vecchio
 // regex ingoiava i numeri seguenti ("€ 218.000 3 locali" -> 218, live Milano).
-const AMOUNT_SRC=String.raw`\d{1,3}(?:[.\s]\d{3})+(?:,\d{1,2})?|\d{1,3}(?:,\d{3})+(?:\.\d{1,2})?|\d+(?:[.,]\d{1,2})?`;
+// Lo SPAZIO non e un separatore migliaia qui: negli highlights concatenati
+// fondeva il numero precedente col prezzo (live Milano 2026-12-17, schede
+// trovacasa: "Via Giovanni Rasori 12 460.000 €" -> EUR 12.460, perche il
+// token "12 460.000" veniva letto 12460; idem "21 115.000" -> 21.115).
+// Gli importi con spazi ("460 000") valgono solo con contesto forte, vedi
+// il secondo passaggio in priceCandidates.
+const AMOUNT_SRC=String.raw`\d{1,3}(?:[.'’]\d{3})+(?:,\d{1,2})?|\d{1,3}(?:,\d{3})+(?:\.\d{1,2})?|\d+(?:[.,]\d{1,2})?`;
 const CUR_SRC=String.raw`€|EUR|euro|US\$|\$|£|¥|₽|AED|CHF|COP|USD|GBP|JPY|RUB|pesos`;
 function parseAmountToken(v){
- v=String(v||'').replace(/\s/g,'');
+ v=String(v||'').replace(/[\s'’]/g,'');
  if(/^\d{1,3}(?:\.\d{3})+(?:,\d{1,2})?$/.test(v))v=v.replace(/\./g,'').replace(',','.');
  else if(/^\d{1,3}(?:,\d{3})+(?:\.\d{1,2})?$/.test(v))v=v.replace(/,/g,'');
  else v=v.replace(',','.');
@@ -89,6 +95,22 @@ function priceCandidates(s){
   const curTok=[m[1],m[4]].find(t=>t&&/^(AED|CHF|COP|USD|GBP|JPY|RUB|EUR)$/i.test(t))||m[1]||m[4]||'';
   out.push({n,currency:currencyOf(curTok),before,after,index:m.index});
  }
+ // Importi con spazi come separatore migliaia ("460 000", "1 250 000"):
+ // ambigui negli highlights concatenati (civico/locali + prezzo), quindi
+ // accettati solo con contesto forte: valuta subito prima dell'importo,
+ // oppure etichetta prezzo/vendita subito prima; eccezione "460 000 €"
+ // (testa a 3 cifre + coda 000: l'alternativa civico+prezzo e impossibile).
+ // Altrimenti prezzo assente, mai un numero fuso sbagliato.
+ const sre=new RegExp('('+CUR_SRC+')\\s?(\\d{1,3}(?: \\d{3}){1,3})(?![\\d.,])|\\b(?:prezzo|price|vendita|affitto|sale|rent|venta|alquiler)\\s*[:=]?\\s*('+CUR_SRC+')?\\s?(\\d{1,3}(?: \\d{3}){1,3})(?![\\d.,])\\s?('+CUR_SRC+')?|(?<!\\d\\s)(\\d{3} 000)\\s?('+CUR_SRC+')(?![\\d.,])','gi');
+ while((m=sre.exec(s))){
+  const tok=m[2]||m[4]||m[6],curTok=m[1]||m[5]||m[3]||m[7]||'';
+  if(!tok||!curTok)continue;
+  const n=parseAmountToken(tok);if(!n)continue;
+  const before=s.slice(Math.max(0,m.index-50),m.index),after=s.slice(m.index+m[0].length,m.index+m[0].length+35);
+  if(out.some(c=>c.n===n&&Math.abs(c.index-m.index)<40))continue;
+  out.push({n,currency:currencyOf(curTok),before,after,index:m.index});
+ }
+ out.sort((a,b)=>a.index-b.index);
  return out;
 }
 // Prezzo annuncio compra/affitta: mai €/mq, spese, rata, caparra o (in vendita)
@@ -121,11 +143,12 @@ function priceInfo(s,opts){
  // valuta, non mq/locali/anno). Altrimenti prezzo assente, mai inventato.
  const ctxCur=(opts&&opts.currency)||currencyOf(s);
  if(!ctxCur)return{n:0,currency:''};
- const bare=[];const bre=/(?<![\d.,])(\d{1,3}(?:[.,\s]\d{3}){1,3})(?![\d.,])/g;let bm;
+ const bare=[];const bre=/(?<![\d.,])(\d{1,3}(?:[.,'’]\d{3}){1,3})(?![\d.,])/g;let bm;
  while((bm=bre.exec(s))){
   const n=parseAmountToken(bm[1]);if(!n)continue;
   const before=s.slice(Math.max(0,bm.index-50),bm.index),after=s.slice(bm.index+bm[0].length,bm.index+bm[0].length+35);
   if(/^\s*(mq|m²|m2|sqm|sq\.?\s?ft|ft2|ft²|locali|camere|bedrooms?|bagni|bathrooms?|ospiti|guests)\b/i.test(after))continue;
+  if(/^\s*(€|EUR|euro|\$|£|AED|USD)?\s*(\/|al|per|a)\s*(mese|mensil\w*|month|monthly|notte|night)\b/i.test(after))continue;
   if(/(mq|m²|sq\.?\s?ft|superficie|area|plot|locali|camere|bedrooms?|anno|year|telefono|phone|tel\.?|id|ref|codice)[^€$£¥₽\d]{0,20}$/i.test(before))continue;
   if(n<(FLOOR[ctxCur]||10000)||n>(CAP[ctxCur]||1e8))continue;
   bare.push({n,index:bm.index,score:/\b(prezzo|price|vendita|sale|venta|aed|eur|usd|dirham)\b[^€$£¥₽\d]{0,40}$/i.test(before)?2:0});
@@ -145,35 +168,83 @@ function sqmNum(s){
  // concatenazione "3" locali + "103 mq" negli highlights Exa): sopra il
  // tetto si riparsa la coda plausibile o si scarta, mai il valore assurdo.
  const large=/\b(villa|casale|rustico|terreno|capannone|magazzino|warehouse|mansion|castello|palazzo|hotel|resort|commerciale|ufficio|office|negozio|retail|industrial\w*)\b/.test(t);
- const cap=large?5000:/monolocale|studio apartment/.test(t)?180:/bilocale/.test(t)?350:/trilocale/.test(t)?600:/quadrilocale/.test(t)?900
+ const cap=large?5000:/mono[\s-]?locale|studio apartment/.test(t)?180:/bi[\s-]?locale/.test(t)?350:/tri[\s-]?locale/.test(t)?600:/quadri[\s-]?locale/.test(t)?900
   :rooms?(rooms<=2?400:rooms*220):/\b(appartamento|apartment|flat|condo|penthouse|attico|townhouse|duplex)\b/.test(t)?1200:2500;
  const re=/(?<![\d.,])(\d{1,3}(?:[.,\s]\d{3})+(?:[.,]\d{1,2})?|\d+(?:[.,]\d{1,2})?)\s*(m²|m2|mq|sqm|sq\.?\s?m|square\s?(?:metres|meters)|ft²|ft2|sqft|sq\.?\s?ft|square\s?feet)(?![a-z])/gi;
- let m;while((m=re.exec(s))){
+ const vals=[];let m;while((m=re.exec(s))){
   const before=s.slice(Math.max(0,m.index-35),m.index),after=s.slice(m.index+m[0].length,m.index+m[0].length+25);
   if(/(balcon\w*|terrazz\w*|terrace|giardino|garden)(\s+(area|di|of))?\s*[:=]?\s*$/i.test(before))continue;
-  if(/^\s{1,3}(balcon\w*|terrazz\w*|terrace|giardino|garden)\b/i.test(after))continue;
-  let n=parseAmountToken(m[1]);if(!n)continue;
   const imperial=/^(ft|sqft|sq\.?\s?ft|square\s?feet)/i.test(m[2]);
+  let n=parseAmountToken(m[1]);if(!n)continue;
+  // Token con spazio ("1 337 mq", "3 103 mq"): negli highlights concatenati
+  // la testa e quasi sempre un altro campo (locali/bagni/civico) e la coda
+  // e la superficie vera (live Milano: villa 337 mq mostrata 1337, negozio
+  // 118 mq mostrato 1118). Vale il valore intero solo con etichetta
+  // superficie/area subito prima del token.
+  if(!imperial&&/\s/.test(m[1].trim())&&!/(superficie|area|sqm|mq)\s*[:=]?\s*$/i.test(before)){
+   const parts=m[1].trim().split(/\s+/),tail=parseAmountToken(parts[parts.length-1]);
+   if(tail>=10&&tail<=cap){vals.push(Math.round(tail));continue}
+  }
   if(imperial)n*=0.092903;
   n=Math.round(n);
-  if(n<10||n>5000)continue;
-  if(n<=cap)return n;
-  // Concatenazione numeri: "3 103 mq" (locali+mq) o "3103 mq" -> 103 mq,
-  // solo se la coda e plausibile per la tipologia; altrimenti candidato
-  // scartato e si cerca un altro mq negli highlights.
-  if(!imperial){
-   const parts=m[1].trim().split(/\s+/);
-   if(parts.length>1){const tail=parseAmountToken(parts[parts.length-1]);if(tail>=20&&tail<=cap)return Math.round(tail)}
+  if(n<10||n>5000){
+   // "12 337 mq" e simili: coda plausibile o candidato scartato.
+   if(!imperial){const parts=m[1].trim().split(/\s+/);if(parts.length>1){const tail=parseAmountToken(parts[parts.length-1]);if(tail>=20&&tail<=cap)vals.push(Math.round(tail))}}
+   continue;
+  }
+  if(n<=cap){vals.push(n);continue}
+  // Concatenazione senza spazio: "3103 mq" -> 103 mq, solo se la testa e
+  // il numero di locali noto e la coda e plausibile per la tipologia.
+  if(!imperial&&rooms){
    const digits=m[1].replace(/[^\d]/g,'');
-   if(rooms&&digits.startsWith(String(rooms))&&digits.length>String(rooms).length){
+   if(digits.startsWith(String(rooms))&&digits.length>String(rooms).length){
     const tail=parseInt(digits.slice(String(rooms).length),10);
-    if(tail>=20&&tail<=cap)return tail;
+    if(tail>=20&&tail<=cap)vals.push(tail);
    }
   }
  }
+ if(!vals.length)return 0;
+ // Menzioni in conflitto da concatenazione ("1337 mq" e "337 mq" nello
+ // stesso testo): vince la coda, non il numero fuso. Altrimenti la prima
+ // menzione plausibile (di solito la superficie principale).
+ for(const v of vals)for(const w of vals)if(v!==w&&String(v).endsWith(String(w))&&String(v).length>String(w).length)return w;
+ return vals[0];
+}
+function roomsNum(s){
+ s=norm(s);
+ // Tipologia nominata (anche "tri-locale"): conta la PRIMA menzione, di
+ // solito nel titolo. Prima vinceva sempre "monolocale" ovunque fosse nel
+ // testo, anche in una dependance citata in descrizione (live Milano:
+ // trilocale/villa mostrati "1 locali").
+ const named=[];const nre=/\b(mono|bi|tri|quadri)[\s-]?local[ei]\b|\bstudio apartment\b/g;let m;
+ while((m=nre.exec(s)))named.push({n:m[1]?{mono:1,bi:2,tri:3,quadri:4}[m[1]]:1,index:m.index});
+ // Valori espliciti "N locali/camere" e formato etichetta "locali: N",
+ // anche in lettere (due/tre/quattro... locali).
+ const wordNum={uno:1,una:1,due:2,tre:3,quattro:4,cinque:5,sei:6,sette:7,otto:8,nove:9,dieci:10};
+ const expl=[];const ere=/\b(\d{1,2}|uno|una|due|tre|quattro|cinque|sei|sette|otto|nove|dieci)\s?(locali|camere|bedrooms?|beds?|stanze|habitaciones|quartos|zimmer|pieces|pièces)\b|\b(locali|camere|bedrooms?|stanze)\s*[:=]\s*(\d{1,2})\b/g;
+ while((m=ere.exec(s))){const n=m[4]?parseInt(m[4],10):(wordNum[m[1]]||parseInt(m[1],10));if(n>=1&&n<=20)expl.push({n,index:m.index})}
+ const distinct=a=>[...new Set(a.map(x=>x.n))];
+ const namedVals=distinct(named),explVals=distinct(expl);
+ // Accordo tra tipologia ed esplicito: dato certo.
+ const agree=namedVals.find(n=>explVals.includes(n));
+ if(agree)return agree;
+ if(named.length&&!expl.length)return namedVals.length===1?named[0].n:0;
+ if(expl.length&&!named.length){
+  if(explVals.length===1)return explVals[0];
+  // Espliciti in conflitto ("1 locali ... 7 locali", concatenazione campi):
+  // dato dubbio = assente, mai il primo numero capitato.
+  return 0;
+ }
+ if(named.length&&expl.length){
+  // Conflitto tipologia/esplicito: vince la tipologia se e nel titolo
+  // (inizio testo, dove "all" mette il titolo per primo); altrimenti
+  // l'esplicito solo se univoco, senno assente.
+  if(expl[0].index<named[0].index)return explVals.length===1?explVals[0]:0;
+  if(named[0].index<90)return named[0].n;
+  return explVals.length===1?explVals[0]:0;
+ }
  return 0;
 }
-function roomsNum(s){s=norm(s);if(/monolocale|studio apartment/.test(s))return 1;if(/bilocale/.test(s))return 2;if(/trilocale/.test(s))return 3;if(/quadrilocale/.test(s))return 4;const m=s.match(/\b(\d{1,2})\s?(?:locali|camere|bedrooms?|beds?|stanze|habitaciones|quartos|zimmer|pieces|pièces)\b/);const n=m?parseInt(m[1]):0;return n>=1&&n<=20?n:0}
 const BAD=/(\/news|\/blog|\/valutazione|\/agenzia\b|vendita-case\/|vendita\/residenziale|\/categorie|[?&]pag=|property-for-sale|realestateandhomes-search|\/prezzi\b|guida|come acquistare|investire a|comprare casa a|piu costoso|area guide|\/agent\b|real estate agent|\/s\/properties|apartments for sale in|homes for sale in|properties for sale in|case in vendita a|appartamenti in vendita a|immobili in vendita a|in vendita a [a-z]+ -|for sale in [a-z]+ -|appartamenti costosi|servizi immobiliari|agenzia immobiliare|annunci immobiliari \||real estate for sale in|property for sale in|casas en venta en|inmuebles en venta en|imoveis a venda em|immobilier a vendre a|immobilien in .* kaufen)/i;
 // Pagine categoria/lista dei portali (live Milano: "Quadrilocali in vendita
 // a Milano", "Monolocali...", "Appartamenti in vendita a Milano" da Exa):
