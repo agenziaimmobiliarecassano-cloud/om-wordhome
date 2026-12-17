@@ -589,7 +589,12 @@ function extractGeo(html){
  return Number.isFinite(lat)&&Number.isFinite(lng)&&Math.abs(lat)<=90&&Math.abs(lng)<=180&&(lat||lng)?{lat,lng}:{lat:null,lng:null};
 }
 
-const BAD=/(\/news|\/blog|\/valutazione|\/agenzia\b|vendita-case\/|vendita\/residenziale|\/categorie|[?&]pag=|property-for-sale|realestateandhomes-search|\/prezzi\b|guida|come acquistare|investire a|comprare casa a|piu costoso|area guide|\/agent\b|real estate agent|\/s\/properties|apartments for sale in|homes for sale in|properties for sale in|case in vendita a|appartamenti in vendita a|immobili in vendita a|in vendita a [a-z]+ -|for sale in [a-z]+ -|appartamenti costosi|servizi immobiliari|agenzia immobiliare|annunci immobiliari \||real estate for sale in|property for sale in|casas en venta en|inmuebles en venta en|imoveis a venda em|immobilier a vendre a|immobilien in .* kaufen)/i;
+// NOTA regressione Milano/Londra 0: NON bloccare "in vendita a Milano -"
+// ne "for sale in London -": sono titoli di schede singole dei portali
+// ("Trilocale in vendita a Milano - Via Rasori 12"). Le categorie plurali
+// ("Appartamenti in vendita a Milano", "Flats for sale in London") le
+// scarta isCategoryPage.
+const BAD=/(\/news|\/blog|\/valutazione|\/agenzia\b|vendita-case\/|vendita\/residenziale|\/categorie|[?&]pag=|property-for-sale|realestateandhomes-search|\/prezzi\b|guida|come acquistare|investire a|comprare casa a|piu costoso|area guide|\/agent\b|real estate agent|\/s\/properties|apartments for sale in|homes for sale in|properties for sale in|case in vendita a|appartamenti in vendita a|immobili in vendita a|appartamenti costosi|servizi immobiliari|agenzia immobiliare|annunci immobiliari \||real estate for sale in|property for sale in|casas en venta en|inmuebles en venta en|imoveis a venda em|immobilier a vendre a|immobilien in .* kaufen)/i;
 // Pagine categoria/lista dei portali (live Milano: "Quadrilocali in vendita
 // a Milano", "Monolocali...", "Appartamenti in vendita a Milano" da Exa):
 // mai schede singole, anche se la descrizione cita mq/locali/prezzi medi.
@@ -722,7 +727,11 @@ const EXTRA_COMUNI=['isola della scala','villafranca di verona','san giovanni lu
 function cityMismatch(x,city){
  const c=norm(city||'');if(!c)return false;
  const title=norm(x.title||''),desc=norm(x.description||'');
- const known=[...Object.keys(CITY_COUNTRY),...EXTRA_COMUNI].filter(k=>k&&k!==c&&k.length>=4).sort((a,b)=>b.length-a.length);
+ // Alias stessa città mai mismatch: Londra cercata, titolo "London"
+ // (e Milano/Milan, Roma/Rome, Parigi/Paris...) è la stessa città, non
+ // un comune diverso. Senza questo Londra dava sempre 0.
+ const sameCity=new Set([c,ALIAS[c],...Object.keys(ALIAS).filter(k=>ALIAS[k]===c)].filter(Boolean));
+ const known=[...Object.keys(CITY_COUNTRY),...EXTRA_COMUNI].filter(k=>k&&!sameCity.has(k)&&k.length>=4).sort((a,b)=>b.length-a.length);
  for(const k of known){
   if(!wordIn(title,k))continue;
   // Nome via, non comune: "via Roma 10 a Verona" resta Verona.
@@ -734,7 +743,7 @@ function cityMismatch(x,city){
   if(!otherExplicit)continue;
   // Citta cercata luogo esplicito PRIMA dell'altro comune, e altro comune
   // solo come riferimento vicino/dintorni: singolo vero, resta.
-  const searchedPlace=new RegExp('\\b(a|in)\\s+'+escRe(c)+'\\b').exec(title);
+  const searchedPlace=new RegExp('\\b(a|in)\\s+('+[...sameCity].map(escRe).join('|')+')\\b').exec(title);
   const otherIdx=title.indexOf(k);
   const otherAsNearby=new RegExp('\\b(vicino a|near|dintorni di|a pochi minuti da)\\s+'+escRe(k)+'\\b').test(title);
   if(searchedPlace&&searchedPlace.index<otherIdx&&otherAsNearby)continue;
@@ -927,7 +936,8 @@ const externalNote=(diag)=>{
 };
 const cache=new Map();
 const SEARCH_CACHE_MS=6*60*60*1000; // 6h solo per risultati validi: ogni ricerca nuova costa crediti
-const NEGATIVE_CACHE_MS=5*60*1000; // zero utilizzabili: cache breve, mai 6h di spazzatura grezza
+const NEGATIVE_CACHE_MS=5*60*1000; // zero per quota/auth/missing: 5 min
+const NEGATIVE_CACHE_SHORT_MS=60*1000; // zero filtered/empty: 60s, non congelare regressioni/filtri
 // MASTER360 P2 filtri intervallo stretti (esterni + OM): filtro numerico
 // attivo + dato ignoto = escluso e contato (excludedUnknown, dichiarato).
 // Classe/stato/arredato solo se dichiarati. Sort con ignoti in fondo;
@@ -1112,7 +1122,7 @@ async function search(q){
     &&/casa|immobil|appart|villa|property|home|house|apartment|vendita|affitto|sale|rent|prezzo|price|venta|alquiler|venda/i.test(it.title+' '+(it.description||''))
     &&isListing(it,city,country,{rent});
  }catch(e){return false}};
- let items=await fetchExternalItems(queries,{maxQueries:6,numResults:12,includeDomains:true,validator:usableListing});
+ let items=await fetchExternalItems(queries,{maxQueries:8,numResults:12,includeDomains:true,validator:usableListing});
  const diag=items.diagnostics||externalDiagnostics();
  const rawCount=items.length;
  const seen=new Set(),seenTitle=new Set();let dupCount=0,filteredCount=0;
@@ -1165,7 +1175,9 @@ async function search(q){
  const diagnostics={rawCount,keptCount:final.length,filterStats:{duplicates:dupCount,notUsableListing:filteredCount,usableRaw:rawCount-dupCount-filteredCount},sources:diag?diag.sources:{},cache:'miss'};
  const out={city,zone,country,count:final.length,sources:[...new Set(final.map(r=>r.source))],currency:domCur,medianPrice:med(prices),medianEurMq:med(emq),results:final,priceStats:priceStats(final,{currency:domCur}),omi:{integrated:false,note:'Dati OMI Agenzia delle Entrate non integrati in questa stima: base solo annunci comparabili raccolti da OM.'},externalSource:externalSourceState(diag),diagnostics,rawCount,keptCount:final.length,filterStats:diagnostics.filterStats,cache:'miss',note:final.length?'':externalNote(diag),updated:new Date().toISOString()};
  // Cache lunga solo con almeno un annuncio valido; zero = negativa 5 min.
- cache.set(key,{t:Date.now(),v:out,ttl:final.length?SEARCH_CACHE_MS:NEGATIVE_CACHE_MS,negative:!final.length});
+ const srcStates=diag&&diag.sources?Object.values(diag.sources).map(x=>x.state):[];
+ const negTtl=srcStates.length&&srcStates.every(x=>['quota','auth','missing','error'].includes(x))?NEGATIVE_CACHE_MS:NEGATIVE_CACHE_SHORT_MS;
+ cache.set(key,{t:Date.now(),v:out,ttl:final.length?SEARCH_CACHE_MS:negTtl,negative:!final.length});
  return applySearchFilters(withOmResults(out,city,zone,country,rent,type),filters);
 }
 // Zone suggerite per città (tendina in ricerca e valutazione).
@@ -1814,4 +1826,4 @@ const server=http.createServer(async(req,res)=>{
 });
 APP.init().then(r=>{console.log('OM store',JSON.stringify(r));if(r.failClosed){console.error('OM fail-closed: database configurato ma non caricato, server non avviato');process.exit(1)}server.listen(process.env.PORT||3000);});
 }
-module.exports={AI,APP,slugify,listingSlug,listingPath,cityInventory,sitemapXml,healthDiagnostics,breadcrumbLd,fetchExternalItems,externalDiagnostics,externalSourceState,externalNote,parseItalianAmount,isSingleStayUrl,isGenericZone,canonicalStayType,externalStayType,stayDistanceKm,STAY_TYPES,STAY_TYPE_LABELS,_stayCache:stayCache,_searchCache:cache,NEGATIVE_CACHE_MS,SEARCH_CACHE_MS,getTavilyStatus:()=>tavilyStatus,getBraveStatus:()=>braveStatus,getExaStatus:()=>exaStatus,parseBraveResults,parseExaResults,norm,wordIn,priceNum,priceInfo,priceCandidates,currencyOf,sqmNum,roomsNum,roomsInfo,isListing,isCategoryPage,search,applySearchFilters,searchFiltersFromQuery,omSearchResults,energyClassOfText,conditionOfText,furnishedOfText,zonesFor,CITY_COUNTRY,ALIAS,PORTALS_BY_COUNTRY,searchStays,hasAmenities,isStayListing,nightlyPrice,stayGuestsOf,stayRatingOf,stayQueries,portalSearchLinks,withStayParams,cleanListingTitle,cleanListingText,truncateClean,cityMismatch,cityMatchState,dedupeSearchResults,pickImageUrl,extractPageImage,listingKind,rankSearchResults,priceFmt,currencySymbol,groupNum,priceStats,bathsNum,floorNum,filterSearchResults,haversineKm,listingsInArea,extractGeo};
+module.exports={AI,APP,slugify,listingSlug,listingPath,cityInventory,sitemapXml,healthDiagnostics,breadcrumbLd,fetchExternalItems,externalDiagnostics,externalSourceState,externalNote,parseItalianAmount,isSingleStayUrl,isGenericZone,canonicalStayType,externalStayType,stayDistanceKm,STAY_TYPES,STAY_TYPE_LABELS,_stayCache:stayCache,_searchCache:cache,NEGATIVE_CACHE_MS,NEGATIVE_CACHE_SHORT_MS,SEARCH_CACHE_MS,getTavilyStatus:()=>tavilyStatus,getBraveStatus:()=>braveStatus,getExaStatus:()=>exaStatus,parseBraveResults,parseExaResults,norm,wordIn,priceNum,priceInfo,priceCandidates,currencyOf,sqmNum,roomsNum,roomsInfo,isListing,isCategoryPage,search,applySearchFilters,searchFiltersFromQuery,omSearchResults,energyClassOfText,conditionOfText,furnishedOfText,zonesFor,CITY_COUNTRY,ALIAS,PORTALS_BY_COUNTRY,searchStays,hasAmenities,isStayListing,nightlyPrice,stayGuestsOf,stayRatingOf,stayQueries,portalSearchLinks,withStayParams,cleanListingTitle,cleanListingText,truncateClean,cityMismatch,cityMatchState,dedupeSearchResults,pickImageUrl,extractPageImage,listingKind,rankSearchResults,priceFmt,currencySymbol,groupNum,priceStats,bathsNum,floorNum,filterSearchResults,haversineKm,listingsInArea,extractGeo};

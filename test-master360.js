@@ -234,7 +234,7 @@ const validator = it => SRV.isStayListing(it, 'Milano', 'Italia');
   const searchQ = () => new URLSearchParams({ city: 'Milano', country: 'Italia', budgetMax: '1.200.000' });
   let found = await SRV.search(searchQ());
   eq('search immobili risultato', found.count, 1);
-  eq('search diagnostics raw/kept (6 query)', [found.rawCount, found.keptCount], [6, 1]);
+  eq('search diagnostics raw/kept (8 query)', [found.rawCount, found.keptCount], [8, 1]);
   has('search externalSource', found.externalSource, 'exa:ok');
   const searchCalls = fetchCalls;
   found = await SRV.search(searchQ());
