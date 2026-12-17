@@ -100,7 +100,7 @@
     // Un'apertura generica (tasti in testata) non cancella un Vendi in corso:
     // dopo la registrazione si va comunque alla scheda. Chiude = abbandona.
     if (opts && opts.forSell) pendingSell = true;
-    sellFlow.authOpen = true; sellFlow.authMode = reg ? 'register' : 'login'; sellFlow.sellOpen = false;
+    sellFlow.authOpen = true; sellFlow.authMode = mode === 'login' ? 'login' : 'register'; sellFlow.sellOpen = false;
     const so = $('publishOverlay'); if (so) so.classList.remove('open'); // registrazione prima: scheda mai sopra/sotto
     restoreDraft(AUTH_FIELDS, 'authDraft');
     saveSellFlow();
@@ -108,11 +108,14 @@
       ? '<b>Per pubblicare su OM devi prima registrarti (gratis)</b> o accedere: appena fatto si apre subito la scheda completa Pubblica annuncio da compilare.'
       : AUTH_SUB;
     if (pendingSell && reg && $('mRgRole')) { $('mRgRole').value = sellFlow.publishRole || 'privato'; if ($('mRgAgencyWrap')) $('mRgAgencyWrap').hidden = $('mRgRole').value !== 'agenzia'; }
-    $('modalRegisterForm').hidden = !reg; $('modalLoginForm').hidden = reg;
-    $('tabCrea').setAttribute('aria-selected', String(reg)); $('tabAccedi').setAttribute('aria-selected', String(!reg));
-    $('authTitle').textContent = reg ? 'Crea il tuo account OM' : 'Accedi a OM';
+    const forgot = mode === 'forgot', reset = mode === 'reset';
+    $('modalRegisterForm').hidden = !reg || forgot || reset; $('modalLoginForm').hidden = reg || forgot || reset;
+    if ($('modalForgotForm')) $('modalForgotForm').hidden = !forgot;
+    if ($('modalResetForm')) $('modalResetForm').hidden = !reset;
+    $('tabCrea').setAttribute('aria-selected', String(reg && !forgot && !reset)); $('tabAccedi').setAttribute('aria-selected', String(!reg && !forgot && !reset));
+    $('authTitle').textContent = reset ? 'Nuova password OM' : forgot ? 'Password dimenticata' : reg ? 'Crea il tuo account OM' : 'Accedi a OM';
     ov.classList.add('open'); document.body.style.overflow = 'hidden';
-    setTimeout(() => { const f = $(reg ? 'mRgName' : 'mLiEmail'); if (f) f.focus(); }, 50);
+    setTimeout(() => { const f = $(reset ? 'mRsPw' : forgot ? 'mFgEmail' : reg ? 'mRgName' : 'mLiEmail'); if (f) f.focus(); }, 50);
   }
   function closeAuth(abandon) {
     const ov = $('authOverlay'); if (ov) ov.classList.remove('open'); document.body.style.overflow = '';
@@ -147,8 +150,37 @@
         setAuth(r.token, r.user); afterAuth();
       } catch (err) { $('mLiOut').textContent = err.message; }
     };
+    if ($('mForgotLink')) $('mForgotLink').onclick = () => { if ($('mFgEmail') && $('mLiEmail')) $('mFgEmail').value = $('mLiEmail').value; openAuth('forgot', { forSell: pendingSell }); };
+    if ($('modalForgotForm')) $('modalForgotForm').onsubmit = async e => {
+      e.preventDefault(); $('mFgOut').textContent = 'Invio in corso…';
+      try {
+        const r = await api('/api/auth/forgot-password', { method: 'POST', body: { email: $('mFgEmail').value } });
+        $('mFgOut').textContent = r.message;
+      } catch (err) { $('mFgOut').textContent = err.message; }
+    };
+    if ($('modalResetForm')) $('modalResetForm').onsubmit = async e => {
+      e.preventDefault(); $('mRsOut').textContent = 'Salvo la nuova password…';
+      try {
+        const r = await api('/api/auth/reset-password', { method: 'POST', body: { token: window.__omResetToken || '', newPassword: $('mRsPw').value } });
+        window.__omResetToken = ''; $('mRsPw').value = '';
+        openAuth('login'); if ($('mLiOut')) $('mLiOut').textContent = r.message;
+      } catch (err) { $('mRsOut').textContent = err.message; }
+    };
     renderHeaderAuth();
   }
+  // Link email: ?verify=... conferma la casella, ?reset=... apre la nuova password.
+  (function emailLinks() {
+    try {
+      const q = new URLSearchParams(location.search);
+      const verify = q.get('verify'), reset = q.get('reset');
+      if (!verify && !reset) return;
+      history.replaceState(null, '', location.pathname + location.hash);
+      if (reset) { window.__omResetToken = reset; openAuth('reset'); return; }
+      api('/api/auth/verify-email', { method: 'POST', body: { token: verify } })
+        .then(r => { openAuth(token ? 'login' : 'login'); if ($('mLiOut')) $('mLiOut').textContent = r.message + (token ? ' Sei già dentro: chiudi e usa la tua area OM.' : ''); if (token) api('/api/me').then(m => { user = m.user; localStorage.setItem('omUser', JSON.stringify(user)); renderAccount(); }).catch(() => {}); })
+        .catch(err => { openAuth('login'); if ($('mLiOut')) $('mLiOut').textContent = err.message; });
+    } catch (e) {}
+  })();
   function afterAuth() {
     const goSell = pendingSell || !!sellFlow.pending;
     pendingSell = false;
@@ -174,6 +206,7 @@
     }
     pendingSell = false;
     const ov = $('publishOverlay'); if (!ov) return false;
+    if (!editingId && $('publishTitle')) $('publishTitle').textContent = '📣 Pubblica il tuo annuncio su OM';
     restoreDraft(SELL_FIELDS, 'sellDraft');
     if ($('pbOp')) $('pbOp').value = op; // Vendi forza Vendita, B&B forza Soggiorno
     syncPublishOp();
@@ -189,7 +222,38 @@
     return false;
   }
   function openSell() { return openPublish('vendita', { role: 'privato' }); }
+  let editingId = '';
+  let myListingsCache = [];
+  function openEditListing(L) {
+    if (!L) return false;
+    if (!openPublish(L.operation || 'vendita', { role: L.ownerRole || 'privato' }) && !token) return false;
+    editingId = L.id;
+    const set = (id, v) => { if ($(id)) $(id).value = v == null ? '' : v; };
+    set('pbOp', L.operation); syncPublishOp();
+    set('pbType', L.type); set('pbTitle', L.title); set('pbDesc', L.description);
+    set('pbPrice', L.price); set('pbCurrency', L.currency || 'EUR'); set('pbCity', L.city);
+    set('pbZone', L.zone); set('pbCountry', L.country || 'Italia'); set('pbAddress', L.address);
+    set('pbLat', L.lat); set('pbLng', L.lng); set('pbSqm', L.sqm); set('pbRooms', L.rooms);
+    set('pbBedrooms', L.bedrooms); set('pbBathrooms', L.bathrooms); set('pbFloor', L.floor);
+    set('pbEnergy', L.energyClass); set('pbFeatures', (L.features || []).join(', '));
+    set('pbVideoUrl', L.videoUrl); set('pbFloorplanUrl', L.floorplanUrl);
+    set('pbCin', L.cin); set('pbGuests', L.maxGuests); set('pbBeds', L.beds);
+    set('pbCleaning', L.cleaningFee); set('pbTax', L.touristTaxPerPersonNight);
+    set('pbMinNights', L.minNights); set('pbCheckIn', L.checkIn); set('pbCheckOut', L.checkOut);
+    set('pbRules', L.houseRules); set('pbCancellation', L.cancellation);
+    set('pbEmail', L.contactEmail); set('pbPhone', L.contactPhone); set('pbWhatsapp', L.whatsapp);
+    set('pbAgency', L.agencyName);
+    if ($('pbTruthful')) $('pbTruthful').checked = false;
+    if ($('pbConsent')) $('pbConsent').checked = false;
+    if ($('publishTitle')) $('publishTitle').textContent = '✏️ Modifica il tuo annuncio OM';
+    if ($('pbPhotoPreview')) $('pbPhotoPreview').innerHTML = (L.photos || []).map(u => '<img src="' + u + '" alt="">').join('') +
+      '<span class="badge">' + (L.photos || []).length + ' foto attuali: carica nuove foto solo se vuoi sostituirle</span>';
+    if ($('omPublishOut')) $('omPublishOut').innerHTML = '<b>Stai modificando:</b> ' + esc(L.title) + '. Conferma dichiarazioni e consensi, poi salva: foto, video e planimetria attuali restano se non carichi nuovi file.';
+    return false;
+  }
+  window.omOpenEditListing = openEditListing;
   function closePublish() {
+    editingId = '';
     saveSellDraft(); // bozza conservata: riaprendo Vendi/Pubblica i dati ci sono ancora
     const ov = $('publishOverlay'); if (ov) ov.classList.remove('open'); document.body.style.overflow = '';
     sellFlow.sellOpen = false; saveSellFlow();
@@ -242,9 +306,34 @@
       if (section) section.hidden = false;
       box.innerHTML = '<div class="notif"><b>Ciao ' + esc(user.name) + '</b> · ' + esc(user.email) + ' · ' + esc(user.role) +
         (user.agencyName ? ' · ' + esc(user.agencyName) : '') +
+        (user.emailVerified ? ' · <span class="badge">✅ Email verificata</span>' : ' · <span class="badge">✉️ Email da verificare</span>') +
         ' <button class="btn" id="omLogout" type="button" style="background:#101826">Esci</button> ' +
-        '<a class="btn" href="#" onclick="return window.omOpenPublish?window.omOpenPublish(\'vendita\'):false">📣 Pubblica annuncio</a></div>';
+        '<a class="btn" href="#" onclick="return window.omOpenPublish?window.omOpenPublish(\'vendita\'):false">📣 Pubblica annuncio</a></div>' +
+        (user.emailVerified ? '' :
+          '<div class="notif"><b>Verifica la tua email.</b> ' +
+          (user.emailConfigured
+            ? 'Ti abbiamo scritto da agenziaimmobiliarecassano@gmail.com: apri il link nella email (controlla anche lo spam). Finché non verifichi non puoi pubblicare.'
+            : 'L’invio email automatico OM non è ancora attivo, quindi non ti abbiamo inviato nulla: per ora puoi pubblicare lo stesso, la verifica diventerà obbligatoria all’attivazione.') +
+          ' <button class="btn" type="button" id="omResendVerify">Reinvia email di verifica</button> <span id="omResendOut" aria-live="polite"></span></div>') +
+        '<div class="notif"><b>Cambia password</b> ' +
+        '<input id="omPwCurrent" type="password" autocomplete="current-password" placeholder="Password attuale" style="padding:10px;border:1.5px solid #d9e0ea;border-radius:10px"> ' +
+        '<input id="omPwNew" type="password" autocomplete="new-password" placeholder="Nuova password (min 8)" style="padding:10px;border:1.5px solid #d9e0ea;border-radius:10px"> ' +
+        '<button class="btn" type="button" id="omPwChange" style="background:#101826">Salva nuova password</button> <span id="omPwOut" aria-live="polite"></span></div>';
       $('omLogout').onclick = async () => { try { await api('/api/auth/logout', { method: 'POST' }); } catch (e) {} setAuth('', null); };
+      const rv = $('omResendVerify');
+      if (rv) rv.onclick = async () => {
+        $('omResendOut').textContent = 'Invio…';
+        try { const r = await api('/api/auth/resend-verification', { method: 'POST' }); $('omResendOut').textContent = r.message; }
+        catch (err) { $('omResendOut').textContent = err.message; }
+      };
+      const pc = $('omPwChange');
+      if (pc) pc.onclick = async () => {
+        $('omPwOut').textContent = 'Salvo…';
+        try {
+          const r = await api('/api/me/password', { method: 'POST', body: { currentPassword: $('omPwCurrent').value, newPassword: $('omPwNew').value } });
+          $('omPwOut').textContent = r.note; setAuth('', null); openAuth('login');
+        } catch (err) { $('omPwOut').textContent = err.message; }
+      };
       $('omProfileBox').hidden = false;
       if ($('pbEmail') && !$('pbEmail').value) $('pbEmail').value = user.email;
       if ($('pbPhone') && !$('pbPhone').value) $('pbPhone').value = user.phone || '';
@@ -276,6 +365,7 @@
     if (!token) return;
     try {
       const [mine, bk, fav, msgs, revs] = await Promise.all([api('/api/my/listings'), api('/api/bookings'), api('/api/favorites').catch(() => ({ favorites: [] })), api('/api/messages').catch(() => ({ received: [], sent: [] })), api('/api/me/export').then(d => d.reviews || []).catch(() => [])]);
+      myListingsCache = mine.listings || [];
       $('omMyBox').innerHTML =
         '<div class="toolbar" aria-label="Area personale OM">' +
         '<a class="btn" href="#omMessaggi">✉️ Messaggi (' + msgs.received.length + ')</a>' +
@@ -286,6 +376,7 @@
         '<h3 id="omMieiAnnunci">I tuoi annunci (' + mine.listings.length + ')</h3>' + (mine.listings.map(L =>
           '<div class="notif"><b>' + esc(L.title) + '</b> · ' + esc(L.city) + ' · ' + money(L.price, L.currency) + ' · ' + esc(L.status) + ' · ' + (L.views || 0) + ' visite' +
           ' <a href="/annuncio/' + L.id + '" target="_blank" rel="noopener"><b>Pagina pubblica</b></a>' +
+          ' <button class="btn" type="button" data-edit="' + L.id + '">✏️ Modifica</button>' +
           ' <button class="btn" type="button" data-pause="' + L.id + '" data-status="' + L.status + '">' + (L.status === 'pausa' ? 'Riattiva' : 'Pausa') + '</button>' +
           ' <button class="btn" type="button" data-del="' + L.id + '" style="background:#101826">Elimina</button>' +
           (L.operation === 'soggiorno' ? ' <a class="btn" href="/api/listings/' + L.id + '/calendar.ics">📅 Calendario iCal</a>' : '') + '</div>').join('') || '<p class="lead">Nessun annuncio pubblicato.</p>') +
@@ -304,6 +395,9 @@
           (b.status === 'richiesta inviata' ? ' <button class="btn" type="button" data-bk="' + b.id + '" data-bkstatus="confermata">Conferma</button> <button class="btn" type="button" data-bk="' + b.id + '" data-bkstatus="rifiutata" style="background:#101826">Rifiuta</button>' : '') + '</div>').join('') +
         bk.sent.map(b => '<div class="notif read"><b>' + esc(b.listingTitle) + '</b> · ' + b.checkIn + ' → ' + b.checkOut + ' · ' + esc(b.status) +
           (b.status === 'confermata' ? ' <button class="btn" type="button" data-review="' + b.id + '">⭐ Recensisci soggiorno</button><span id="rev-' + b.id + '"></span>' : '') + '</div>').join('');
+      document.querySelectorAll('[data-edit]').forEach(btn => btn.onclick = () => {
+        openEditListing(myListingsCache.find(L => L.id === btn.dataset.edit));
+      });
       document.querySelectorAll('[data-pause]').forEach(btn => btn.onclick = async () => {
         await api('/api/listings/' + btn.dataset.pause, { method: 'PATCH', body: { status: btn.dataset.status === 'pausa' ? 'pubblicato' : 'pausa' } });
         loadMy(); loadListings(); loadStays();
@@ -411,13 +505,13 @@
       sellFlow.publishRole = opSel.value === 'soggiorno' ? 'host' : 'privato';
       sellFlow.sellOpen = false; saveSellFlow(); openAuth('register', { forSell: true }); return;
     }
-    out.textContent = 'Pubblico su OM…';
+    out.textContent = editingId ? 'Salvo le modifiche…' : 'Pubblico su OM…';
     try {
       const photos = await Promise.all([...$('pbPhotos').files].slice(0, 20).map(f => compressPhoto(f)));
       const videoData = $('pbVideoFile').files[0] ? await fileData($('pbVideoFile').files[0]) : '';
       const floorplan = $('pbFloorplanFile').files[0] ? await fileData($('pbFloorplanFile').files[0]) : '';
       const blocked = ($('pbBlockFrom').value && $('pbBlockTo').value) ? [{ from: $('pbBlockFrom').value, to: $('pbBlockTo').value }] : [];
-      const r = await api('/api/listings', { method: 'POST', body: {
+      const payload = {
         operation: opSel.value, type: $('pbType').value, title: $('pbTitle').value, description: $('pbDesc').value,
         price: $('pbPrice').value, currency: $('pbCurrency').value, city: $('pbCity').value, zone: $('pbZone').value,
         country: $('pbCountry').value, address: $('pbAddress').value, lat: $('pbLat').value, lng: $('pbLng').value,
@@ -430,10 +524,20 @@
         checkIn: $('pbCheckIn').value, checkOut: $('pbCheckOut').value, houseRules: $('pbRules').value,
         cancellation: $('pbCancellation').value, blockedDates: blocked,
         contactEmail: $('pbEmail').value, contactPhone: $('pbPhone').value, whatsapp: $('pbWhatsapp').value,
-        agencyName: $('pbAgency').value, truthful: $('pbTruthful').checked, consent: $('pbConsent').checked } });
-      out.innerHTML = '<b>✅ Annuncio pubblicato su OM:</b> ' + esc(r.listing.title) + ' · ' + esc(r.listing.city) +
-        ' · verifica in corso. Utenti con scheda ricerca corrispondente avvisati: <b>' + r.matchesNotified + '</b>. ' +
-        '<a href="#annunci-om"><b>Vedilo negli Annunci OM</b></a>';
+        agencyName: $('pbAgency').value, truthful: $('pbTruthful').checked, consent: $('pbConsent').checked };
+      if (editingId) { // nessun nuovo file = media attuali conservati dal server
+        if (!photos.length) delete payload.photos;
+        if (!videoData) delete payload.videoData;
+        if (!floorplan) delete payload.floorplan;
+        if (!blocked.length) delete payload.blockedDates;
+      }
+      const r = editingId
+        ? await api('/api/listings/' + editingId, { method: 'PATCH', body: payload })
+        : await api('/api/listings', { method: 'POST', body: payload });
+      out.innerHTML = (editingId ? '<b>✅ Annuncio aggiornato su OM:</b> ' : '<b>✅ Annuncio pubblicato su OM:</b> ') + esc(r.listing.title) + ' · ' + esc(r.listing.city) +
+        ' · verifica in corso.' + (editingId ? '' : ' Utenti con scheda ricerca corrispondente avvisati: <b>' + r.matchesNotified + '</b>.') +
+        ' <a href="/annuncio/' + r.listing.id + '" target="_blank" rel="noopener"><b>Pagina pubblica</b></a> <a href="#annunci-om"><b>Vedilo negli Annunci OM</b></a>';
+      editingId = '';
       loadListings(); loadStays(); loadMy();
       delete sellFlow.sellDraft; sellFlow.sellOpen = false; pendingSell = false; saveSellFlow();
       const doneOp = opSel.value; pub.reset();

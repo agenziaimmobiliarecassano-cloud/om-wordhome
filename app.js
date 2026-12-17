@@ -16,6 +16,63 @@ const now = () => new Date().toISOString();
 const ROLES = ['visitatore', 'privato', 'agenzia', 'host'];
 const OPS = ['vendita', 'affitto', 'soggiorno'];
 const EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/;
+// Email automatiche OM: mittente unico autorizzato. Invio tramite API HTTPS
+// generica configurata SOLO da variabili ambiente su Render:
+// OM_EMAIL_API_URL (endpoint POST JSON {from,to,subject,text}), OM_EMAIL_API_KEY,
+// OM_EMAIL_FROM (se impostata deve essere l'indirizzo qui sotto),
+// OM_PUBLIC_URL (base dei link, default sito live). Senza configurazione OM
+// dichiara onestamente che l'invio non è attivo: mai fingere un invio riuscito.
+const EMAIL_FROM = 'agenziaimmobiliarecassano@gmail.com';
+function emailConfig() {
+  const url = (process.env.OM_EMAIL_API_URL || '').trim();
+  const key = process.env.OM_EMAIL_API_KEY || '';
+  const fromEnv = norm(process.env.OM_EMAIL_FROM || '');
+  const urlOk = /^https:\/\/[^\s]+$/.test(url) || /^http:\/\/127\.0\.0\.1:\d+\/[^\s]*$/.test(url);
+  return { configured: !!(urlOk && key && (!fromEnv || fromEnv === EMAIL_FROM)), from: EMAIL_FROM, url, key };
+}
+const publicBase = () => {
+  const b = (process.env.OM_PUBLIC_URL || '').trim().replace(/\/+$/, '');
+  return /^https:\/\/[^\s]+$/.test(b) || /^http:\/\/127\.0\.0\.1:\d+$/.test(b) ? b : 'https://om-wordhome.onrender.com';
+};
+async function sendEmail(to, subject, text) {
+  const cfg = emailConfig();
+  if (!cfg.configured) return { sent: false, configured: false, from: cfg.from, message: 'Invio email automatico non ancora attivo su OM.' };
+  try {
+    const r = await fetch(cfg.url, {
+      method: 'POST', signal: AbortSignal.timeout(10000),
+      headers: { 'content-type': 'application/json', authorization: 'Bearer ' + cfg.key, 'x-api-key': cfg.key },
+      body: JSON.stringify({ from: cfg.from, to, subject, text }),
+    });
+    if (!r.ok) { console.error('OM email send', r.status); return { sent: false, configured: true, from: cfg.from, message: 'Invio email non riuscito, riprova tra poco.' }; }
+    return { sent: true, configured: true, from: cfg.from, message: 'Email inviata da ' + cfg.from + '.' };
+  } catch (e) { console.error('OM email send', e.message); return { sent: false, configured: true, from: cfg.from, message: 'Invio email non riuscito, riprova tra poco.' }; }
+}
+const tokenHash = t => crypto.createHash('sha256').update(String(t || '')).digest('hex');
+function makeUserToken(u, kind, hours) {
+  const raw = crypto.randomBytes(32).toString('hex');
+  u[kind + 'TokenHash'] = tokenHash(raw);
+  u[kind + 'TokenExp'] = Date.now() + hours * 3600000;
+  save(); return raw;
+}
+function findUserByToken(kind, raw) {
+  if (!raw || String(raw).length < 32) return null;
+  const h = tokenHash(raw);
+  const u = store.users.find(x => x[kind + 'TokenHash'] && crypto.timingSafeEqual(Buffer.from(x[kind + 'TokenHash']), Buffer.from(h)));
+  if (!u || !u[kind + 'TokenExp'] || u[kind + 'TokenExp'] < Date.now()) return null;
+  return u;
+}
+async function sendVerificationEmail(u) {
+  const raw = makeUserToken(u, 'verify', 48);
+  return sendEmail(u.email, 'Verifica la tua email su OM',
+    'Ciao ' + u.name + ',\n\nconferma la tua email OM aprendo questo link (valido 48 ore):\n' +
+    publicBase() + '/?verify=' + raw + '\n\nSe non ti sei registrato su OM, ignora questa email.\nOM — si pronuncia home');
+}
+async function sendResetEmail(u) {
+  const raw = makeUserToken(u, 'reset', 1);
+  return sendEmail(u.email, 'Reimposta la password OM',
+    'Ciao ' + u.name + ',\n\nhai chiesto di reimpostare la password OM. Apri questo link (valido 1 ora):\n' +
+    publicBase() + '/?reset=' + raw + '\n\nSe non sei stato tu, ignora questa email: la password resta quella attuale.\nOM — si pronuncia home');
+}
 
 function emptyStore() { return { users: [], sessions: {}, listings: [], profiles: [], notifications: [], bookings: [], serviceRequests: [], favorites: [], reviews: [], messages: [] }; }
 let store = emptyStore();
@@ -63,36 +120,48 @@ async function init() {
 
 // ---------- account ----------
 function hashPw(pw, salt) { return crypto.scryptSync(pw, salt, 64).toString('hex'); }
-function publicUser(u) { return { id: u.id, name: u.name, email: u.email, role: u.role, phone: u.phone || '', agencyName: u.agencyName || '', createdAt: u.createdAt }; }
-function register(b) {
+function publicUser(u) { return { id: u.id, name: u.name, email: u.email, role: u.role, phone: u.phone || '', agencyName: u.agencyName || '', createdAt: u.createdAt, emailVerified: u.emailVerified !== false, emailConfigured: emailConfig().configured }; }
+async function register(b) {
   const name = str(b.name, 80), email = norm(b.email), pw = String(b.password || '');
   const role = ROLES.includes(b.role) ? b.role : 'visitatore';
   if (name.length < 2) return { error: 'Inserisci il tuo nome.' };
   if (!EMAIL_RE.test(email)) return { error: 'Email non valida.' };
-  if (pw.length < 8) return { error: 'Password di almeno 8 caratteri.' };
+  if (pw.length < 8 || pw.length > 200) return { error: 'Password tra 8 e 200 caratteri.' };
   if (b.consent !== true) return { error: 'Serve il consenso privacy per registrarsi.' };
   if (role === 'agenzia' && str(b.agencyName, 120).length < 2) return { error: 'Inserisci il nome dell’agenzia.' };
   if (store.users.some(u => u.email === email)) return { error: 'Email già registrata: accedi.' };
   const salt = crypto.randomBytes(16).toString('hex');
-  const u = { id: id('usr'), name, email, role, phone: str(b.phone, 30), agencyName: str(b.agencyName, 120), salt, pwHash: hashPw(pw, salt), createdAt: now() };
+  const u = { id: id('usr'), name, email, role, phone: str(b.phone, 30), agencyName: str(b.agencyName, 120), salt, pwHash: hashPw(pw, salt), emailVerified: false, createdAt: now() };
   store.users.push(u); save();
-  return { user: publicUser(u), token: newSession(u) };
+  const emailDelivery = await sendVerificationEmail(u);
+  return { user: publicUser(u), token: newSession(u), emailDelivery,
+    message: emailDelivery.sent ? 'Account creato: ti abbiamo inviato una email di verifica da ' + EMAIL_FROM + '.'
+      : 'Account creato. ' + emailDelivery.message + ' La verifica email sarà richiesta appena l’invio automatico sarà attivo.' };
 }
 function newSession(u) {
   const t = crypto.randomBytes(32).toString('hex');
-  store.sessions[t] = { userId: u.id, exp: Date.now() + 30 * 24 * 3600 * 1000 };
+  // Nello store resta solo l'hash del token: un dump del database non dà sessioni valide.
+  store.sessions[tokenHash(t)] = { userId: u.id, exp: Date.now() + 30 * 24 * 3600 * 1000 };
   save(); return t;
 }
+const pwMatches = (pw, u) => {
+  const given = Buffer.from(hashPw(String(pw || '').slice(0, 200), u ? u.salt : 'om-dummy-salt'));
+  const stored = Buffer.from(u && u.pwHash ? u.pwHash : '0'.repeat(given.length));
+  return given.length === stored.length && crypto.timingSafeEqual(given, stored);
+};
 function login(b) {
   const u = store.users.find(x => x.email === norm(b.email));
-  if (!u || !crypto.timingSafeEqual(Buffer.from(hashPw(String(b.password || ''), u.salt)), Buffer.from(u.pwHash)))
-    return { error: 'Email o password non corrette.' };
+  // Hash calcolato anche se l'email non esiste: niente scorciatoie di tempo.
+  if (!pwMatches(b.password, u) || !u) return { error: 'Email o password non corrette.' };
   return { user: publicUser(u), token: newSession(u) };
 }
 function authUser(req) {
   const t = (req.headers.authorization || '').replace(/^Bearer\s+/i, '');
-  const s = store.sessions[t];
-  if (!s || s.exp < Date.now()) return null;
+  if (!t) return null;
+  const key = store.sessions[tokenHash(t)] ? tokenHash(t) : t; // t: sessioni precedenti all'hash
+  const s = store.sessions[key];
+  if (!s) return null;
+  if (s.exp < Date.now()) { delete store.sessions[key]; save(); return null; }
   return store.users.find(u => u.id === s.userId) || null;
 }
 
@@ -362,14 +431,63 @@ async function handle(req, res, u) {
   try {
     if (p === '/api/auth/register' && req.method === 'POST') {
       if (rateLimited(req, 'reg', 20)) { json(429, { error: 'Troppi tentativi, riprova più tardi.' }); return true; }
-      const r = register(await readBody(req)); json(r.error ? 400 : 201, r); return true;
+      const r = await register(await readBody(req)); json(r.error ? 400 : 201, r); return true;
     }
     if (p === '/api/auth/login' && req.method === 'POST') {
       if (rateLimited(req, 'login', 30)) { json(429, { error: 'Troppi tentativi, riprova più tardi.' }); return true; }
       const r = login(await readBody(req)); json(r.error ? 401 : 200, r); return true;
     }
     if (p === '/api/auth/logout' && req.method === 'POST') {
-      delete store.sessions[(req.headers.authorization || '').replace(/^Bearer\s+/i, '')]; save(); json(200, { ok: true }); return true;
+      const t = (req.headers.authorization || '').replace(/^Bearer\s+/i, '');
+      delete store.sessions[tokenHash(t)]; delete store.sessions[t]; save(); json(200, { ok: true }); return true;
+    }
+    if (p === '/api/auth/email-status' && req.method === 'GET') {
+      const cfg = emailConfig();
+      json(200, { configured: cfg.configured, from: cfg.from,
+        message: cfg.configured ? 'Email automatiche OM attive da ' + cfg.from + '.' : 'Invio email automatico non ancora attivo su OM.' });
+      return true;
+    }
+    if (p === '/api/auth/verify-email' && req.method === 'POST') {
+      if (rateLimited(req, 'verify', 30)) { json(429, { error: 'Troppi tentativi, riprova più tardi.' }); return true; }
+      const b = await readBody(req);
+      const u = findUserByToken('verify', b.token);
+      if (!u) { json(400, { error: 'Link di verifica non valido o scaduto: accedi e chiedi una nuova email dalla tua area OM.' }); return true; }
+      u.emailVerified = true; delete u.verifyTokenHash; delete u.verifyTokenExp; save();
+      json(200, { ok: true, message: 'Email verificata: ora puoi pubblicare annunci su OM.' }); return true;
+    }
+    if (p === '/api/auth/resend-verification' && req.method === 'POST') {
+      const user = needAuth(); if (!user) return true;
+      if (rateLimited(req, 'resend-verify', 10)) { json(429, { error: 'Troppi invii richiesti, riprova più tardi.' }); return true; }
+      if (user.emailVerified !== false) { json(200, { ok: true, alreadyVerified: true, message: 'La tua email è già verificata.' }); return true; }
+      const d = await sendVerificationEmail(user);
+      json(d.sent ? 200 : 503, { ok: d.sent, emailDelivery: d, message: d.sent ? 'Email di verifica inviata da ' + EMAIL_FROM + ': controlla anche lo spam.' : d.message + ' Finché l’invio non è attivo puoi usare OM e pubblicare: la verifica diventerà obbligatoria all’attivazione.' });
+      return true;
+    }
+    if (p === '/api/auth/forgot-password' && req.method === 'POST') {
+      if (rateLimited(req, 'forgot', 10)) { json(429, { error: 'Troppi tentativi, riprova più tardi.' }); return true; }
+      const b = await readBody(req);
+      const cfg = emailConfig();
+      const u = store.users.find(x => x.email === norm(b.email));
+      if (u && cfg.configured) await sendResetEmail(u);
+      // Risposta identica che l'email esista o no; onesta sullo stato del servizio.
+      json(200, { ok: true, emailConfigured: cfg.configured,
+        message: cfg.configured
+          ? 'Se l’email è registrata su OM, ti abbiamo inviato da ' + EMAIL_FROM + ' un link per reimpostare la password (valido 1 ora). Controlla anche lo spam.'
+          : 'Il reset automatico via email non è ancora attivo su OM, quindi non abbiamo inviato nulla. Chiedi aiuto a OM dal modulo richiesta servizio indicando la tua email di registrazione.' });
+      return true;
+    }
+    if (p === '/api/auth/reset-password' && req.method === 'POST') {
+      if (rateLimited(req, 'reset', 20)) { json(429, { error: 'Troppi tentativi, riprova più tardi.' }); return true; }
+      const b = await readBody(req);
+      const pw = String(b.newPassword || '');
+      if (pw.length < 8 || pw.length > 200) { json(400, { error: 'Nuova password tra 8 e 200 caratteri.' }); return true; }
+      const u = findUserByToken('reset', b.token);
+      if (!u) { json(400, { error: 'Link di reset non valido o scaduto: chiedine uno nuovo da “Password dimenticata”.' }); return true; }
+      u.salt = crypto.randomBytes(16).toString('hex'); u.pwHash = hashPw(pw, u.salt);
+      u.emailVerified = true; // chi apre il link dalla casella dimostra di controllarla
+      delete u.resetTokenHash; delete u.resetTokenExp;
+      Object.keys(store.sessions).forEach(t => { if (store.sessions[t].userId === u.id) delete store.sessions[t]; });
+      save(); json(200, { ok: true, message: 'Password reimpostata: accedi con la nuova password.' }); return true;
     }
     if (p === '/api/me' && req.method === 'GET') { const user = needAuth(); if (user) json(200, { user: publicUser(user) }); return true; }
 
@@ -386,6 +504,10 @@ async function handle(req, res, u) {
     }
     if (p === '/api/listings' && req.method === 'POST') {
       const user = needAuth(); if (!user) return true;
+      if (emailConfig().configured && user.emailVerified === false) {
+        json(403, { error: 'Verifica prima la tua email per pubblicare: ti abbiamo scritto da ' + EMAIL_FROM + ' (controlla anche lo spam) oppure chiedi un nuovo invio dalla tua area OM.', code: 'EMAIL_NOT_VERIFIED' });
+        return true;
+      }
       if (rateLimited(req, 'listing', 30)) { json(429, { error: 'Troppi annunci in poco tempo.' }); return true; }
       const r = validateListing(await readBody(req), user);
       if (r.error) { json(400, r); return true; }
@@ -474,6 +596,10 @@ async function handle(req, res, u) {
       const L = store.listings.find(x => x.id === one[1]);
       if (!L || L.ownerId !== user.id) { json(404, { error: 'Annuncio non trovato o non tuo.' }); return true; }
       const b = await readBody(req);
+      if (emailConfig().configured && user.emailVerified === false && b.status !== 'pausa') {
+        json(403, { error: 'Verifica prima la tua email per modificare o riattivare l’annuncio: controlla la posta da ' + EMAIL_FROM + ' o chiedi un nuovo invio dalla tua area OM.', code: 'EMAIL_NOT_VERIFIED' });
+        return true;
+      }
       if (b.status !== undefined) {
         if (!['pubblicato', 'pausa'].includes(b.status)) { json(400, { error: 'Stato non valido.' }); return true; }
         L.status = b.status;
@@ -535,8 +661,8 @@ async function handle(req, res, u) {
     if (p === '/api/me/password' && req.method === 'POST') {
       const user = needAuth(); if (!user) return true;
       const b = await readBody(req);
-      if (!crypto.timingSafeEqual(Buffer.from(hashPw(String(b.currentPassword || ''), user.salt)), Buffer.from(user.pwHash))) { json(401, { error: 'Password attuale non corretta.' }); return true; }
-      if (String(b.newPassword || '').length < 8) { json(400, { error: 'Nuova password di almeno 8 caratteri.' }); return true; }
+      if (!pwMatches(b.currentPassword, user)) { json(401, { error: 'Password attuale non corretta.' }); return true; }
+      if (String(b.newPassword || '').length < 8 || String(b.newPassword || '').length > 200) { json(400, { error: 'Nuova password tra 8 e 200 caratteri.' }); return true; }
       user.salt = crypto.randomBytes(16).toString('hex'); user.pwHash = hashPw(String(b.newPassword), user.salt);
       Object.keys(store.sessions).forEach(t => { if (store.sessions[t].userId === user.id) delete store.sessions[t]; });
       save(); json(200, { ok: true, note: 'Password cambiata: accedi di nuovo.' }); return true;
@@ -544,7 +670,7 @@ async function handle(req, res, u) {
     if (p === '/api/me' && req.method === 'DELETE') {
       const user = needAuth(); if (!user) return true;
       const b = await readBody(req);
-      if (!crypto.timingSafeEqual(Buffer.from(hashPw(String(b.password || ''), user.salt)), Buffer.from(user.pwHash))) { json(401, { error: 'Password non corretta: account non cancellato.' }); return true; }
+      if (!pwMatches(b.password, user)) { json(401, { error: 'Password non corretta: account non cancellato.' }); return true; }
       store.users = store.users.filter(x => x.id !== user.id);
       store.listings = store.listings.filter(x => x.ownerId !== user.id);
       store.profiles = store.profiles.filter(x => x.userId !== user.id);
@@ -666,4 +792,4 @@ async function handle(req, res, u) {
   return false;
 }
 
-module.exports = { publicListing, listingRating, init, persistent: () => SB_ON && sbLoaded, persistenceError: () => sbError, handle, register, login, validateListing, validateProfile, matchReasons, runMatchesForListing, runMatchesForProfile, createBooking, createServiceRequest, SERVICES, stayQuote, stayAvailable, _store: () => store, _reset: () => { store = emptyStore(); } };
+module.exports = { publicListing, listingRating, emailConfig, sendEmail, init, persistent: () => SB_ON && sbLoaded, persistenceError: () => sbError, handle, register, login, validateListing, validateProfile, matchReasons, runMatchesForListing, runMatchesForProfile, createBooking, createServiceRequest, SERVICES, stayQuote, stayAvailable, _store: () => store, _reset: () => { store = emptyStore(); } };

@@ -123,14 +123,25 @@ label.check input[type=checkbox]{width:19px;height:19px;flex:0 0 auto;margin:2px
 <div class="field"><label>Email</label><input id="mLiEmail" type="email" autocomplete="email" required></div>
 <div class="field"><label>Password</label><input id="mLiPw" type="password" autocomplete="current-password" required><button type="button" class="pwToggle" data-pw="mLiPw" aria-label="Mostra o nascondi password">👁️ Mostra</button></div>
 <button class="go" type="submit">Accedi</button><div id="mLiOut" aria-live="polite"></div>
-<p class="authSwitch">Password dimenticata? <a href="#richiesta-servizio" data-service="altro">Chiedi aiuto a OM</a> (reset automatico via email in attivazione).<br>Non hai un account? <button type="button" data-auth-switch="register">Crea account gratis</button></p>
+<p class="authSwitch">Password dimenticata? <button type="button" id="mForgotLink">Reimpostala via email</button><br>Non hai un account? <button type="button" data-auth-switch="register">Crea account gratis</button></p>
+</form>
+<form class="authForm" id="modalForgotForm" hidden>
+<p class="sub2" style="margin:0">Scrivi l'email del tuo account OM: se è registrata, ti inviamo un link per scegliere una nuova password.</p>
+<div class="field"><label>Email</label><input id="mFgEmail" type="email" autocomplete="email" required></div>
+<button class="go" type="submit">Invia link di reset</button><div id="mFgOut" aria-live="polite"></div>
+<p class="authSwitch">Ricordi la password? <button type="button" data-auth-switch="login">Accedi</button></p>
+</form>
+<form class="authForm" id="modalResetForm" hidden>
+<p class="sub2" style="margin:0">Scegli la nuova password del tuo account OM.</p>
+<div class="field"><label>Nuova password (min 8 caratteri)</label><input id="mRsPw" type="password" autocomplete="new-password" minlength="8" required><button type="button" class="pwToggle" data-pw="mRsPw" aria-label="Mostra o nascondi password">👁️ Mostra</button></div>
+<button class="go" type="submit">Salva nuova password</button><div id="mRsOut" aria-live="polite"></div>
 </form>
 </div></div>
 <div class="authOverlay" id="publishOverlay" role="dialog" aria-modal="true" aria-labelledby="publishTitle">
 <div class="authCard publishCard">
 <button class="authClose" id="publishClose" type="button" aria-label="Chiudi">×</button>
 <h2 id="publishTitle">📣 Pubblica il tuo annuncio su OM</h2>
-<p class="sub2">Privati, agenzie e host B&amp;B pubblicano in autonomia, gratis: foto, video, planimetria e posizione. L'annuncio va online subito su OM con verifica in corso; deve essere vero. <b>Per pubblicare devi essere registrato</b>: l'annuncio resta legato al tuo account OM. <b>Bozza salvata su questo dispositivo</b>: se ricarichi la pagina ritrovi i dati compilati (password, file e consensi esclusi).</p>
+<p class="sub2">Privati, agenzie e host B&amp;B pubblicano in autonomia, gratis: foto, video, planimetria e posizione. L'annuncio va online subito su OM con verifica in corso; deve essere vero. <b>Per pubblicare devi essere registrato</b> e, quando l'invio email OM è attivo, con email verificata: l'annuncio resta legato al tuo account OM. <b>Bozza salvata su questo dispositivo</b>: se ricarichi la pagina ritrovi i dati compilati (password, file e consensi esclusi).</p>
 <form class="omform" id="omPublishForm">
 <div class="field"><label>Pubblico</label><select id="pbOp"><option value="vendita">Vendita</option><option value="affitto">Affitto lungo</option><option value="soggiorno">Soggiorno B&amp;B / casa vacanza</option></select></div>
 <div class="field"><label>Tipo immobile</label><select id="pbType"><option>Appartamento</option><option>Villa</option><option>Attico</option><option>Commerciale</option><option>Industriale</option><option>Lusso</option><option>Terreno</option></select></div>
