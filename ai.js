@@ -1,22 +1,22 @@
 'use strict';
 /* OM AI a regole: nessun modello esterno, nessun costo, nessun dato inviato fuori.
-   Estrae filtri da testo libero (IT/EN/ES/FR) e spiega gli abbinamenti.
+   Estrae filtri da testo libero (IT/EN/ES/FR/DE) e spiega gli abbinamenti.
    Non inventa annunci: lavora solo sui risultati reali della ricerca OM. */
 const norm=s=>(s||'').toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g,'').replace(/\s+/g,' ').trim();
 const FEATURES=[
- ['terrazzo',/terrazz|terrace|terraza|terrasse/],['balcone',/balcon|balcony|balcon\b/],
- ['giardino',/giardin|garden|jardin/],['piscina',/piscin|pool|piscine/],
- ['ascensore',/ascensor|elevator|lift|ascenseur/],['posto auto',/posto auto|garage|parking|parcheggio|estacionamiento/],
- ['arredato',/arredat|furnished|amueblado|meuble/],['vista mare',/vista mare|sea view|vista al mar|vue mer|vicino al mare|near the sea|cerca del mar/],
- ['camino',/camin|fireplace|chimenea|cheminee/],['parquet',/parquet|hardwood/],
- ['luminoso',/luminos|bright|luminoso|luminieux/],['ristrutturato',/ristrutturat|renovated|reformado|renove/],
- ['piano alto',/piano alto|top floor|ultimo piano|dernier etage/],['aria condizionata',/aria condizionata|air conditioning|aire acondicionado|climatisation/],
+ ['terrazzo',/terrazz|terrace|terraza|terrasse|dachterrasse/],['balcone',/balcon|balcony|balkon/],['cantina',/cantina|cellar|keller|cave|bodega|trastero/],
+ ['giardino',/giardin|garden|jardin|garten/],['piscina',/piscin|pool|piscine|schwimmbad/],
+ ['ascensore',/ascensor|elevator|lift|ascenseur|aufzug|fahrstuhl/],['posto auto',/posto auto|garage|parking|parcheggio|estacionamiento|parkplatz|stellplatz|box auto/],
+ ['arredato',/arredat|furnished|amueblado|meuble|moblier/],['vista mare',/vista mare|sea view|vista al mar|vue mer|meerblick|vicino al mare|near the sea|cerca del mar|pres de la mer|nahe am meer/],
+ ['camino',/camin|fireplace|chimenea|cheminee|kamin/],['parquet',/parquet|hardwood|parkett/],
+ ['luminoso',/luminos|bright|luminieux|hell/],['ristrutturato',/ristrutturat|renovated|reformado|renove|renoviert|saniert/],
+ ['piano alto',/piano alto|top floor|ultimo piano|dernier etage|oberste etage|letzte etage/],['aria condizionata',/aria condizionata|air conditioning|aire acondicionado|climatisation|klimaanlage/],
 ];
-const TYPES=[['Villa',/\bvilla\b|chalet|detached house/],['Attico',/attico|penthouse|atico/],['Commerciale',/negozio|commerciale|shop|local comercial|ufficio|office|oficina/],['Industriale',/capannone|industriale|warehouse|nave industrial/],['Lusso',/lusso|luxury|lujo|luxe/],['Appartamento',/appartamento|apartment|apartamento|appartement|trilocale|bilocale|monolocale|quadrilocale|flat|piso\b/]];
+const TYPES=[['Villa',/\bvilla\b|chalet|detached house|maison|haus\b|casa unifamiliar/],['Attico',/attico|penthouse|atico|dachwohnung/],['Commerciale',/negozio|commerciale|shop|local comercial|ufficio|office|oficina|bureau|buro|laden|geschaft/],['Industriale',/capannone|industriale|warehouse|nave industrial|entrepot|lagerhalle/],['Lusso',/lusso|luxury|lujo|luxe|luxus/],['Appartamento',/appartamento|apartment|apartamento|appartement|wohnung|trilocale|bilocale|monolocale|quadrilocale|flat|piso\b/]];
 const ROOMWORDS={monolocale:1,bilocale:2,trilocale:3,quadrilocale:4,studio:1};
 function parseAmount(t){
   // "massimo 180.000", "max 180k", "hasta 200 mil", "up to 250,000", "budget 150000"
-  const m=t.match(/(?:massimo|max|sotto|fino a|non oltre|hasta|up to|under|below|budget|entro|meno di|no mas de|jusqu'?a|moins de)\s*(?:€|eur|euro|\$|£)?\s*([\d][\d.,\s]*)\s*(k|mila|mil|mille|thousand)?/)
+  const m=t.match(/(?:massimo|max|sotto|fino a|non oltre|hasta|up to|under|below|budget|entro|meno di|no mas de|jusqu'?\s*a|moins de|maximal|bis zu|unter|hochstens)\s*(?:€|eur|euro|\$|£)?\s*([\d][\d.,\s]*)\s*(k|mila|mil|mille|thousand|tausend)?/)
         || t.match(/(?:€|eur)\s*([\d][\d.,\s]*)\s*(k|mila|mil)?/);
   if(!m)return 0;
   let v=m[1].replace(/\s/g,'').replace(/[.,](?=\d{3}\b)/g,'').replace(',','.');
@@ -27,8 +27,9 @@ function parseAmount(t){
 const CITY_ALIASES={barcelona:['Barcellona','Spagna'],lyon:['Lione','Francia'],nice:['Nizza','Francia'],marseille:['Marsiglia','Francia'],toulouse:['Tolosa','Francia'],geneve:['Ginevra','Svizzera'],geneva:['Ginevra','Svizzera'],strasbourg:['Strasburgo','Francia'],london:['Londra','Regno Unito'],berlin:['Berlino','Germania'],paris:['Parigi','Francia'],wien:['Vienna','Austria'],praha:['Praga','Repubblica Ceca'],lisboa:['Lisbona','Portogallo'],sevilla:['Siviglia','Spagna'],munich:['Monaco','Germania'],athens:['Atene','Grecia'],warsaw:['Varsavia','Polonia'],brussels:['Bruxelles','Belgio'],copenhagen:['Copenaghen','Danimarca'],stockholm:['Stoccolma','Svezia'],dublin:['Dublino','Irlanda'],edinburgh:['Edimburgo','Regno Unito'],mexico:['Città del Messico','Messico'],'ciudad de mexico':['Città del Messico','Messico'],marbella:['Marbella','Spagna'],manchester:['Manchester','Regno Unito']};
 function parseAI(text,cityCountry){
   const raw=String(text||'').slice(0,500), t=norm(raw);
-  const out={city:'',country:'',mode:'sale',type:'',budgetMax:0,roomsMin:0,sqmMin:0,features:[],missing:[],understood:[]};
-  if(/affitt|rent|alquiler|location|louer|for rent|in affitto/.test(t))out.mode='rent';
+  const out={city:'',country:'',mode:'sale',type:'',budgetMax:0,roomsMin:0,sqmMin:0,bathsMin:0,features:[],missing:[],understood:[],language:'it',needsClarification:false,clarification:''};
+  if(/\b(ich|suche|wohnung|mieten|kaufen|zimmer|bis zu|maximal|mit|und)\b/.test(t))out.language='de';else if(/\b(je|cherche|appartement|louer|acheter|pieces|avec|jusqu)\b/.test(t))out.language='fr';else if(/\b(busco|quiero|piso|alquiler|comprar|habitaciones|con|hasta)\b/.test(t))out.language='es';else if(/\b(i|looking|search|apartment|rent|buy|bedrooms|with|up to)\b/.test(t))out.language='en';
+  if(/affitt|rent|alquiler|alquilar|location|louer|for rent|in affitto|mieten|miete|zur miete/.test(t))out.mode='rent';
   // città nota più lunga presente nel testo
   const cities=[...Object.keys(cityCountry||{}),...Object.keys(CITY_ALIASES)].sort((a,b)=>b.length-a.length);
   for(const c of cities){ if(new RegExp('(^|[^a-z0-9])'+c.replace(/[.*+?^${}()|[\]\\]/g,'\\$&')+'([^a-z0-9]|$)').test(t)){out.city=CITY_ALIASES[c]?CITY_ALIASES[c][0]:c.replace(/\b\w/g,x=>x.toUpperCase());out.country=CITY_ALIASES[c]?CITY_ALIASES[c][1]:cityCountry[c];break;} }
@@ -36,8 +37,9 @@ function parseAI(text,cityCountry){
   for(const [w,n] of Object.entries(ROOMWORDS)) if(t.includes(w))out.roomsMin=n;
   const rm=t.match(/\b(\d{1,2})\s*(?:locali|camere|bedrooms?|beds?|habitaciones|quartos|zimmer|pieces|stanze)\b/);
   if(rm)out.roomsMin=Math.max(out.roomsMin,parseInt(rm[1]));
-  const sm=t.match(/\b(\d{2,4})\s*(?:mq|m²|sqm|metros|metres|square)/);
+  const sm=t.match(/\b(\d{2,4})\s*(?:mq|m²|sqm|metros|metres|square|quadratmeter|m2)\b/);
   if(sm)out.sqmMin=parseInt(sm[1]);
+  const bm=t.match(/\b(\d{1,2})\s*(?:bagni|bagno|bathrooms?|baths?|banos|bains|bader|badezimmer)\b/);if(bm)out.bathsMin=parseInt(bm[1]);
   out.budgetMax=parseAmount(t);
   for(const [name,re] of FEATURES) if(re.test(t))out.features.push(name);
   if(out.city)out.understood.push('Città: '+out.city+(out.country?' ('+out.country+')':''));
@@ -45,9 +47,12 @@ function parseAI(text,cityCountry){
   if(out.type)out.understood.push('Tipo: '+out.type);
   if(out.roomsMin)out.understood.push('Vani min: '+out.roomsMin);
   if(out.sqmMin)out.understood.push('Mq min: '+out.sqmMin);
+  if(out.bathsMin)out.understood.push('Bagni min: '+out.bathsMin);
   if(out.budgetMax)out.understood.push('Budget max: '+out.budgetMax.toLocaleString('it-IT'));
   if(out.features.length)out.understood.push('Caratteristiche: '+out.features.join(', '));
   if(!out.city)out.missing.push('In quale città cerchi?');
+  const criteria=[out.type,out.roomsMin,out.sqmMin,out.bathsMin,out.budgetMax,out.features.length].filter(Boolean).length;
+  if(!out.city||criteria===0){out.needsClarification=true;out.clarification=!out.city?'In quale città cerchi? Esempio: “Trilocale a Milano, massimo 300.000, con balcone”.':'Cosa cerchi esattamente? Dimmi tipo/vani, budget o caratteristiche. Esempio: “Bilocale a Roma, massimo 250.000, con ascensore”.';if(!out.missing.includes(out.clarification))out.missing.push(out.clarification);}
   return out;
 }
 function explainMatch(listing,parsed){
@@ -92,7 +97,7 @@ function mortgage({amount,annualRatePct,years,fees=0}){
   const taeg=((Math.pow(1+(lo+hi)/2,12)-1)*100);
   const schedule=[];let bal=amount;
   for(let y=1;y<=Math.ceil(years);y++){let intY=0,capY=0;for(let m=0;m<12&&bal>0.01;m++){const i=bal*r;const c=Math.min(bal,pay-i);intY+=i;capY+=c;bal-=c;}schedule.push({year:y,interest:Math.round(intY),capital:Math.round(capY),balance:Math.round(Math.max(bal,0))});}
-  return {monthly:Math.round(pay*100)/100,months:n,totalPaid:Math.round(total),totalInterest:Math.round(interest),taegIndicativo:Math.round(taeg*100)/100,schedule};
+  return {amount:Math.round(amount),annualRatePct,rateSource:'tasso inserito dall’utente o valore di esempio modificabile: non è un tasso di banca né un’offerta',monthly:Math.round(pay*100)/100,months:n,totalPaid:Math.round(total),totalInterest:Math.round(interest),fees:Math.round(fees),totalCost:Math.round(total+fees),taegIndicativo:Math.round(taeg*100)/100,schedule};
 }
 function purchaseCostsIT({price,primaCasa=true,notaryPct=1.5,agencyPct=3}){
   price=+price; if(!(price>0&&price<1e9))return {error:'Prezzo non valido'};

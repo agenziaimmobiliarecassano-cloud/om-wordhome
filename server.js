@@ -160,6 +160,14 @@ function priceNum(s,opts){return priceInfo(s,opts).n}
 const CURSYM={EUR:'€',USD:'$',GBP:'£',CHF:'CHF',AED:'AED',JPY:'¥'};
 const currencySymbol=cur=>CURSYM[cur]||cur||'';
 const priceFmt=(n,cur)=>n?((cur?currencySymbol(cur)+' ':'')+Math.round(n).toLocaleString('it-IT')):'';
+const groupNum=n=>String(Math.round(+n||0)).replace(/\B(?=(\d{3})+(?!\d))/g,'.');
+function priceStats(results,opts){
+ opts=opts||{};const rows=(results||[]).filter(x=>x&&x.priceNum>0&&x.sqmNum>0&&(!opts.currency||x.currency===opts.currency));
+ const vals=rows.map(x=>x.priceNum/x.sqmNum).filter(x=>x>300&&x<30000).sort((a,b)=>a-b);
+ const prices=rows.map(x=>x.priceNum).sort((a,b)=>a-b);
+ const pick=(a,q)=>a.length?a[Math.min(a.length-1,Math.floor(a.length*q))]:0;
+ return {count:vals.length,medianEurMq:vals.length?Math.round(pick(vals,.5)):0,q1EurMq:vals.length?Math.round(pick(vals,.25)):0,q3EurMq:vals.length?Math.round(pick(vals,.75)):0,medianPrice:prices.length?Math.round(pick(prices,.5)):0,sources:[...new Set(rows.map(x=>x.source).filter(Boolean))],generatedAt:new Date().toISOString(),note:vals.length>=3?'Calcolato dagli annunci raccolti da OM, non dato ufficiale OMI.':'Comparabili insufficienti: OM non inventa prezzi.'};
+}
 // Superficie in mq: metrico diretto, imperiale convertito (1 ft2 = 0,092903 mq,
 // es. Dubai "1,821 ft2" -> 169 mq). Numero intero con separatori, mai cifre
 // parziali di un numero piu grande; balcone/terrazzo/giardino non sono la casa.
@@ -307,6 +315,14 @@ function cleanCommon(t,opts){
  t=t.replace(/\bPOSIZIONE\s*:/g,'Posizione:');
  // Vie minuscole: capitalizza nome dopo via/viale/corso/piazza (solo iniziale)
  t=t.replace(/\b(via|viale|corso|piazza|strada|lungomare)\s+([a-zàèéìòù])/g,(m,a,b)=>a+' '+b.toUpperCase());
+ // Residui scraping Fase2: menu Tour/Foto/Planimetria, Agenzie/Pubblica,
+ // contatori foto e sequenze di soli numeri (campi concatenati).
+ t=t.replace(/\b(?:virtual\s+tour|tour\s+virtuale|tour|foto|planimetria|floor\s*plan|gallery|galleria)(?:\s*(?:[-|/·]\s*)?(?:virtual\s+tour|tour\s+virtuale|tour|foto|planimetria|floor\s*plan|gallery|galleria|video|mappa)){1,}\b/gi,' ');
+ t=t.replace(/\bagenzie\s*[-|/·]?\s*pubblica\s+annuncio\b/gi,' ');
+ t=t.replace(/\bpubblica\s+(?:il\s+tuo\s+)?annuncio\b/gi,' ');
+ t=t.replace(/\b\d{1,3}\s*\/\s*\d{1,3}\s*(?:foto|photo|immagini)?\b/gi,' ');
+ t=t.replace(/(?:\b\d{1,4}\b[\s,;|]+){4,}\b\d{1,4}\b/g,' ');
+ t=t.replace(/\b(\d+(?:[.,]\d+)?)\s*mq\b/gi,'$1 mq');
  // Suffisso portale a fine titolo/frase e segmenti " - idealista, N.1..."
  t=t.replace(PORTAL_SUFFIX,' ');
  t=t.replace(/\s*[-|–—]\s*(idealista|casa\.it|immobiliare\.it|wikicasa\.it|trovacasa\.it)\b[^.|]*/gi,' ');
@@ -345,8 +361,20 @@ function stripDuplicateLead(t,opts){
 }
 function cleanListingTitle(title,opts){
  let t=cleanCommon(title,opts);
- t=dedupeText(t);
- return t.replace(/\s+/g,' ').trim();
+ // Suffissi portale senza punto/spaziatura regolare e code generiche.
+ t=t.replace(/\s*[-|–—·]\s*(?:wikicasa|trovacasa|idealista|casa|immobiliare|tecnocasa|gabetti|ioaffitto)(?:\s*\.\s*it)?\b.*$/i,' ');
+ t=t.replace(/\s*[-|–—·]\s*(?:case\s+in\s+vendita|case\s+in\s+affitto|annunci\s+immobiliari|case|immobili)\s*$/i,' ');
+ // Titoli inglesi frequenti dei portali: traduzione conservativa dei termini noti.
+ const en=[[/\bfor sale\b/gi,'in vendita'],[/\bsale\b/gi,'Vendita'],[/\bfor rent\b/gi,'in affitto'],[/\brent\b/gi,'Affitto'],[/\bapartment\b/gi,'Appartamento'],[/\bflat\b/gi,'Appartamento'],[/\bhouse\b/gi,'Casa'],[/\b(\d+)\s*-?\s*room\b/gi,'$1 locali'],[/\bbedrooms?\b/gi,'camere'],[/\bbathrooms?\b/gi,'bagni'],[/\bgood condition\b/gi,'buono stato'],[/\bexcellent condition\b/gi,'ottimo stato'],[/\bto be renovated\b/gi,'da ristrutturare'],[/\bground floor\b/gi,'piano terra'],[/\bfirst floor\b/gi,'primo piano'],[/\bsecond floor\b/gi,'secondo piano'],[/\bthird floor\b/gi,'terzo piano'],[/\bfourth floor\b/gi,'quarto piano'],[/\bfifth floor\b/gi,'quinto piano'],[/\bwith balcony\b/gi,'con balcone'],[/\bwith terrace\b/gi,'con terrazzo'],[/\bwith garden\b/gi,'con giardino'],[/\bparking space\b/gi,'posto auto'],[/\bMilan\b/g,'Milano'],[/\bRome\b/g,'Roma'],[/\bNaples\b/g,'Napoli'],[/\bTurin\b/g,'Torino'],[/\bref\.?\s*\d*\b/gi,'']];
+ for(const [re,rep] of en)t=t.replace(re,rep);
+ t=dedupeText(t).replace(/\s+/g,' ').trim();
+ // Titolo troncato dalla fonte con ellissi: via l'ultima parola spezzata.
+ if(/(?:…|\.\.\.)$/.test(t)){
+  t=t.replace(/(?:…|\.\.\.)$/,'').trim();
+  const parts=t.split(/\s+/);
+  if(parts.length>3)t=parts.slice(0,-1).join(' ')+' …';
+ }
+ return t.replace(/,\s*\./g,'.').replace(/\s+([,.;:!?])/g,'$1').replace(/^[-|–—,.;:\s]+|[-|–—\s]+$/g,'').trim();
 }
 function cleanListingText(text,opts){
  opts=opts||{};
@@ -742,7 +770,7 @@ async function search(q){
  const domCur=Object.keys(byCur).sort((a,b)=>byCur[b].length-byCur[a].length)[0]||'';
  const prices=(byCur[domCur]||[]).sort((a,b)=>a-b);
  const emq=final.map(r=>r.eurMq).filter(x=>x>300&&x<30000).sort((a,b)=>a-b);
- const out={city,zone,country,count:final.length,sources:[...new Set(final.map(r=>r.source))],currency:domCur,medianPrice:med(prices),medianEurMq:med(emq),results:final,externalSource:externalSourceState(),note:final.length?'':externalNote(),updated:new Date().toISOString()};
+ const out={city,zone,country,count:final.length,sources:[...new Set(final.map(r=>r.source))],currency:domCur,medianPrice:med(prices),medianEurMq:med(emq),results:final,priceStats:priceStats(final,{currency:domCur}),omi:{integrated:false,note:'Dati OMI Agenzia delle Entrate non integrati in questa stima: base solo annunci comparabili raccolti da OM.'},externalSource:externalSourceState(),note:final.length?'':externalNote(),updated:new Date().toISOString()};
  if(final.length)cache.set(key,{t:Date.now(),v:out});return applySearchFilters(out,filters);
 }
 // Zone suggerite per città (tendina in ricerca e valutazione).
@@ -1112,4 +1140,4 @@ const server=http.createServer(async(req,res)=>{
 });
 APP.init().then(r=>{console.log('OM store',JSON.stringify(r));if(r.failClosed){console.error('OM fail-closed: database configurato ma non caricato, server non avviato');process.exit(1)}server.listen(process.env.PORT||3000);});
 }
-module.exports={AI,APP,fetchExternalItems,getTavilyStatus:()=>tavilyStatus,getBraveStatus:()=>braveStatus,getExaStatus:()=>exaStatus,parseBraveResults,parseExaResults,norm,wordIn,priceNum,priceInfo,priceCandidates,currencyOf,sqmNum,roomsNum,isListing,isCategoryPage,search,applySearchFilters,zonesFor,CITY_COUNTRY,ALIAS,PORTALS_BY_COUNTRY,searchStays,hasAmenities,isStayListing,nightlyPrice,stayGuestsOf,stayRatingOf,stayQueries,portalSearchLinks,withStayParams,cleanListingTitle,cleanListingText,truncateClean,pickImageUrl,extractPageImage,listingKind,rankSearchResults,priceFmt,currencySymbol,bathsNum,floorNum,filterSearchResults,haversineKm,listingsInArea,extractGeo};
+module.exports={AI,APP,fetchExternalItems,getTavilyStatus:()=>tavilyStatus,getBraveStatus:()=>braveStatus,getExaStatus:()=>exaStatus,parseBraveResults,parseExaResults,norm,wordIn,priceNum,priceInfo,priceCandidates,currencyOf,sqmNum,roomsNum,isListing,isCategoryPage,search,applySearchFilters,zonesFor,CITY_COUNTRY,ALIAS,PORTALS_BY_COUNTRY,searchStays,hasAmenities,isStayListing,nightlyPrice,stayGuestsOf,stayRatingOf,stayQueries,portalSearchLinks,withStayParams,cleanListingTitle,cleanListingText,truncateClean,pickImageUrl,extractPageImage,listingKind,rankSearchResults,priceFmt,currencySymbol,groupNum,priceStats,bathsNum,floorNum,filterSearchResults,haversineKm,listingsInArea,extractGeo};

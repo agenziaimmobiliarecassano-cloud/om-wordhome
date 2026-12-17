@@ -2,7 +2,8 @@
 (function () {
   const $ = id => document.getElementById(id);
   const esc = s => String(s == null ? '' : s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
-  const money = (n, cur) => (cur || 'EUR') + ' ' + Math.round(n || 0).toLocaleString('it-IT');
+  const groupNum = n => String(Math.round(+n || 0)).replace(/\B(?=(\d{3})+(?!\d))/g, '.');
+  const money = (n, cur) => ({ EUR: '€', USD: '$', GBP: '£' }[cur] || cur || '€') + ' ' + groupNum(n);
   let token = localStorage.getItem('omToken') || '';
   let user = null;
   try { user = JSON.parse(localStorage.getItem('omUser') || 'null'); } catch (e) { user = null; }
@@ -364,7 +365,7 @@
   async function loadMy() {
     if (!token) return;
     try {
-      const [mine, bk, fav, msgs, revs, profs] = await Promise.all([api('/api/my/listings'), api('/api/bookings'), api('/api/favorites').catch(() => ({ favorites: [] })), api('/api/messages').catch(() => ({ received: [], sent: [] })), api('/api/me/export').then(d => d.reviews || []).catch(() => []), api('/api/search-profiles').catch(() => ({ profiles: [] }))]);
+      const [mine, bk, fav, msgs, revs, profs, reqs] = await Promise.all([api('/api/my/listings'), api('/api/bookings'), api('/api/favorites').catch(() => ({ favorites: [] })), api('/api/messages').catch(() => ({ received: [], sent: [] })), api('/api/me/export').then(d => d.reviews || []).catch(() => []), api('/api/search-profiles').catch(() => ({ profiles: [] })), api('/api/service-requests').catch(() => ({ requests: [] }))]);
       myListingsCache = mine.listings || [];
       $('omMyBox').innerHTML =
         '<div class="toolbar" aria-label="Area personale OM">' +
@@ -373,7 +374,8 @@
         '<a class="btn" href="#omPreferiti" style="background:#101826">❤️ Preferiti (' + fav.favorites.length + ')</a>' +
         '<a class="btn" href="#omRicerche" style="background:#101826">🔔 Le mie ricerche (' + (profs.profiles || []).length + ')</a>' +
         '<a class="btn" href="#omMieiAnnunci" style="background:#101826">🏠 I tuoi annunci (' + mine.listings.length + ')</a>' +
-        '<a class="btn" href="#omPrenotazioni" style="background:#101826">🛏️ Prenotazioni (' + (bk.received.length + bk.sent.length) + ')</a></div>' +
+         '<a class="btn" href="#omPrenotazioni" style="background:#101826">🛏️ Prenotazioni (' + (bk.received.length + bk.sent.length) + ')</a>' +
+        '<a class="btn" href="#omRichieste" style="background:#101826">✉️ Le mie richieste (' + (reqs.requests || []).length + ')</a></div>' +
         '<h3 id="omMieiAnnunci">I tuoi annunci (' + mine.listings.length + ')</h3>' + (mine.listings.map(L =>
           '<div class="notif"><b>' + esc(L.title) + '</b> · ' + esc(L.city) + ' · ' + money(L.price, L.currency) + ' · ' + esc(L.status) + ' · ' + (L.views || 0) + ' visite' +
           ' <a href="/annuncio/' + L.id + '" target="_blank" rel="noopener"><b>Pagina pubblica</b></a>' +
@@ -402,6 +404,9 @@
         '<h3 id="omPreferiti">❤️ Preferiti (' + fav.favorites.length + ')</h3>' + (fav.favorites.map(f =>
           '<div class="notif"><a href="' + esc(f.url) + '" target="_blank" rel="noopener"><b>' + esc(f.title) + '</b></a>' + (f.city ? ' · ' + esc(f.city) : '') +
           ' <button class="btn" type="button" data-favdel="' + f.id + '" style="background:#101826">Rimuovi</button></div>').join('') || '<p class="lead">Nessun preferito salvato.</p>') +
+        '<h3 id="omRichieste">✉️ Le mie richieste OM (' + (reqs.requests || []).length + ')</h3>' +
+        ((reqs.requests || []).map(r => '<div class="notif"><b>' + esc(r.code) + ' · ' + esc(r.serviceLabel) + '</b>' + (r.city ? ' · ' + esc(r.city) : '') + '<br>' + esc(r.message) + '<br><small>' + new Date(r.createdAt).toLocaleString('it-IT') + ' · ' + esc(r.status) + (r.emailDelivery ? ' · ' + esc(r.emailDelivery) : '') + '</small></div>').join('') ||
+          '<p class="lead">Nessuna richiesta salvata: usa Vendi, Investi, Mutuo o Richiedi un servizio OM.</p>') +
         '<h3 id="omPrenotazioni">🛏️ Richieste soggiorno ricevute (' + bk.received.length + ') · inviate (' + bk.sent.length + ')</h3>' +
         bk.received.map(b => '<div class="notif"><b>' + esc(b.listingTitle) + '</b> · ' + esc(b.name) + ' · ' + b.checkIn + ' → ' + b.checkOut +
           ' · ' + b.guests + ' ospiti · ' + money(b.quote.total, b.quote.currency) + ' · ' + esc(b.email) + ' · ' + esc(b.status) +
@@ -605,7 +610,7 @@
       '<p>📍 ' + esc([L.address, L.zone, L.city, L.country].filter(Boolean).join(', ')) + '</p>' +
       '<p>' + esc(L.description) + '</p>' +
       '<div>' + (L.sqm ? '<span class="badge">📐 ' + L.sqm + ' mq</span>' : '') + (L.rooms ? '<span class="badge">🚪 ' + L.rooms + ' vani</span>' : '') +
-      (L.bedrooms ? '<span class="badge">🛏️ ' + L.bedrooms + ' camere</span>' : '') + (L.bathrooms ? '<span class="badge">🚿 ' + L.bathrooms + ' bagni</span>' : '') +
+      (L.bedrooms ? '<span class="badge">🛏️ ' + L.bedrooms + ' camere</span>' : '') + (L.bathrooms ? '<span class="badge">🚿 ' + L.bathrooms + (L.bathrooms === 1 ? ' bagno' : ' bagni') + '</span>' : '') +
       (L.maxGuests ? '<span class="badge">👥 max ' + L.maxGuests + ' ospiti</span>' : '') + (L.energyClass ? '<span class="badge">⚡ ' + esc(L.energyClass) + '</span>' : '') +
       (L.features || []).map(f => '<span class="badge">' + esc(f) + '</span>').join('') + '</div>' +
       (L.cin ? '<p class="src">CIN: ' + esc(L.cin) + '</p>' : '') +
@@ -781,10 +786,10 @@
       const r = await api('/api/service-requests', { method: 'POST', body: {
         service: $('svService').value, name: $('svName').value, email: $('svEmail').value,
         phone: $('svPhone').value, city: $('svCity').value, country: $('svCountry').value,
-        message: $('svMessage').value, consent: $('svConsent').checked } });
+        message: (($('svDetails') && $('svDetails').value.trim()) ? $('svDetails').value.trim() + '\n\n' : '') + $('svMessage').value, consent: $('svConsent').checked } });
       out.innerHTML = '<b>✅ Richiesta ricevuta da OM.</b> Codice <b>' + esc(r.request.code) + '</b> · ' +
         esc(r.request.serviceLabel) + (r.request.city ? ' · ' + esc(r.request.city) : '') +
-        '. OM ti ricontatta a ' + esc(r.request.email) + '. Conserva il codice.';
+        '. ' + esc(r.request.emailDelivery || 'Richiesta salvata su OM') + '. Conserva il codice.' + (token ? ' La trovi in Area personale → Le mie richieste.' : '');
       svf.reset();
     } catch (err) { out.textContent = err.message; }
   };
@@ -812,9 +817,11 @@
     try {
       const d = await api('/api/agencies');
       box.innerHTML = d.agencies.length ? d.agencies.map(g =>
-        '<div class="notif"><b>' + esc(g.agencyName) + '</b> · ' + esc([g.city, g.country].filter(Boolean).join(', ')) +
-        ' · ' + g.listings + ' annunci su OM (' + g.operations.map(esc).join(', ') + ')</div>').join('')
-        : '<p class="lead emptyState">Ancora nessuna agenzia con annunci pubblicati su OM: la prima può essere la tua.</p>';
+        '<div class="notif"><b>🤝 ' + esc(g.agencyName) + '</b>' + ([g.city, g.country].filter(Boolean).length ? ' · ' + esc([g.city, g.country].filter(Boolean).join(', ')) : '') +
+        ' · ' + g.listings + (g.listings === 1 ? ' annuncio' : ' annunci') + ' su OM' + (g.operations.length ? ' (' + g.operations.map(esc).join(', ') + ')' : ' · account agenzia registrato, nessun annuncio pubblicato ancora') +
+        ((g.listingItems || []).length ? '<br>' + g.listingItems.slice(0, 6).map(L => '<a href="' + esc(L.url) + '"><b>' + esc(L.title) + '</b></a> · ' + esc(L.city) + ' · ' + money(L.price, L.currency)).join('<br>') : '') +
+        '<br><a href="#richiesta-servizio" data-service="agenzia-partner"><b>Contatta tramite OM</b></a></div>').join('')
+        : '<p class="lead emptyState">Ancora nessuna agenzia registrata su OM: la prima può essere la tua. Iscriviti con il modulo qui sotto o pubblica come agenzia.</p>';
     } catch (e) { box.innerHTML = ''; }
   }
   renderAccount(); loadListings(); loadStays(); loadAgencies();

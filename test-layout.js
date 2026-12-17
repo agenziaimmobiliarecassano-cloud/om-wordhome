@@ -29,7 +29,7 @@ ok('scroll-margin desktop 118 / mobile 16', html.includes('#ricerca{scroll-margi
 
 // Correzioni minori
 ok('consenso checkbox affiancato al testo', /label\.check\{display:flex;gap:10px;align-items:flex-start/.test(html) && /label\.check input\[type=checkbox\]\{width:19px;height:19px;flex:0 0 auto/.test(html));
-ok('confronta checkbox+etichetta inline-flex', html.includes('class="compareLbl"') && /\.compareLbl\{display:inline-flex;gap:8px;align-items:center/.test(html));
+ok('confronta checkbox+etichetta inline-flex', html.includes('class="compareLbl"') && /\.compareLbl\{display:inline-flex;gap:6px;align-items:center/.test(html));
 const quick = html.split('<div class="quick">')[1].split('</div>')[0];
 ok('quick: una sola scheda Pubblica', (quick.match(/Pubblica/g) || []).length === 1);
 ok('Ricerca AI OM: badge distanziato, niente OMAI', /#aiForm label\[for=aiQ\] \.badge\{margin-left:8px/.test(html) && !html.includes('OMAI'));

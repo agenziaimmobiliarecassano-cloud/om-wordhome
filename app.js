@@ -408,7 +408,7 @@ const SERVICES = {
   'lavoro-remoto': 'Lavoro remoto / collaborazione', 'valutazione-completa': 'Valutazione completa con OMI',
   'mutui': 'Mutuo e costi', 'agenzia-partner': 'Agenzia partner', 'altro': 'Altro servizio OM',
 };
-function createServiceRequest(b, user) {
+async function createServiceRequest(b, user) {
   const service = SERVICES[b.service] ? b.service : '';
   const name = str(b.name, 80) || (user ? user.name : ''), email = norm(b.email) || (user ? user.email : '');
   const message = str(b.message, 3000);
@@ -429,6 +429,21 @@ function createServiceRequest(b, user) {
   store.serviceRequests.unshift(r);
   if (user) notify(user.id, 'servizio', 'Richiesta ' + r.code + ' ricevuta da OM',
     r.serviceLabel + (r.city ? ' · ' + r.city : '') + '. OM ti ricontatta a ' + email + '.', '', 'app');
+  // Email solo se configurata da variabili ambiente: altrimenti fallback
+  // onesto, richiesta salvata in-app e nessuna email dichiarata inviata.
+  const cfg = emailConfig();
+  if (cfg.configured) {
+    const toOm = await sendEmail(EMAIL_FROM, 'OM richiesta ' + r.code + ' · ' + r.serviceLabel,
+      'Nuova richiesta OM ' + r.code + '\nServizio: ' + r.serviceLabel + '\nNome: ' + name + '\nEmail: ' + email +
+      (r.phone ? '\nTelefono: ' + r.phone : '') + (r.city ? '\nCittà: ' + r.city : '') +
+      (r.country ? '\nNazione: ' + r.country : '') + '\n\n' + message);
+    const toUser = await sendEmail(email, 'OM: richiesta ' + r.code + ' ricevuta',
+      'Ciao ' + name + ',\n\nabbiamo ricevuto la tua richiesta OM ' + r.code + ' (' + r.serviceLabel + '). OM ti ricontatta a questo indirizzo.\n\nOM — si pronuncia home');
+    r.emailDelivery = (toOm.sent && toUser.sent) ? 'email inviata a OM e conferma inviata a ' + email : 'richiesta salvata su OM; invio email non riuscito, OM la vede comunque in piattaforma';
+  } else {
+    r.emailDelivery = 'richiesta salvata su OM; invio email automatico non ancora attivo, nessuna email inviata';
+  }
+  r.note = 'Richiesta salvata su OM (' + r.emailDelivery + '). Conserva il codice richiesta.';
   save();
   return { request: r };
 }
@@ -599,7 +614,7 @@ async function handle(req, res, u) {
 
     if (p === '/api/service-requests' && req.method === 'POST') {
       if (rateLimited(req, 'service', 20)) { json(429, { error: 'Troppe richieste in poco tempo.' }); return true; }
-      const r = createServiceRequest(await readBody(req), authUser(req));
+      const r = await createServiceRequest(await readBody(req), authUser(req));
       json(r.error ? (r.unauthorized ? 401 : 400) : 201, r); return true;
     }
     if (p === '/api/service-requests' && req.method === 'GET') {
@@ -719,13 +734,22 @@ async function handle(req, res, u) {
     // messaggi interni, export GDPR, calendario iCal host, moderazione admin.
     if (p === '/api/agencies' && req.method === 'GET') {
       const byAgency = {};
+      const ensure = (name, city, country) => {
+        const k = norm(name); if (!k) return null;
+        byAgency[k] = byAgency[k] || { agencyName: name, city: city || '', country: country || '', listings: 0, operations: [], listingItems: [] };
+        if (!byAgency[k].city && city) byAgency[k].city = city;
+        if (!byAgency[k].country && country) byAgency[k].country = country;
+        return byAgency[k];
+      };
+      for (const u of store.users.filter(x => x.role === 'agenzia' && x.agencyName)) ensure(u.agencyName, '', '');
       for (const L of store.listings.filter(x => x.status === 'pubblicato' && x.agencyName)) {
-        const k = norm(L.agencyName);
-        byAgency[k] = byAgency[k] || { agencyName: L.agencyName, city: L.city, country: L.country, listings: 0, operations: [] };
-        byAgency[k].listings++;
-        if (!byAgency[k].operations.includes(L.operation)) byAgency[k].operations.push(L.operation);
+        const g = ensure(L.agencyName, L.city, L.country); if (!g) continue;
+        g.listings++;
+        if (!g.operations.includes(L.operation)) g.operations.push(L.operation);
+        g.listingItems.push({ id: L.id, title: L.title, city: L.city, zone: L.zone || '', operation: L.operation, price: L.price, currency: L.currency, url: '/annuncio/' + L.id });
       }
-      json(200, { agencies: Object.values(byAgency).sort((a, b) => b.listings - a.listings) }); return true;
+      const agencies = Object.values(byAgency).sort((a, b) => b.listings - a.listings || a.agencyName.localeCompare(b.agencyName));
+      json(200, { agencies, note: agencies.length ? 'Agenzie da account OM e annunci pubblicati su OM.' : 'Ancora nessuna agenzia registrata su OM.' }); return true;
     }
     if (p === '/api/reviews' && req.method === 'GET') {
       const lid = u.searchParams.get('listingId') || '';
