@@ -64,14 +64,84 @@ const PORTALS_BY_COUNTRY={
 };
 const CUR=[[/\bCOP\b|pesos colombianos/i,'COP'],[/\bAED\b|dirham/i,'AED'],[/£|\bGBP\b/,'GBP'],[/¥|\bJPY\b|yen/i,'JPY'],[/₽|\bRUB\b/,'RUB'],[/\bCHF\b/,'CHF'],[/US\$|\bUSD\b|\$/,'USD'],[/€|\bEUR\b|euro/i,'EUR']];
 function currencyOf(s){for(const[r,c]of CUR)if(r.test(s||''))return c;return''}
-function priceNum(s){s=String(s||'');const m=s.match(/(?:€|EUR|US\$|\$|£|¥|₽|AED|CHF|COP|USD|GBP|JPY|RUB)\s?([\d][\d.,\s]{2,})|\b([\d][\d.,\s]{2,})\s?(?:€|EUR|euro|AED|CHF|COP|USD|GBP|JPY|RUB|pesos)\b/i);if(!m)return 0;let v=(m[1]||m[2]).replace(/\s/g,'').replace(/[.,](?=\d{3}\b)/g,'').replace(',','.');const n=parseFloat(v);return n>=100&&n<1e13?n:0}
+// Importi con separatore migliaia italiano/inglese, token stretto: il vecchio
+// regex ingoiava i numeri seguenti ("€ 218.000 3 locali" -> 218, live Milano).
+const AMOUNT_SRC=String.raw`\d{1,3}(?:[.\s]\d{3})+(?:,\d{1,2})?|\d{1,3}(?:,\d{3})+(?:\.\d{1,2})?|\d+(?:[.,]\d{1,2})?`;
+const CUR_SRC=String.raw`€|EUR|euro|US\$|\$|£|¥|₽|AED|CHF|COP|USD|GBP|JPY|RUB|pesos`;
+function parseAmountToken(v){
+ v=String(v||'').replace(/\s/g,'');
+ if(/^\d{1,3}(?:\.\d{3})+(?:,\d{1,2})?$/.test(v))v=v.replace(/\./g,'').replace(',','.');
+ else if(/^\d{1,3}(?:,\d{3})+(?:\.\d{1,2})?$/.test(v))v=v.replace(/,/g,'');
+ else v=v.replace(',','.');
+ const n=parseFloat(v);return Number.isFinite(n)?n:0;
+}
+function priceCandidates(s){
+ s=String(s||'');const out=[];
+ const re=new RegExp('('+CUR_SRC+')?\\s?('+AMOUNT_SRC+')\\s?(mila|milioni|million|k)?\\s?('+CUR_SRC+')?','gi');
+ let m;while((m=re.exec(s))){
+  if(!m[1]&&!m[4])continue;
+  let n=parseAmountToken(m[2]);if(!n)continue;
+  const mult=(m[3]||'').toLowerCase();
+  if((mult==='mila'||mult==='k')&&n<10000)n*=1000;
+  if((mult==='milioni'||mult==='million')&&n<10000)n*=1000000;
+  const before=s.slice(Math.max(0,m.index-50),m.index),after=s.slice(m.index+m[0].length,m.index+m[0].length+35);
+  out.push({n,currency:currencyOf(m[1]||m[4]||''),before,after,index:m.index});
+ }
+ return out;
+}
+// Prezzo annuncio compra/affitta: mai €/mq, spese, rata, caparra o (in vendita)
+// importi mensili; sotto soglia vendita il prezzo è assente, non inventato.
+function priceInfo(s,opts){
+ const rent=!!(opts&&opts.rent);
+ const cands=priceCandidates(s).filter(c=>{
+  if(/^\s*(\/|al|per|a)?\s*(mq|m²|m2|sqm|sq\.?\s?ft)\b/i.test(c.after))return false;
+  if(/^\s*(\/|a|per)\s*(notte|night)\b/i.test(c.after))return false;
+  if(!rent&&/^\s*(\/|al|per|a)?\s*(mese|mensil\w*|month|monthly)\b/i.test(c.after))return false;
+  if(/(spese|condominial\w*|rata|mutuo|caparra|cauzione|deposito|agenzia|notaio|tasse|imposte|sconto|ribasso|al mq|per mq|prezzo al|costo al)[^€$£¥₽\d]{0,25}$/i.test(c.before))return false;
+  if(/^\s*(di\s+)?(sconto|ribasso)\b/i.test(c.after))return false;
+  return true;
+ }).map(c=>({...c,score:(/\b(prezzo|price|vendita|affitto|sale|rent|venta|alquiler)\b[^€$£¥₽\d]{0,30}$/i.test(c.before)?2:0)-(/\b(da|a partire da|from|starting at)\s*$/i.test(c.before)?1:0)}));
+ const plausible=cands.filter(c=>rent?(c.n>=50&&c.n<=100000):(c.n>=10000&&c.n<1e13));
+ plausible.sort((a,b)=>b.score-a.score||a.index-b.index);
+ return plausible[0]?{n:plausible[0].n,currency:plausible[0].currency}:{n:0,currency:''};
+}
+function priceNum(s,opts){return priceInfo(s,opts).n}
 const priceFmt=(n,cur)=>n?((cur?cur+' ':'')+Math.round(n).toLocaleString('it-IT')):'';
 function sqmNum(s){const m=String(s||'').match(/(\d{2,4})\s?(?:m²|mq|sqm|sq\.?\s?m)(?![a-z])/i);const n=m?parseInt(m[1]):0;return n>=10&&n<=5000?n:0}
 function roomsNum(s){s=norm(s);if(/monolocale|studio apartment/.test(s))return 1;if(/bilocale/.test(s))return 2;if(/trilocale/.test(s))return 3;if(/quadrilocale/.test(s))return 4;const m=s.match(/\b(\d{1,2})\s?(?:locali|camere|bedrooms?|beds?|stanze|habitaciones|quartos|zimmer|pieces|pièces)\b/);const n=m?parseInt(m[1]):0;return n>=1&&n<=20?n:0}
 const BAD=/(\/news|\/blog|\/valutazione|\/agenzia\b|vendita-case\/|vendita\/residenziale|\/categorie|[?&]pag=|property-for-sale|realestateandhomes-search|\/prezzi\b|guida|come acquistare|investire a|comprare casa a|piu costoso|area guide|\/agent\b|real estate agent|\/s\/properties|apartments for sale in|homes for sale in|properties for sale in|case in vendita a|appartamenti in vendita a|immobili in vendita a|in vendita a [a-z]+ -|for sale in [a-z]+ -|appartamenti costosi|servizi immobiliari|agenzia immobiliare|annunci immobiliari \||real estate for sale in|property for sale in|casas en venta en|inmuebles en venta en|imoveis a venda em|immobilier a vendre a|immobilien in .* kaufen)/i;
+// Pagine categoria/lista dei portali (live Milano: "Quadrilocali in vendita
+// a Milano", "Monolocali...", "Appartamenti in vendita a Milano" da Exa):
+// mai schede singole, anche se la descrizione cita mq/locali/prezzi medi.
+function isCategoryPage(x,city){
+ let u=null;try{u=new URL(x.url)}catch(e){}
+ const path=u?norm(u.pathname):norm(x.url||'');
+ const title=norm(x.title||'').replace(/\s*[-|]\s*(immobiliare\.it|idealista(\.it|\.com)?|casa\.it|wikicasa\.it|tecnocasa\.it|gabetti\.it|rightmove|zoopla|zillow|realtor\.com|fotocasa|bayut|propertyfinder).*$/,'').trim();
+ const singleUrl=/\/(annunci|annuncio|immobile|listing|listings|inmueble|imovel|objekt|expose|homedetails|properties|property)\/[^/]*\d{4,}/.test(path)||/\/\d{6,}(\/|$|\.html)/.test(path)||/details-\d{4,}/.test(path);
+ const hasAddress=/\b(via|corso|viale|piazza|strada|lungomare|contrada|street|road|avenue|calle|carrera|avenida|rua|strasse|platz)\b\s+[a-z]/.test(title);
+ if(/^\d+\s+annunci\b/.test(title)||/\b\d{2,}\s+annunci\b/.test(title)||/\btutti gli annunci\b/.test(title))return true;
+ const urlCat=/\/(vendita|affitto)-(case|appartamenti|immobili|ville|villette|uffici|locali|terreni|box|monolocali|bilocali|trilocali|quadrilocali|attici|stanze|negozi|capannoni|rustici|nuove-costruzioni)(\/|$)/.test(path)
+  ||/\/(case|appartamenti|immobili|ville)-in-(vendita|affitto)(\/|$)/.test(path)
+  ||/\/(vendita|affitto)\/(residenziale|commerciale|case|appartamenti)(\/|$)/.test(path)
+  ||/\/(property|properties|homes|houses|apartments|flats|condos)-for-(sale|rent)(\/|$)/.test(path)
+  ||/\/(en-venta|en-alquiler|a-venda|para-alugar|zu-verkaufen|zu-vermieten|a-vendre|a-louer)(\/|$)/.test(path)
+  ||/[?&](pag|page|pagina|ordine|criterio|sort)=/.test(norm(x.url||''));
+ if(urlCat&&!singleUrl)return true;
+ if(singleUrl||hasAddress)return false;
+ const pluralIt='case|appartamenti|immobili|ville|villette|monolocali|bilocali|trilocali|quadrilocali|attici|loft|uffici|locali commerciali|negozi|capannoni|terreni|box|posti auto|stanze|camere|proprieta|residenze|nuove costruzioni|rustici|casali|palazzi|magazzini';
+ if(new RegExp('^('+pluralIt+')\\b[^|]{0,70}\\b(in vendita|in affitto|vendita|affitto)\\b').test(title))return true;
+ if(new RegExp('^(apartments|flats|houses|homes|properties|condos|townhouses|villas|real estate|property)\\b[^|]{0,70}\\b(for sale|for rent|to rent)\\b').test(title))return true;
+ if(/^(casas|departamentos|apartamentos|inmuebles|propiedades|pisos)\b[^|]{0,70}\b(en venta|en alquiler)\b/.test(title))return true;
+ if(/^(imoveis|casas|apartamentos)\b[^|]{0,70}\b(a venda|para alugar)\b/.test(title))return true;
+ if(/^(appartements|maisons|biens immobiliers)\b[^|]{0,70}\b(a vendre|a louer)\b/.test(title))return true;
+ if(/^(wohnungen|hauser|immobilien|eigentumswohnungen)\b[^|]{0,70}\b(zu verkaufen|zu vermieten|kaufen|mieten)\b/.test(title))return true;
+ const c=norm(city||'');
+ if(c&&new RegExp('^('+pluralIt+')\\s+(a\\s+|in\\s+)?'+escRe(c)+'(\\s+e provincia|\\s+centro)?$').test(title))return true;
+ return false;
+}
 // Omonimi da escludere: Cali != California, Mosca (Russia) != Mosca, Colorado.
 const HOMONYM={cali:/california|los angeles|san francisco|san diego/i,mosca:/colorado|\bmosca, co\b|kansas/i,moscow:/colorado|idaho|\bmoscow, id\b/i,cordoba:/argentina/i,cartagena:/espana|spain|murcia/i,santiago:/chile|compostela/i,leon:/mexico|guanajuato/i,merida:/mexico|yucatan|venezuela/i,guadalajara:/mexico|jalisco/i,valencia:/venezuela|carabobo/i,cambridge:/massachusetts|boston/i,oxford:/mississippi|ohio/i,perth:/scotland|scozia/i};
-function isListing(x,city,country){
+function isListing(x,city,country,opts){
  const hay=norm(x.title+' '+x.url+' '+(x.description||'')),c=norm(city),alt=ALIAS[c]||'';
  const titleUrl=norm(x.title+' '+x.url);
  // La città deve comparire come parola intera in titolo/URL, oppure in descrizione se anche la nazione è citata.
@@ -80,10 +150,11 @@ function isListing(x,city,country){
  const inDesc=(wordIn(hay,c)||(alt&&wordIn(hay,alt)))&&(countryEn&&wordIn(hay,countryEn)||wordIn(hay,country));
  if(!inTitle&&!inDesc)return false;
  if(BAD.test(norm(x.url+' '+x.title)))return false;
+ if(isCategoryPage(x,city))return false;
  const hom=HOMONYM[c];if(hom&&hom.test(hay)&&!(countryEn&&wordIn(hay,countryEn)))return false;
  if(hom&&hom.test(titleUrl))return false;
  const specific=/\b(via|corso|viale|piazza|strada|street|road|avenue|tower|residence|lungomare|contrada|calle|carrera|avenida|rua|avenue|strasse|platz)\b|\d+\s?(mq|m²|locali|bedroom|habitaciones)/i.test(x.title+' '+(x.description||''));
- return specific||priceNum(x.price||x.title+' '+(x.description||''))>=10000;
+ return specific||priceNum(x.price||x.title+' '+(x.description||''),{rent:!!(opts&&opts.rent)})>=((opts&&opts.rent)?100:10000);
 }
 
 // Fonte esterna annunci/soggiorni, in ordine: Exa (piano Starter gratuito
@@ -102,7 +173,7 @@ function parseExaResults(j){
  return ((j&&j.results)||[]).map(it=>({
   title:dec(it.title||''),url:it.url||'',
   description:dec([it.summary||'',...((it.highlights)||[]),it.text||''].filter(Boolean).join(' ').slice(0,1200)),
-  image:it.image||''
+  image:it.image||((it.images||[])[0])||''
  })).filter(it=>it.title&&it.url);
 }
 function parseBraveResults(j){
@@ -112,14 +183,19 @@ function parseBraveResults(j){
   image:(it.thumbnail&&it.thumbnail.src)||''
  })).filter(it=>it.title&&it.url);
 }
-async function fetchExternalItems(queries){
+async function fetchExternalItems(queries,opts){
+ opts=opts||{};const maxQueries=opts.maxQueries||4,numResults=opts.numResults||10;
  let items=[];
  if(process.env.EXA_API_KEY){
   let exaAnswered=false;
-  await Promise.all(queries.slice(0,4).map(async x=>{
+  await Promise.all(queries.slice(0,maxQueries).map(async x=>{
+   // Compra/affitta: site:dominio diventa includeDomains Exa (mirato ai
+   // portali, niente risultati fuori dominio); B&B resta com'era.
+   let q=x,domains=null;
+   if(opts.includeDomains){domains=[...x.matchAll(/site:([a-z0-9.-]+)/gi)].map(m=>m[1].replace(/\/$/,''));if(domains.length)q=x.replace(/\s*\bOR\b\s*site:[a-z0-9.-]+/gi,'').replace(/\s*site:[a-z0-9.-]+/gi,'').replace(/\s+/g,' ').trim();else domains=null}
    try{const r=await fetch('https://api.exa.ai/search',{method:'POST',
      headers:{'content-type':'application/json','x-api-key':process.env.EXA_API_KEY},
-     body:JSON.stringify({query:x,type:'lite',numResults:10,contents:{highlights:true}}),
+     body:JSON.stringify({query:q,type:'lite',numResults,contents:{highlights:true},...(domains?{includeDomains:domains}:{})}),
      signal:AbortSignal.timeout(10000)});
     const j=await r.json().catch(()=>({}));
     if(r.ok){exaAnswered=true;items.push(...parseExaResults(j))}
@@ -130,7 +206,7 @@ async function fetchExternalItems(queries){
  }
  if(process.env.BRAVE_API_KEY){
   let braveAnswered=false;
-  await Promise.all(queries.slice(0,4).map(async x=>{
+  await Promise.all(queries.slice(0,maxQueries).map(async x=>{
    try{const r=await fetch('https://api.search.brave.com/res/v1/web/search?q='+encodeURIComponent(x)+'&count=20&extra_snippets=true',
      {headers:{accept:'application/json','x-subscription-token':process.env.BRAVE_API_KEY},signal:AbortSignal.timeout(10000)});
     const j=await r.json().catch(()=>({}));
@@ -176,19 +252,19 @@ async function search(q){
  if(isItaly){
   const m=rent?'affitto':'vendita';
   queries=[
-   `${city} ${zone} ${m}${tp} appartamento prezzo site:immobiliare.it`,
-   `${city} ${zone} ${m}${tp} appartamento prezzo site:idealista.it`,
-   `${city} ${zone} ${m}${tp} casa prezzo site:casa.it OR site:wikicasa.it`,
-   `${city} ${zone} ${m} trilocale prezzo mq`,
-   `${city} ${zone} ${m} bilocale prezzo mq`,
-   `${city} ${zone} ${m} attico villa prezzo`,
-   `${city} ${zone} ${m} centro storico appartamento prezzo`,
+   `${city} ${zone} ${m}${tp} annuncio trilocale via prezzo mq locali site:immobiliare.it`,
+   `${city} ${zone} ${m}${tp} annuncio bilocale quadrilocale via prezzo mq site:idealista.it`,
+   `${city} ${zone} ${m}${tp} annuncio appartamento via prezzo mq site:casa.it OR site:wikicasa.it`,
+   `${city} ${zone} ${m} annuncio attico villa prezzo mq locali`,
+   `${city} ${zone} ${m} annuncio appartamento centro storico prezzo mq`,
+   `${city} ${zone} ${m}${tp} annuncio prezzo mq locali via -news -blog`,
+   `${city} ${zone} ${m} monolocale bilocale annuncio prezzo mq`,
    `${city} ${zone} ${m}${tp} prezzo mq locali -news -blog`,
   ];
  }else{
   const portals=PORTALS_BY_COUNTRY[norm(country)]||[];
   queries=[
-   ...portals.slice(0,4).map(d=>`${where} property for ${saleRent}${tp} price site:${d}`),
+   ...portals.slice(0,4).map(d=>`${where} property listing for ${saleRent}${tp} price bedrooms site:${d}`),
    `${where} property for ${saleRent}${tp} price`,
    `${where} apartment house for ${saleRent} price bedrooms`,
    `${where} villa penthouse for ${saleRent} price`,
@@ -199,7 +275,7 @@ async function search(q){
  // Escludi gli omonimi già nella query.
  if(norm(city)==='cali')queries=queries.map(x=>x+' -California -"Los Angeles"');
  if(norm(city)==='mosca'||norm(city)==='moscow')queries=queries.map(x=>x+' -Colorado -Kansas -Idaho');
- let items=await fetchExternalItems(queries);
+ let items=await fetchExternalItems(queries,{maxQueries:6,numResults:12,includeDomains:true});
  const knownPortals=[...new Set(Object.values(PORTALS_BY_COUNTRY).flat())];
  const seen=new Set(),seenTitle=new Set();
  items=items.filter(it=>{try{const u=new URL(it.url),k=u.hostname+u.pathname;
@@ -211,12 +287,14 @@ async function search(q){
     &&(isItaly||!u.hostname.endsWith('.it'))
     &&/casa|immobil|appart|villa|property|home|house|apartment|vendita|affitto|sale|rent|prezzo|price|venta|alquiler|venda/i.test(it.title+' '+it.description)
  }catch(e){return false}});
- items=items.filter(it=>isListing(it,city,country)).slice(0,90);
+ items=items.filter(it=>isListing(it,city,country,{rent})).slice(0,90);
  const results=[];let idx=0;
  async function worker(){while(idx<items.length){const it=items[idx++];
-  let image='',desc=it.description;
-  try{const r=await fetch(it.url,{headers:{'user-agent':'Mozilla/5.0'},signal:AbortSignal.timeout(4000)});const h=(await r.text()).slice(0,400000);const metas=[...h.matchAll(/<meta[^>]+>/gi)].map(m=>m[0]);const meta=k=>{const m=metas.find(x=>new RegExp('(property|name)=["\']'+k+'["\']','i').test(x));return m?dec((m.match(/content=["\']([^"\']+)/i)||[])[1]||''):''};image=meta('og:image')||meta('twitter:image')||'';desc=meta('og:description')||desc;if(!image){const ims=[...h.matchAll(/https?:\/\/[^"' ]+\.(?:jpg|jpeg|png|webp)(?:\?[^"' ]*)?/gi)].map(m=>m[0]).filter(u=>!/logo|footer|icon|sprite|avatar/i.test(u));image=ims.sort((a,b)=>b.length-a.length)[0]||''}}catch(e){}
-  const all=it.title+' '+desc,pn=priceNum(all),sn=sqmNum(all),rn=roomsNum(all),cur=currencyOf(all)||(isItaly?'EUR':'');
+  let image=it.image||'',desc=it.description||'',ogDesc='';
+  const needFetch=!image||!priceNum(it.title+' '+desc,{rent});
+  if(needFetch)try{const r=await fetch(it.url,{headers:{'user-agent':'Mozilla/5.0'},signal:AbortSignal.timeout(4000)});const h=(await r.text()).slice(0,400000);const metas=[...h.matchAll(/<meta[^>]+>/gi)].map(m=>m[0]);const meta=k=>{const m=metas.find(x=>new RegExp('(property|name)=["\']'+k+'["\']','i').test(x));return m?dec((m.match(/content=["\']([^"\']+)/i)||[])[1]||''):''};const ogImg=meta('og:image')||meta('twitter:image')||'';if(ogImg&&!/logo|footer|icon|sprite|avatar/i.test(ogImg))image=ogImg;ogDesc=meta('og:description')||'';if(!image){const ims=[...h.matchAll(/https?:\/\/[^"' ]+\.(?:jpg|jpeg|png|webp)(?:\?[^"' ]*)?/gi)].map(m=>m[0]).filter(u=>!/logo|footer|icon|sprite|avatar/i.test(u));image=ims.sort((a,b)=>b.length-a.length)[0]||''}}catch(e){}
+  const all=it.title+' '+ogDesc+' '+desc,pi=priceInfo(all,{rent}),pn=pi.n,sn=sqmNum(all),rn=roomsNum(all),cur=pi.currency||currencyOf(all)||(isItaly?'EUR':'');
+  desc=ogDesc&&ogDesc.length>desc.length?ogDesc:desc;
   results.push({title:it.title,url:it.url,description:desc.slice(0,420),image,price:pn?priceFmt(pn,cur):'',priceNum:pn,currency:cur,sqm:sn?sn+' mq':'',sqmNum:sn,rooms:rn?rn+' locali':'',roomsNum:rn,eurMq:(pn&&sn&&cur==='EUR')?Math.round(pn/sn):0,pricePerSqm:(pn&&sn)?Math.round(pn/sn):0,zoneMatched:zone?wordIn(all,zone):false,source:new URL(it.url).hostname.replace(/^www\./,'')});
  }}
  await Promise.all(Array.from({length:12},worker));
@@ -593,4 +671,4 @@ const server=http.createServer(async(req,res)=>{
 });
 APP.init().then(r=>{console.log('OM store',JSON.stringify(r));if(r.failClosed){console.error('OM fail-closed: database configurato ma non caricato, server non avviato');process.exit(1)}server.listen(process.env.PORT||3000);});
 }
-module.exports={AI,APP,fetchExternalItems,getTavilyStatus:()=>tavilyStatus,getBraveStatus:()=>braveStatus,getExaStatus:()=>exaStatus,parseBraveResults,parseExaResults,norm,wordIn,priceNum,currencyOf,sqmNum,roomsNum,isListing,zonesFor,CITY_COUNTRY,ALIAS,PORTALS_BY_COUNTRY,searchStays,hasAmenities,isStayListing,nightlyPrice,stayGuestsOf,stayRatingOf,stayQueries,portalSearchLinks,withStayParams};
+module.exports={AI,APP,fetchExternalItems,getTavilyStatus:()=>tavilyStatus,getBraveStatus:()=>braveStatus,getExaStatus:()=>exaStatus,parseBraveResults,parseExaResults,norm,wordIn,priceNum,priceInfo,priceCandidates,currencyOf,sqmNum,roomsNum,isListing,isCategoryPage,search,zonesFor,CITY_COUNTRY,ALIAS,PORTALS_BY_COUNTRY,searchStays,hasAmenities,isStayListing,nightlyPrice,stayGuestsOf,stayRatingOf,stayQueries,portalSearchLinks,withStayParams};
