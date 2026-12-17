@@ -11,6 +11,6 @@ ok('responsive mobile+reduced motion',html.includes('@media(max-width:700px)')&&
 ok('focus visibile',html.includes(':focus-visible'));
 ok('nessun handler inline HTML',!/\son(click|change|submit|input|error)=/.test(html));
 ok('style nonce CSP',html.includes('<style nonce="__OM_CSP_NONCE__">')&&server.includes('nonce-'));
-ok('cache bump masterfinal',sw.includes('om-v20261217-masterfinal1')&&html.includes('macro13.js?v=20261217-masterfinal1'));
+ok('cache bump uifix',sw.includes('om-v20261217-uifix1')&&html.includes('macro13.js?v=20261217-uifix1'));
 ok('budget campi presenti',html.includes('id="sBudget"')&&html.includes('data-mode="sale"'));
 console.log('\n'+pass+' passati, '+fail+' falliti');process.exit(fail?1:0);

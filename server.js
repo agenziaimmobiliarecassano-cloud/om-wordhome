@@ -342,7 +342,8 @@ function cleanCommon(t,opts){
  t=t.replace(/^e\s+(?=(?:€|EUR)\s?\d)/i,'');
  t=t.replace(/\btua\s+da\b/gi,' ');
  // Preposizione incollata alla città dagli highlights: aMolfetta, inMilano.
- t=t.replace(/\b(a|in|di|da)([A-ZÀ-Ö][a-zàèéìòù]{2,})\b/g,(m,prep,city)=>CITY_COUNTRY[norm(city)]?prep+' '+city:m);
+ t=t.replace(/([a-zàèéìòù])(a|in|di|da)([A-ZÀ-Ö][a-zàèéìòù]{2,})(?=$|[^A-Za-zÀ-Öà-öø-ÿ])/g,(m,pre,prep,city)=>CITY_COUNTRY[norm(city)]?pre+' '+prep+' '+city:m);
+ t=t.replace(/(^|[^A-Za-zÀ-Öà-öø-ÿ])(a|in|di|da)([A-ZÀ-Ö][a-zàèéìòù]{2,})(?=$|[^A-Za-zÀ-Öà-öø-ÿ])/g,(m,pre,prep,city)=>CITY_COUNTRY[norm(city)]?pre+prep+' '+city:m);
  // Parole incollate città/zona+via: MilanoCascina, PomiVia, SarpiVia
  t=t.replace(/([a-zàèéìòù])(Via|Viale|Corso|Piazza|Strada|Lungomare)\b/g,'$1 $2');
  if(opts.city)t=t.replace(new RegExp('\\b'+String(opts.city).replace(/[.*+?^${}()|[\]\\]/g,'\\$&')+'(?=[A-ZÀ-Ö])','g'),opts.city+' ');
