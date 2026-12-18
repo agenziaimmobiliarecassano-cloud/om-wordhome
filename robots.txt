@@ -2,4 +2,4 @@ User-agent: *
 Allow: /
 Disallow: /api/
 Disallow: /admin/
-Sitemap: https://om-wordhome.onrender.com/sitemap.xml
+Sitemap: https://omhome.it/sitemap.xml

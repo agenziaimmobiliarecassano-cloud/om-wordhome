@@ -44,7 +44,7 @@ async function req(base, method, p, body, token) {
   const dataFile = path.join(os.tmpdir(), 'om-fase34-' + Date.now() + '.json');
   const env = { ...process.env, PORT: String(port), OM_DATA_FILE: dataFile, SUPABASE_URL: '', SUPABASE_SERVICE_KEY: '',
     BRAVE_API_KEY: '', TAVILY_API_KEY: '', EXA_API_KEY: '',
-    OM_EMAIL_API_URL: 'http://127.0.0.1:' + mailPort + '/send', OM_EMAIL_API_KEY: 'test-key', OM_EMAIL_FROM: 'agenziaimmobiliarecassano@gmail.com',
+    OM_EMAIL_API_URL: 'http://127.0.0.1:' + mailPort + '/send', OM_EMAIL_API_KEY: 'test-key', OM_EMAIL_FROM: 'info@omhome.it',
     OM_PUBLIC_URL: base };
   const child = spawn(process.execPath, ['server.js'], { cwd: __dirname, env, stdio: ['ignore', 'pipe', 'pipe'] });
   try {

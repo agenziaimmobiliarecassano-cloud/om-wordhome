@@ -1,7 +1,7 @@
 # OM Deployment
 
 Stato questo blocco: locale soltanto, nessun push/deploy.
-Repo: `agenziaimmobiliarecassano-cloud/om-wordhome`, branch main. Live: `https://om-wordhome.onrender.com`, Render service om-wordhome.
+Repo: `agenziaimmobiliarecassano-cloud/om-wordhome`, branch main. Live: `https://omhome.it`, Render service om-wordhome.
 
 ## Procedura rilascio approvata
 1. Checkpoint tarball + SHA-256.

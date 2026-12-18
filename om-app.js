@@ -416,7 +416,7 @@
         (user.emailVerified ? '' :
           '<div class="notif"><b>Verifica la tua email.</b> ' +
           (user.emailConfigured
-            ? 'Ti abbiamo scritto da agenziaimmobiliarecassano@gmail.com: apri il link nella email (controlla anche lo spam). Finché non verifichi non puoi pubblicare.'
+            ? 'Ti abbiamo scritto da info@omhome.it: apri il link nella email (controlla anche lo spam). Finché non verifichi non puoi pubblicare.'
             : 'L’invio email automatico OM non è ancora attivo, quindi non ti abbiamo inviato nulla: per ora puoi pubblicare lo stesso, la verifica diventerà obbligatoria all’attivazione.') +
           ' <button class="btn" type="button" id="omResendVerify">Reinvia email di verifica</button> <span id="omResendOut" aria-live="polite"></span></div>') +
         '<div class="notif"><b>Verifica telefono</b> ' + (user.phoneVerified ? '<span class="badge">✅ Telefono verificato</span>' : '<span class="badge">Telefono non verificato</span>') +

@@ -268,7 +268,7 @@ const EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/;
 // sotto), OM_PUBLIC_URL (base dei link, default sito live). Senza
 // configurazione OM dichiara onestamente che l'invio non è attivo: mai
 // fingere un invio riuscito.
-const EMAIL_FROM = 'agenziaimmobiliarecassano@gmail.com';
+const EMAIL_FROM = 'info@omhome.it';
 const BREVO_API_URL = 'https://api.brevo.com/v3/smtp/email';
 function emailConfig() {
   const url = (process.env.OM_EMAIL_API_URL || '').trim();
@@ -289,7 +289,7 @@ function emailConfig() {
 }
 const publicBase = () => {
   const b = (process.env.OM_PUBLIC_URL || '').trim().replace(/\/+$/, '');
-  return /^https:\/\/[^\s]+$/.test(b) || /^http:\/\/127\.0\.0\.1:\d+$/.test(b) ? b : 'https://om-wordhome.onrender.com';
+  return /^https:\/\/[^\s]+$/.test(b) || /^http:\/\/127\.0\.0\.1:\d+$/.test(b) ? b : 'https://omhome.it';
 };
 async function sendEmail(to, subject, text) {
   const cfg = emailConfig();

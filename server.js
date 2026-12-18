@@ -7,6 +7,7 @@ const searchHits=new Map(); const searchRateLimited=req=>{const ip=String(req.he
 const AI=require('./ai.js');
 const APP=require('./app.js');
 const MASTER=require('./master-assoluto-core.js'); // Master Assoluto staging
+const PORTAL_REGISTRY=require('./portal-registry.js');
 const dec=s=>(s||'').replace(/<!\[CDATA\[|\]\]>/g,'').replace(/&amp;/g,'&').replace(/&lt;/g,'<').replace(/&gt;/g,'>').replace(/&quot;/g,'"').replace(/&#39;|&apos;/g,"'").replace(/<[^>]+>/g,' ').replace(/\s+/g,' ').trim();
 const norm=s=>(s||'').toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g,'').replace(/\s+/g,' ').trim();
 const escRe=s=>s.replace(/[.*+?^${}()|[\]\\]/g,'\\$&');
@@ -802,10 +803,13 @@ function dedupeSearchResults(results){
   if(price&&loc&&r.roomsNum&&r.sqmNum)keys.push('loc2:'+loc.replace(/[^a-z0-9]/g,'')+'|'+price+'|'+r.roomsNum);
   const cu=canonUrl(r.url);if(cu)keys.push('url:'+cu);
   let hit=null;for(const k of keys)if(best.has(k)){hit=best.get(k);break}
-  if(!hit){const entry={r,keys};for(const k of keys)best.set(k,entry);order.push(entry);continue}
+  const src=r.sourceDomain||r.source||'',orig=r.originalUrl||r.url||'';
+  if(!hit){const entry={r,keys,sources:src?[src]:[],originalUrls:orig?[orig]:[]};for(const k of keys)best.set(k,entry);order.push(entry);continue}
+  if(src&&!hit.sources.includes(src))hit.sources.push(src);
+  if(orig&&!hit.originalUrls.includes(orig))hit.originalUrls.push(orig);
   if(score(r)>score(hit.r)){hit.r=r;for(const k of keys)best.set(k,hit)}
  }
- return order.map(e=>e.r);
+ return order.map(e=>({...e.r,alsoSources:e.sources.filter(x=>x!==((e.r.sourceDomain||e.r.source)||'')),originalUrls:e.originalUrls,duplicateSources:e.sources.length}));
 }
 function isListing(x,city,country,opts){
  const hay=norm(x.title+' '+x.url+' '+(x.description||'')),c=norm(city),alt=ALIAS[c]||'';
@@ -860,11 +864,15 @@ let lastExternalDiagnostics=null;
 function sourceStateFor(http){return (http===401||http===403)?'auth':(http===402||http===429||http===432||http===433)?'quota':'error'}
 function fetchErrorState(e){return (e&&(e.name==='TimeoutError'||e.name==='AbortError'||/timeout|timed out|aborted/i.test(e.message||'')))?'timeout':'error'}
 async function fetchExternalItems(queries,opts){
- opts=opts||{};const maxQueries=opts.maxQueries||4,numResults=opts.numResults||10;
+ opts=opts||{};const maxQueries=Math.max(1,Math.min(12,opts.maxQueries||4)),numResults=opts.numResults||10;
+ const startedAt=Date.now(),deadlineMs=Math.max(1000,Math.min(30000,opts.deadlineMs||25000));let providerCalls=0;
+ const remainingMs=()=>Math.max(250,deadlineMs-(Date.now()-startedAt));
+ const providerTimeout=ms=>AbortSignal.timeout(Math.max(250,Math.min(ms,remainingMs())));
  const validator=typeof opts.validator==='function'?opts.validator:null;
  const doFetch=opts.fetchImpl||globalThis.fetch;
  const usable=items=>validator?items.filter(it=>{try{return !!validator(it)}catch(e){return false}}).length:items.length;
- const diag={sources:{},rawCount:0,keptCount:0};
+ const diag={sources:{},rawCount:0,keptCount:0,budget:{maxQueries,deadlineMs,providerCalls:0,elapsedMs:0}};
+ const finishDiag=()=>{diag.budget.providerCalls=providerCalls;diag.budget.elapsedMs=Date.now()-startedAt;return diag};
  const all=[];
  const record=(name,state,raw,http)=>{const kept=usable(raw);
   diag.sources[name]={state:state==='answered'?(kept?'ok':(raw.length?'filtered-zero':'empty')):state,
@@ -884,10 +892,10 @@ async function fetchExternalItems(queries,opts){
    // Su lite sono validi text+highlights. Se Exa risponde 400, retry una
    // volta con payload minimo precedente (solo highlights), mai summary.
    const exaCall=async(contents)=>{
-    const r=await doFetch('https://api.exa.ai/search',{method:'POST',
+    providerCalls++;const r=await doFetch('https://api.exa.ai/search',{method:'POST',
      headers:{'content-type':'application/json','x-api-key':process.env.EXA_API_KEY},
      body:JSON.stringify({query:q,type:'lite',numResults,contents,...(domains?{includeDomains:domains}:{})}),
-     signal:AbortSignal.timeout(10000)});
+     signal:providerTimeout(10000)});
     const j=await r.json().catch(()=>({}));return{r,j}};
    try{let{r,j}=await exaCall({text:{maxCharacters:1500},highlights:true});
     if(r.status===400){const retry=await exaCall({highlights:true});r=retry.r;j=retry.j}
@@ -896,31 +904,31 @@ async function fetchExternalItems(queries,opts){
    }catch(e){errState=errState||fetchErrorState(e)}
   }));
   const kept=record('exa',answered?'answered':(errState||'error'),items,http);setStatus('exa');
-  if(kept>0){lastExternalDiagnostics=diag;all.diagnostics=diag;return all}
+  if(kept>0){finishDiag();lastExternalDiagnostics=diag;all.diagnostics=diag;return all}
  }
  // 2) Brave (anche se Exa ha risposto vuoto o tutto filtrato)
  if(!process.env.BRAVE_API_KEY){diag.sources.brave={state:'missing',rawCount:0,keptCount:0,http:0};setStatus('brave');}
  else{
   const items=[];let answered=false,http=0,errState='';
   await Promise.all(queries.slice(0,maxQueries).map(async x=>{
-   try{const r=await doFetch('https://api.search.brave.com/res/v1/web/search?q='+encodeURIComponent(x)+'&count=20&extra_snippets=true',
-     {headers:{accept:'application/json','x-subscription-token':process.env.BRAVE_API_KEY},signal:AbortSignal.timeout(10000)});
+   try{providerCalls++;const r=await doFetch('https://api.search.brave.com/res/v1/web/search?q='+encodeURIComponent(x)+'&count=20&extra_snippets=true',
+     {headers:{accept:'application/json','x-subscription-token':process.env.BRAVE_API_KEY},signal:providerTimeout(10000)});
     const j=await r.json().catch(()=>({}));
     if(r.ok){answered=true;http=r.status;items.push(...parseBraveResults(j))}
     else{http=r.status;errState=sourceStateFor(r.status)}
    }catch(e){errState=errState||fetchErrorState(e)}
   }));
   const kept=record('brave',answered?'answered':(errState||'error'),items,http);setStatus('brave');
-  if(kept>0){lastExternalDiagnostics=diag;all.diagnostics=diag;return all}
+  if(kept>0){finishDiag();lastExternalDiagnostics=diag;all.diagnostics=diag;return all}
  }
  // 3) Bing RSS + Tavily insieme
  const bingItems=[],tavilyItems=[];let bingAnswered=false,bingHttp=0,bingErr='',tavilyAnswered=false,tavilyHttp=0,tavilyErr='';
  await Promise.all(queries.map(async(x,qi)=>{
-  try{const r=await doFetch('https://www.bing.com/search?format=rss&count=20&q='+encodeURIComponent(x),{headers:{'user-agent':'Mozilla/5.0'},signal:AbortSignal.timeout(8000)});
+  try{providerCalls++;const r=await doFetch('https://www.bing.com/search?format=rss&count=20&q='+encodeURIComponent(x),{headers:{'user-agent':'Mozilla/5.0'},signal:providerTimeout(8000)});
    bingHttp=r.status;const xml=await r.text();if(r.ok)bingAnswered=true;
    for(const m of xml.matchAll(/<item>([\s\S]*?)<\/item>/g)){const b=m[1],g=t=>dec((b.match(new RegExp('<'+t+'[^>]*>([\\s\\S]*?)</'+t+'>'))||[])[1]||'');bingItems.push({title:g('title'),url:g('link'),description:g('description')})}
   }catch(e){bingErr=bingErr||fetchErrorState(e)}
-  if(process.env.TAVILY_API_KEY&&qi<4){try{const r=await doFetch('https://api.tavily.com/search',{method:'POST',headers:{'content-type':'application/json',authorization:'Bearer '+process.env.TAVILY_API_KEY},body:JSON.stringify({query:x,max_results:20,search_depth:'basic',include_images:false}),signal:AbortSignal.timeout(10000)});const j=await r.json().catch(()=>({}));
+  if(process.env.TAVILY_API_KEY&&qi<4){try{providerCalls++;const r=await doFetch('https://api.tavily.com/search',{method:'POST',headers:{'content-type':'application/json',authorization:'Bearer '+process.env.TAVILY_API_KEY},body:JSON.stringify({query:x,max_results:20,search_depth:'basic',include_images:false}),signal:providerTimeout(10000)});const j=await r.json().catch(()=>({}));
    tavilyHttp=r.status;
    if(r.ok){tavilyAnswered=true;(j.results||[]).forEach(it=>tavilyItems.push({title:it.title,url:it.url,description:dec(it.content||'')}))}
    else tavilyErr=sourceStateFor(r.status);
@@ -933,7 +941,7 @@ async function fetchExternalItems(queries,opts){
  record('bing',bingAnswered?'answered':(bingErr||'error'),bingUnique,bingHttp);
  if(!process.env.TAVILY_API_KEY)diag.sources.tavily={state:'missing',rawCount:0,keptCount:0,http:0};
  else record('tavily',tavilyAnswered?'answered':(tavilyErr||'error'),tavilyItems,tavilyHttp);
- setStatus('tavily');
+ setStatus('tavily');finishDiag();
  lastExternalDiagnostics=diag;all.diagnostics=diag;return all;
 }
 const externalDiagnostics=()=>lastExternalDiagnostics;
@@ -1131,7 +1139,7 @@ async function search(q){
  const city=(q.get('city')||'').slice(0,80).trim(),zone=(q.get('zone')||'').slice(0,80).trim(),rent=q.get('mode')==='rent',auction=['auction','asta'].includes(q.get('mode')),type=(q.get('type')||'').slice(0,30);
  let country=(q.get('country')||'').slice(0,60).trim();
  if(!country)country=CITY_COUNTRY[norm(city)]||'';
- const key=[norm(city),norm(zone),norm(country),rent?'r':auction?'a':'s',norm(type)].join('|');
+ const key=['portal-registry-'+(PORTAL_REGISTRY.registryStats().version||'1'),norm(city),norm(zone),norm(country),rent?'r':auction?'a':'s',norm(type)].join('|');
  const filters=searchFiltersFromQuery(q);
  const hit=cache.get(key);if(hit&&Date.now()-hit.t<(hit.ttl||SEARCH_CACHE_MS))return applySearchFilters(withOmResults({...hit.v,cache:hit.negative?'negative-hit':'hit'},city,zone,country,rent,type),filters);
  const countryEn=COUNTRY_EN[norm(country)]||country;
@@ -1139,55 +1147,57 @@ async function search(q){
  const cityEn=ALIAS[norm(city)]||city;
  const tp=type?(' '+type):'';
  const saleRent=rent?'rent':'sale';
- let queries;
+ const portalPlan=PORTAL_REGISTRY.planPortals({country,mode:auction?'auction':rent?'rent':'sale',type,category:filters.category||type,min:4,max:6});
+ const plannedDomains=portalPlan.selected.map(x=>x.domain);
+ const fallbackDomains=portalPlan.fallback.map(x=>x.domain);
+ const queryForDomain=(domain,i)=>{
+  if(isItaly){
+   const m=rent?'affitto':'vendita';
+   const forms=['annuncio trilocale via prezzo mq locali','annuncio bilocale quadrilocale via prezzo mq','annuncio appartamento via prezzo mq','annuncio attico villa prezzo mq locali','annuncio monolocale bilocale prezzo mq','annuncio prezzo mq locali via'];
+   return `${city} ${zone} ${m}${tp} ${auction?'asta immobiliare prezzo base mq locali':forms[i%forms.length]} site:${domain}`;
+  }
+  const typologies=['2 bedroom flat apartment','3 bedroom house','1 bedroom apartment flat','4 bedroom house apartment','apartment house','villa penthouse apartment'];
+  return `${cityEn} ${zone} ${auction?'property auction listing':typologies[i%typologies.length]+' for '+saleRent}${tp} price address ${countryEn} site:${domain}`;
+ };
+ let queries=plannedDomains.map(queryForDomain);
  if(isItaly){
   const m=rent?'affitto':'vendita';
-  queries=[
-   `${city} ${zone} ${m}${tp} annuncio trilocale via prezzo mq locali site:immobiliare.it`,
-   `${city} ${zone} ${m}${tp} annuncio bilocale quadrilocale via prezzo mq site:idealista.it`,
-   `${city} ${zone} ${m}${tp} annuncio appartamento via prezzo mq site:casa.it OR site:wikicasa.it`,
-   `${city} ${zone} ${m} annuncio attico villa prezzo mq locali`,
-   `${city} ${zone} ${m} annuncio appartamento centro storico prezzo mq`,
-   `${city} ${zone} ${m}${tp} annuncio prezzo mq locali via -news -blog`,
-   `${city} ${zone} ${m} monolocale bilocale annuncio prezzo mq`,
-   `${city} ${zone} ${m}${tp} prezzo mq locali -news -blog`,
-  ];
+  queries.push(`${city} ${zone} ${m}${tp} annuncio prezzo mq locali via -news -blog`,`${city} ${zone} ${m} annuncio appartamento centro storico prezzo mq`);
  }else{
-  const portals=PORTALS_BY_COUNTRY[norm(country)]||[];
-  // Query specifiche per tipologia come quelle italiane (trilocale/via):
-  // la generica "property listing for sale" su Rightmove/Zoopla/
-  // OnTheMarket restituiva solo pagine categoria -> Londra live 0.
-  const typologies=['2 bedroom flat apartment','3 bedroom house','1 bedroom apartment flat','4 bedroom house apartment'];
+  queries.push(`${cityEn} ${zone} house apartment for ${saleRent}${tp} price bedrooms address ${countryEn}`,
+   `${cityEn} ${zone} ${saleRent} apartment house sqm price -news -blog ${countryEn}`);
   const hispanic=['spagna','messico','argentina','cile','peru','ecuador','venezuela','uruguay','paraguay','bolivia','costa rica','panama','cuba','colombia'].includes(norm(country));
-  queries=[
-   ...portals.slice(0,4).map((d,i)=>`${cityEn} ${zone} ${typologies[i]} for ${saleRent}${tp} price address ${countryEn} site:${d}`),
-   `${cityEn} ${zone} 2 bedroom flat for ${saleRent}${tp} price address ${countryEn}`,
-   `${cityEn} ${zone} house apartment for ${saleRent} price bedrooms address ${countryEn}`,
-   `${cityEn} ${zone} villa penthouse apartment for ${saleRent} price ${countryEn}`,
-   `${cityEn} ${zone} ${saleRent} apartment house sqm price -news -blog ${countryEn}`,
-   ...(hispanic?[`${city} ${zone} inmueble casa apartamento en ${rent?'alquiler':'venta'} precio ${countryEn}`]:[]),
-  ];
+  if(hispanic)queries[queries.length-1]=`${city} ${zone} inmueble casa apartamento en ${rent?'alquiler':'venta'} precio ${countryEn}`;
  }
- if(auction){ // Aste: solo schede che dichiarano l'asta (filtro auctionOnly a valle)
-  queries=isItaly
-   ?[`${city} ${zone} asta immobiliare annuncio prezzo base mq locali`,`${city} ${zone} immobile all'asta giudiziaria annuncio prezzo mq`,`${city} ${zone} vendita all'asta appartamento villa terreno annuncio`,...queries.slice(0,5)]
-   :[`${cityEn} ${zone} property auction listing price bedrooms ${countryEn}`,`${cityEn} ${zone} house apartment auction for sale price ${countryEn}`,...queries.slice(0,6)];
- }
+ queries=queries.slice(0,8);
  // Escludi gli omonimi già nella query.
  if(norm(city)==='cali')queries=queries.map(x=>x+' -California -"Los Angeles"');
  if(norm(city)==='mosca'||norm(city)==='moscow')queries=queries.map(x=>x+' -Colorado -Kansas -Idaho');
  const knownPortals=[...new Set(Object.values(PORTALS_BY_COUNTRY).flat())];
+ const plannedHostSet=new Set([...plannedDomains,...fallbackDomains]);
  // Validator del chiamante: la fonte successiva scatta anche se questa ha
  // risposto con grezzi tutti inutilizzabili (categoria/fuori città).
  const usableListing=it=>{try{const u=new URL(it.url);
-   return (knownPortals.some(d=>u.hostname.endsWith(d))||/immobil|realestate|real-estate|property|properties|homes|house|casa|case|appart|villa|estate|mls|listing|rent|affitt|vendita|inmueble|imovel|logement|wohnung|makler|fincaraiz|metrocuadrado/.test(u.hostname))
+   const registryPortal=PORTAL_REGISTRY.portalForHost(u.hostname);if(registryPortal&&!PORTAL_REGISTRY.isEnabled(registryPortal))return false;
+   return (plannedHostSet.has(PORTAL_REGISTRY.domainOf(u.hostname))||PORTAL_REGISTRY.isEnabledHost(u.hostname)||knownPortals.some(d=>u.hostname.endsWith(d))||/immobil|realestate|real-estate|property|properties|homes|house|casa|case|appart|villa|estate|mls|listing|rent|affitt|vendita|inmueble|imovel|logement|wohnung|makler|fincaraiz|metrocuadrado/.test(u.hostname))
     &&!/(facebook|instagram|youtube|tiktok|wikipedia|google|bing|linkedin|twitter|x\.com)/.test(u.hostname)
     &&(isItaly||!u.hostname.endsWith('.it'))
     &&/casa|immobil|appart|villa|property|home|house|apartment|vendita|affitto|sale|rent|prezzo|price|venta|alquiler|venda|asta|auction/i.test(it.title+' '+(it.description||''))
     &&isListing(it,city,country,{rent});
  }catch(e){return false}};
- let items=await fetchExternalItems(queries,{maxQueries:8,numResults:12,includeDomains:true,validator:usableListing});
- const diag=items.diagnostics||externalDiagnostics();
+ let items=await fetchExternalItems(queries,{maxQueries:8,numResults:12,includeDomains:true,validator:usableListing,deadlineMs:25000});
+ let diag=items.diagnostics||externalDiagnostics();
+ let fallbackUsed=false;
+ const usableUniqueCount=list=>new Set((list||[]).filter(usableListing).map(it=>{try{const u=new URL(it.url);return u.hostname+u.pathname}catch(e){return it.url}})).size;
+ if(usableUniqueCount(items)===0&&fallbackDomains.length){
+  const fallbackQueries=fallbackDomains.map(queryForDomain);
+  const extra=await fetchExternalItems(fallbackQueries,{maxQueries:6,numResults:12,includeDomains:true,validator:usableListing,deadlineMs:18000});
+  if(extra.length){fallbackUsed=true;items=[...items,...extra];
+   const extraDiag=extra.diagnostics||{};
+   diag={...diag,rawCount:(diag.rawCount||0)+(extraDiag.rawCount||extra.length),keptCount:(diag.keptCount||0)+(extraDiag.keptCount||0),
+    sources:{...(diag.sources||{}),...(extraDiag.sources||{})},
+    budget:{primary:diag.budget||null,fallback:extraDiag.budget||null}};}
+ }
  const rawCount=items.length;
  const seen=new Set(),seenTitle=new Set();let dupCount=0,filteredCount=0;
  items=items.filter(it=>{try{const u=new URL(it.url),k=u.hostname+u.pathname;
@@ -1195,8 +1205,8 @@ async function search(q){
    // (Bing RSS) sono notUsable, non "duplicati" di annunci veri.
    if(!usableListing(it)){filteredCount++;return false}
    if(seen.has(k)){dupCount++;return false}seen.add(k);
-   const tk=norm(it.title).replace(/[^a-z0-9]/g,'').slice(0,90);
-   if(tk.length>25&&seenTitle.has(tk)){dupCount++;return false}seenTitle.add(tk);
+   // Titoli uguali da fonti diverse NON vengono scartati qui: li unisce
+   // dedupeSearchResults conservando alsoSources/originalUrls.
    return true;
  }catch(e){filteredCount++;return false}}).slice(0,90);
  const results=[];let idx=0;
@@ -1222,7 +1232,7 @@ async function search(q){
   let pps=(pn&&sn)?Math.round(pn/sn):0;
   const PPS={EUR:[300,30000],USD:[300,60000],GBP:[300,60000],CHF:[300,60000],AED:[1000,200000],JPY:[50000,10000000],RUB:[10000,3000000],COP:[500000,50000000]};
   if(!rent&&PPS[cur]&&(pps<=PPS[cur][0]||pps>=PPS[cur][1]))pps=0;
-  results.push({title:cleanTitle,url:it.url,description:desc,image,kind,kindLabel:kind==='commerciale'?'Commerciale':'',cityMatch:cityMatchState({title:cleanTitle,description:desc},city),tour360Url:'',remoteVisit:null,contactAvailable:false,price:pn?priceFmt(pn,cur):'',priceNum:pn,currency:cur,sqm:sn?sn+' mq':'',sqmNum:sn,rooms:ri.label,roomsNum:rn,eurMq:(cur==='EUR')?pps:0,pricePerSqm:pps,bathsNum:bathsNum(all)||null,floorNum:floorNum(all),energyClass:energyClassOfText(all),condition:conditionOfText(all),furnished:furnishedOfText(all),publishedAt:null,updatedAt:null,photos:image?[image]:[],lat:geo.lat,lng:geo.lng,zoneMatched:zone?wordIn(all,zone):false,source:new URL(it.url).hostname.replace(/^www\./,'')});
+  results.push({title:cleanTitle,url:it.url,description:desc,image,kind,kindLabel:kind==='commerciale'?'Commerciale':'',cityMatch:cityMatchState({title:cleanTitle,description:desc},city),tour360Url:'',remoteVisit:null,contactAvailable:false,price:pn?priceFmt(pn,cur):'',priceNum:pn,currency:cur,sqm:sn?sn+' mq':'',sqmNum:sn,rooms:ri.label,roomsNum:rn,eurMq:(cur==='EUR')?pps:0,pricePerSqm:pps,bathsNum:bathsNum(all)||null,floorNum:floorNum(all),energyClass:energyClassOfText(all),condition:conditionOfText(all),furnished:furnishedOfText(all),publishedAt:null,updatedAt:null,photos:image?[image]:[],lat:geo.lat,lng:geo.lng,zoneMatched:zone?wordIn(all,zone):false,source:new URL(it.url).hostname.replace(/^www\./,''),sourceDomain:PORTAL_REGISTRY.domainOf(new URL(it.url).hostname),sourceBrand:(PORTAL_REGISTRY.portalForHost(new URL(it.url).hostname)||{}).brand||new URL(it.url).hostname.replace(/^www\./,''),originalUrl:it.url,attribution:'Fonte esterna: '+((PORTAL_REGISTRY.portalForHost(new URL(it.url).hostname)||{}).brand||new URL(it.url).hostname.replace(/^www\./,''))+' · link originale'});
  }}
  await Promise.all(Array.from({length:12},worker));
  // Se la zona è scelta e ci sono abbastanza annunci di quella zona, mostra solo quelli; altrimenti tutti, con quelli di zona prima.
@@ -1236,8 +1246,8 @@ async function search(q){
  const domCur=Object.keys(byCur).sort((a,b)=>byCur[b].length-byCur[a].length)[0]||'';
  const prices=(byCur[domCur]||[]).sort((a,b)=>a-b);
  const emq=final.map(r=>r.eurMq).filter(x=>x>300&&x<30000).sort((a,b)=>a-b);
- const diagnostics={rawCount,keptCount:final.length,filterStats:{duplicates:dupCount,notUsableListing:filteredCount,usableRaw:rawCount-dupCount-filteredCount},sources:diag?diag.sources:{},cache:'miss'};
- const out={city,zone,country,count:final.length,sources:[...new Set(final.map(r=>r.source))],currency:domCur,medianPrice:med(prices),medianEurMq:med(emq),results:final,priceStats:priceStats(final,{currency:domCur}),omi:{integrated:false,note:'Dati OMI Agenzia delle Entrate non integrati in questa stima: base solo annunci comparabili raccolti da OM.'},externalSource:externalSourceState(diag),diagnostics,rawCount,keptCount:final.length,filterStats:diagnostics.filterStats,cache:'miss',note:final.length?'':externalNote(diag),updated:new Date().toISOString()};
+ const diagnostics={rawCount,keptCount:final.length,filterStats:{duplicates:dupCount,notUsableListing:filteredCount,usableRaw:rawCount-dupCount-filteredCount},sources:diag?diag.sources:{},budget:diag?diag.budget||null:null,portalPlan:{...portalPlan,fallbackUsed},cache:'miss'};
+ const out={city,zone,country,count:final.length,sources:[...new Set(final.map(r=>r.source))],currency:domCur,medianPrice:med(prices),medianEurMq:med(emq),results:final,priceStats:priceStats(final,{currency:domCur}),omi:{integrated:false,note:'Dati OMI Agenzia delle Entrate non integrati in questa stima: base solo annunci comparabili raccolti da OM.'},externalSource:externalSourceState(diag),portalPlan:diagnostics.portalPlan,diagnostics,rawCount,keptCount:final.length,filterStats:diagnostics.filterStats,cache:'miss',note:final.length?'':externalNote(diag),updated:new Date().toISOString()};
  // Cache lunga solo con almeno un annuncio valido; zero = negativa 5 min.
  const srcStates=diag&&diag.sources?Object.values(diag.sources).map(x=>x.state):[];
  const negTtl=srcStates.length&&srcStates.every(x=>['quota','auth','missing','error'].includes(x))?NEGATIVE_CACHE_MS:NEGATIVE_CACHE_SHORT_MS;
@@ -1464,7 +1474,8 @@ function isStayListing(x,city,country){
  // quelle generiche (Centro) no.
  const zoneHit=city&&(ZONES[c]||ZONES[alt]||[]).some(z=>!isGenericZone(z)&&wordIn(hay,z.split(' / ')[0]));
  const inDesc=wordIn(hay,c)||(alt&&wordIn(hay,alt))||zoneHit;
- const isPortal=STAY_HOSTS.some(d=>host.includes(d));
+ const registryPortal=PORTAL_REGISTRY.portalForHost(host);if(registryPortal&&!PORTAL_REGISTRY.isEnabled(registryPortal))return false;
+ const isPortal=STAY_HOSTS.some(d=>host.includes(d))||!!(registryPortal&&PORTAL_REGISTRY.isStayCategory(registryPortal.category));
  const singlePortal=isPortal&&isSingleStayUrl(host,u.pathname);
  if(city&&!inTitle&&!inDesc)return false; // nessuna prova città/zona: fuori (città inesistente non deve dare schede di altri luoghi)
  const hom=HOMONYM[c];if(hom&&hom.test(titleUrl))return false;
@@ -1573,17 +1584,14 @@ const STAY_TYPE_KW={bnb:'bed and breakfast affittacamere guest house',appartamen
 function stayQueries(city,country,type){
  const countryEn=COUNTRY_EN[norm(country)]||country||'',cityEn=ALIAS[norm(city)]||city;
  const kw=STAY_TYPE_KW[type]||'bed and breakfast casa vacanza';
- const isItaly=norm(country)==='italia'||norm(country)==='italy';
- const qs=[
-  `${cityEn} ${countryEn} ${kw} vacation rental price per night site:booking.com`,
-  `${cityEn} ${countryEn} ${kw} vacation rental price per night site:airbnb.com`,
-  `${cityEn} ${countryEn} vacation rental apartment short stay price per night site:vrbo.com OR site:expedia.com`,
- ];
- if(isItaly)qs.push(`${city} ${kw} soggiorno prezzo a notte ospiti site:agriturismo.it OR site:bed-and-breakfast.it`);
+ const plan=PORTAL_REGISTRY.planPortals({country,intent:'stay',type,min:4,max:4});
+ const domains=plan.selected.map(x=>x.domain);
+ const qs=domains.map(domain=>`${cityEn} ${countryEn} ${kw} vacation rental soggiorno price per night prezzo a notte ospiti site:${domain}`);
  qs.push(`${city} ${countryEn} ${kw} soggiorno prezzo a notte ospiti recensioni`);
  if(norm(city)==='cali')return qs.map(x=>x+' -California -"Los Angeles"');
- return qs;
+ return qs.slice(0,5);
 }
+function stayPortalPlan(country,type){return PORTAL_REGISTRY.planPortals({country,intent:'stay',type,min:4,max:6})}
 function portalSearchLinks(city,checkIn,checkOut,guests,party){
  if(!city)return[];
  const c=encodeURIComponent(city);
@@ -1606,7 +1614,7 @@ function withStayParams(url,checkIn,checkOut,guests,party){
   return u.toString();
  }catch(e){return url}
 }
-const fetchStayItems=(queries,city,country)=>fetchExternalItems(queries,{includeDomains:true,maxQueries:5,numResults:10,validator:it=>isStayListing(it,city,country)});
+const fetchStayItems=(queries,city,country)=>fetchExternalItems(queries,{includeDomains:true,maxQueries:5,numResults:10,deadlineMs:22000,validator:it=>isStayListing(it,city,country)});
 const stayCache=new Map();
 const AMENITY_SYN={'wifi':/wi-?fi|internet/i,'aria condizionata':/aria condizionata|air conditioning|climatizz/i,'piscina':/piscina|pool/i,'vista mare':/vista mare|sea view|ocean view/i,'parcheggio':/parcheggio|parking/i,'self check-in':/self check|check-in autonomo/i,'animali':/animali|pets? (allowed|welcome)|pet friendly/i,'cancellazione gratuita':/cancellazione gratuita|free cancellation/i,'accessibilita':/accessibil|senza barriere|wheelchair|step-free|ascensore/i,'animali ammessi':/animali ammessi|pets? (allowed|welcome)|pet friendly/i};
 function amenityState(text,a){const t=norm(text);const re=AMENITY_SYN[norm(a)];
@@ -1737,7 +1745,7 @@ async function searchStays(q,deps){
       :(nights?'Totale non calcolabile: prezzo a notte non indicato nella fonte, verifica sul sito originale.':'Scegli le date per stimare il totale dal prezzo a notte della fonte.'),
     maxGuests:stayGuestsOf(all),rating:stayRatingInfo(all).rating,ratingScale:stayRatingInfo(all).ratingScale,rating10:stayRatingInfo(all).rating10,distanceKm:dist,
     distanceNote:dist!=null?'Distanza dichiarata nella fonte.':'Distanza dal centro non indicata nella fonte.',
-    source:new URL(it.url).hostname.replace(/^www\./,'')});
+    source:new URL(it.url).hostname.replace(/^www\./,''),sourceDomain:PORTAL_REGISTRY.domainOf(new URL(it.url).hostname),sourceBrand:(PORTAL_REGISTRY.portalForHost(new URL(it.url).hostname)||{}).brand||new URL(it.url).hostname.replace(/^www\./,''),originalUrl:it.url,attribution:'Fonte esterna: '+((PORTAL_REGISTRY.portalForHost(new URL(it.url).hostname)||{}).brand||new URL(it.url).hostname.replace(/^www\./,''))+' · link originale'});
   }}
   await Promise.all(Array.from({length:10},worker));
   // Filtri esterni: dato noto contrario = fuori; dato ignoto = resta,
@@ -1790,6 +1798,7 @@ async function searchStays(q,deps){
   ...(type?[{kind:'type',label:'Altre tipologie',action:'clear-type',change:'Rimuovi il filtro tipo struttura ('+(STAY_TYPE_LABELS[type]||type)+').'}]:[]),
   ...(amenities.length?[{kind:'services',label:'Riduci i servizi richiesti',action:'clear-services',change:'Togli uno o più servizi: '+amenities.join(', ')+'.'}]:[]),
  ];
+ diag.portalPlan=stayPortalPlan(country,type);
  diag.summary={internalOm:om.length,externalKept:external.length,
   reason:!city?'destination-missing':results.length?'ok':(!om.length&&external.length===0?'no-internal-and-no-usable-external':'filtered-zero'),
   sources:Object.fromEntries(Object.entries(diag.sources||{}).map(([k,v])=>[k,{state:v.state,http:v.http||0,rawCount:v.rawCount||0,keptCount:v.keptCount||0}]))};
@@ -1797,7 +1806,7 @@ async function searchStays(q,deps){
   ratingMin:ratingMin||null,distanceMaxKm:distanceMaxKm||null,sort:sort||null,
   sortNote:sort?(sortUnknown?sortUnknown+' schede senza il dato di ordinamento: mostrate in fondo, dato da verificare.':'Ordinamento sui dati dichiarati nelle schede.'):'',
   amenities,pets,freeCancellation,accessibility,filterStats,
-  diagnostics:diag,rawCount:diag.rawCount,keptCount:external.length,cache:diag.cache,
+  diagnostics:diag,portalPlan:diag.portalPlan,rawCount:diag.rawCount,keptCount:external.length,cache:diag.cache,
   count:results.length,omCount:om.length,externalCount:external.length,
   sources:[...new Set(results.map(r=>r.source))],results,
   portalLinks:portalSearchLinks(city,checkIn,checkOut,guests,party),
@@ -1808,7 +1817,7 @@ async function searchStays(q,deps){
 
 
 // --- SEO: slug leggibili, inventario città reale OM, sitemap lastmod ---
-const BASE_URL='https://om-wordhome.onrender.com';
+const BASE_URL='https://omhome.it';
 const slugify=s=>norm(s).replace(/[^a-z0-9]+/g,'-').replace(/^-+|-+$/g,'').slice(0,60)||'annuncio';
 const listingSlug=L=>slugify((L.title||'annuncio')+' '+(L.city||''))+'-'+L.id;
 const listingPath=L=>'/annuncio/'+listingSlug(L);
@@ -1847,6 +1856,7 @@ function healthDiagnostics(){
   const src=st=>({state:st.state,lastHttp:st.http||null,at:st.at||null});
   return {ok:true,om:'home',persistent:APP.persistent(),uptimeSec:Math.round(process.uptime()),
     store:APP.storeDiagnostics(),
+    portalRegistry:PORTAL_REGISTRY.registryStats(),
     sources:{tavily:src(tavilyStatus),brave:src(braveStatus),exa:src(exaStatus),
       note:'Stato fonti ricerca esterna senza chiavi: missing = chiave non configurata su Render.'},
     email:APP.emailStatus(),
@@ -2037,7 +2047,7 @@ $('b').onclick=load;if($('t').value)load();
    +'<nav aria-label="breadcrumb"><a href="/" style="color:#D90429;font-weight:900;text-decoration:none">OM — si pronuncia home</a> › <span>Primi operatori</span></nav>'
    +'<h1>Primi operatori OM: pubblica gratis, in tutto il mondo</h1>'
    +'<p>OM WordHome è un portale immobiliare internazionale in lancio controllato. Chi cerca confronta in una sola ricerca annunci reali di portali e agenzie — da Milano a Londra e Dubai — con foto, prezzo e fonte dichiarata. Chi pubblica entra ora, mentre l’inventario diretto è ancora dichiarato e trasparente: <b>'+counts.listings+' annunci OM diretti, '+counts.professionals+' professionisti, '+counts.market+' prodotti Market attualmente pubblicati</b>. OM non inventa numeri, scarsità o risultati.</p>'
-   +'<p><a href="/#onboarding" data-om-event="onboarding_start" style="display:inline-block;background:#D90429;color:#fff;padding:14px 22px;border-radius:999px;font-weight:900;text-decoration:none;min-height:44px">Inizia gratis: crea account e pubblica</a> <a href="mailto:agenziaimmobiliarecassano@gmail.com" data-om-event="contact_click">Scrivi a OM</a></p>'
+   +'<p><a href="/#onboarding" data-om-event="onboarding_start" style="display:inline-block;background:#D90429;color:#fff;padding:14px 22px;border-radius:999px;font-weight:900;text-decoration:none;min-height:44px">Inizia gratis: crea account e pubblica</a> <a href="mailto:info@omhome.it" data-om-event="contact_click">Scrivi a OM</a></p>'
    +'<h2 id="estate">OM ESTATE — agenzie e proprietari</h2><p>Case in vendita e affitto, commerciale, terreni e investimenti, in Italia e all’estero. Account gratuito, email verificata, foto e dati che approvi tu. <a href="/estate">Apri OM ESTATE</a></p>'
    +'<h2 id="stay">OM STAY — B&amp;B, hotel e host</h2><p>Strutture e case vacanza con calendario e prezzi dichiarati da te; nessuna disponibilità inventata. <a href="/stay">Apri OM STAY</a></p>'
    +'<h2 id="professional">OM PROFESSIONAL — professionisti e imprese</h2><p>Directory e preventivi: profilo reale, categorie e zone di lavoro dichiarate. <a href="/professional">Apri OM PROFESSIONAL</a></p>'
@@ -2068,4 +2078,4 @@ $('b').onclick=load;if($('t').value)load();
 });
 APP.init().then(r=>{console.log('OM store',JSON.stringify(r));if(r.failClosed){console.error('OM fail-closed: database configurato ma non caricato, server non avviato');process.exit(1)}server.listen(process.env.PORT||3000);});
 }
-module.exports={AI,APP,MASTER,cspFor,slugify,listingSlug,listingPath,cityInventory,sitemapXml,healthDiagnostics,breadcrumbLd,fetchExternalItems,fetchErrorState,externalDiagnostics,externalSourceState,externalNote,parseItalianAmount,isSingleStayUrl,isGenericZone,canonicalStayType,externalStayType,stayDistanceKm,STAY_TYPES,STAY_TYPE_LABELS,_stayCache:stayCache,_searchCache:cache,NEGATIVE_CACHE_MS,NEGATIVE_CACHE_SHORT_MS,SEARCH_CACHE_MS,getTavilyStatus:()=>tavilyStatus,getBraveStatus:()=>braveStatus,getExaStatus:()=>exaStatus,parseBraveResults,parseExaResults,norm,wordIn,priceNum,priceInfo,priceCandidates,currencyOf,sqmNum,roomsNum,roomsInfo,isListing,isCategoryPage,search,applySearchFilters,searchFiltersFromQuery,omSearchResults,energyClassOfText,conditionOfText,furnishedOfText,zonesFor,CITY_COUNTRY,ALIAS,PORTALS_BY_COUNTRY,searchStays,hasAmenities,amenityState,stayRatingInfo,isStayListing,nightlyPrice,stayGuestsOf,stayRatingOf,stayQueries,portalSearchLinks,withStayParams,cleanListingTitle,cleanListingText,truncateClean,cityMismatch,cityMatchState,dedupeSearchResults,dedupeStayResults,stayCoreTitle,pickImageUrl,extractPageImage,listingKind,rankSearchResults,priceFmt,currencySymbol,groupNum,priceStats,bathsNum,floorNum,filterSearchResults,haversineKm,listingsInArea,extractGeo};
+module.exports={AI,APP,MASTER,PORTAL_REGISTRY,cspFor,slugify,listingSlug,listingPath,cityInventory,sitemapXml,healthDiagnostics,breadcrumbLd,fetchExternalItems,fetchErrorState,externalDiagnostics,externalSourceState,externalNote,parseItalianAmount,isSingleStayUrl,isGenericZone,canonicalStayType,externalStayType,stayDistanceKm,STAY_TYPES,STAY_TYPE_LABELS,_stayCache:stayCache,_searchCache:cache,NEGATIVE_CACHE_MS,NEGATIVE_CACHE_SHORT_MS,SEARCH_CACHE_MS,getTavilyStatus:()=>tavilyStatus,getBraveStatus:()=>braveStatus,getExaStatus:()=>exaStatus,parseBraveResults,parseExaResults,norm,wordIn,priceNum,priceInfo,priceCandidates,currencyOf,sqmNum,roomsNum,roomsInfo,isListing,isCategoryPage,search,applySearchFilters,searchFiltersFromQuery,omSearchResults,energyClassOfText,conditionOfText,furnishedOfText,zonesFor,CITY_COUNTRY,ALIAS,PORTALS_BY_COUNTRY,searchStays,hasAmenities,amenityState,stayRatingInfo,isStayListing,nightlyPrice,stayGuestsOf,stayRatingOf,stayQueries,stayPortalPlan,portalSearchLinks,withStayParams,cleanListingTitle,cleanListingText,truncateClean,cityMismatch,cityMatchState,dedupeSearchResults,dedupeStayResults,stayCoreTitle,pickImageUrl,extractPageImage,listingKind,rankSearchResults,priceFmt,currencySymbol,groupNum,priceStats,bathsNum,floorNum,filterSearchResults,haversineKm,listingsInArea,extractGeo};

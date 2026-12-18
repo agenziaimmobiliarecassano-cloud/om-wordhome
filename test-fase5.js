@@ -31,7 +31,7 @@ eq('pickLang fallback', APP.pickLang('xx'), 'it');
 // Legali / chi siamo / titolare / contatti
 ['chi-siamo','il-titolare','privacy','termini','regole-clienti','cookie','contatti','omContactForm','cookieBanner','cookieTechnical','cookieReject','cookieReopen'].forEach(id => has('sezione ' + id, index, 'id="' + id + '"'));
 eq('foto Paolo una volta', (index.match(/paolo\.jpg/g) || []).length, 1);
-has('email OM contatti', index, 'agenziaimmobiliarecassano@gmail.com');
+has('email OM contatti', index, 'info@omhome.it');
 has('legali da revisionare', index, 'Testo informativo da far revisionare');
 has('regole senza limiti nascosti', index, 'senza limiti nascosti');
 lacks('nessun tel privato link', index + omapp, 'href="tel:');
@@ -47,10 +47,10 @@ has('manifest link', index, 'rel="manifest" href="/manifest.webmanifest"');
 has('service worker register', index, "serviceWorker.register('/sw.js')");
 has('sw cache core', sw, "caches.open(CACHE)");
 has('sw api esclusa', sw, "u.pathname.startsWith('/api/')");
-has('canonical', index, 'rel="canonical" href="https://om-wordhome.onrender.com/"');
+has('canonical', index, 'rel="canonical" href="https://omhome.it/"');
 has('og image', index, 'property="og:image"');
 has('json-ld website', index, '"@type":"WebSite"');
-has('robots sitemap', robots, 'Sitemap: https://om-wordhome.onrender.com/sitemap.xml');
+has('robots sitemap', robots, 'Sitemap: https://omhome.it/sitemap.xml');
 has('robots api disallow', robots, 'Disallow: /api/');
 has('sitemap citta milano', sitemap, '/citta/milano');
 has('server sitemap citta', server, "molfetta:['Molfetta'"); // P7-8: sitemap dinamica da inventario, citta base in BASE_CITIES

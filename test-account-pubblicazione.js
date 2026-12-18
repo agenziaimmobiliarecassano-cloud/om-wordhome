@@ -58,7 +58,7 @@ const listingBody = {
 
     const st = await req(b1, 'GET', '/api/auth/email-status');
     eq('email non configurata dichiarata', st.j.configured, false);
-    eq('mittente unico OM', st.j.from, 'agenziaimmobiliarecassano@gmail.com');
+    eq('mittente unico OM', st.j.from, 'info@omhome.it');
 
     let r = await req(b1, 'POST', '/api/auth/register', { name: 'P', email: 'non-valida', password: 'corta', consent: true });
     eq('registrazione invalida rifiutata', r.status, 400);
@@ -134,7 +134,7 @@ const listingBody = {
   await new Promise(r => mailServer.listen(3323, '127.0.0.1', r));
   const s2 = startServer(3322, {
     OM_EMAIL_API_URL: 'http://127.0.0.1:3323/email', OM_EMAIL_API_KEY: 'chiave-test-locale',
-    OM_EMAIL_FROM: 'agenziaimmobiliarecassano@gmail.com', OM_PUBLIC_URL: 'http://127.0.0.1:3322',
+    OM_EMAIL_FROM: 'info@omhome.it', OM_PUBLIC_URL: 'http://127.0.0.1:3322',
   });
   const b2 = 'http://127.0.0.1:3322';
   try {
@@ -147,7 +147,7 @@ const listingBody = {
     eq('email di verifica inviata (endpoint locale)', r.j.emailDelivery.sent, true);
     const tok2 = r.session;
     eq('una email catturata', mails.length, 1);
-    eq('mittente email', mails[0].from, 'agenziaimmobiliarecassano@gmail.com');
+    eq('mittente email', mails[0].from, 'info@omhome.it');
     eq('destinatario email', mails[0].to, 'prova2@example.it');
     const verifyToken = (mails[0].text.match(/verify=([0-9a-f]{64})/) || [])[1];
     ok('link verifica con token', !!verifyToken);

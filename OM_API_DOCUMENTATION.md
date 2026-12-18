@@ -1,6 +1,6 @@
 # OM API Documentation
 
-Base live: `https://om-wordhome.onrender.com` · JSON · Auth utente: `Authorization: Bearer <token>` · Admin: header `x-om-admin`.
+Base live: `https://omhome.it` · JSON · Auth utente: `Authorization: Bearer <token>` · Admin: header `x-om-admin`.
 Mai esporre chiavi nelle risposte.
 
 ## Ricerca e intelligence

@@ -12,7 +12,7 @@ const index = rd('index.html'), server = rd('server.js'), app = rd('app.js'),
 const manifest = JSON.parse(rd('manifest.webmanifest'));
 
 // Homepage SEO
-ok(index.includes('rel="canonical" href="https://om-wordhome.onrender.com/"'), 'canonical home');
+ok(index.includes('rel="canonical" href="https://omhome.it/"'), 'canonical home');
 ok(index.includes('hreflang="it"') && index.includes('hreflang="x-default"'), 'hreflang it+x-default');
 ok(!/hreflang="(en|es|fr|de|pt)"/.test(index), 'niente hreflang senza URL localizzate reali');
 ok(index.includes('summary_large_image'), 'twitter large');
@@ -31,7 +31,7 @@ ok(imgs.length > 0 && imgs.every(i => /alt=/.test(i)), 'tutte le img home hanno 
 
 // Robots / sitemap / manifest
 ok(robots.includes('Disallow: /api/') && robots.includes('Disallow: /admin/'), 'robots disallow api+admin');
-ok(robots.includes('Sitemap: https://om-wordhome.onrender.com/sitemap.xml'), 'robots sitemap');
+ok(robots.includes('Sitemap: https://omhome.it/sitemap.xml'), 'robots sitemap');
 ok(sitemapFile.includes('/primi-operatori') && sitemapFile.includes('/estate'), 'sitemap file aggiornata');
 ok(manifest.id === '/' && Array.isArray(manifest.shortcuts) && manifest.shortcuts.length === 3, 'manifest id+shortcuts');
 
@@ -45,7 +45,7 @@ ok(server.includes('noindex,follow'), '404 noindex');
 const { sitemapXml } = require('./server.js');
 const sm = sitemapXml();
 for (const u of ['/', '/estate', '/stay', '/professional', '/market', '/onboarding', '/primi-operatori', '/citta/milano', '/citta/dubai', '/citta/londra'])
-  ok(sm.includes('<loc>https://om-wordhome.onrender.com' + u + '</loc>'), 'sitemap dinamica ' + u);
+  ok(sm.includes('<loc>https://omhome.it' + u + '</loc>'), 'sitemap dinamica ' + u);
 ok((sm.match(/<url>/g) || []).length >= 14, 'sitemap >=14 url');
 
 // Analytics conversioni: whitelist, privacy

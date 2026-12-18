@@ -2,10 +2,10 @@
 
 OM — si pronuncia "home". Portale immobiliare online: compra, affitta, pubblica, prenota B&B, investi, valutazione, mutuo. Ricerca mondiale con schede dentro OM e fonte/link originale.
 
-- Sito live: https://om-wordhome.onrender.com/
+- Sito live: https://omhome.it/
 - Repository: https://github.com/agenziaimmobiliarecassano-cloud/om-wordhome (pubblico, branch `main`)
 - Host: Render gratuito, Web Service Node `om-wordhome`, deploy manuale da `main`
-- Email operativa: agenziaimmobiliarecassano@gmail.com
+- Email operativa: info@omhome.it
 
 > Repository pubblico: **mai** password, chiavi API, valori di variabili d'ambiente o numeri privati nei file. Le chiavi stanno solo nelle variabili d'ambiente di Render.
 
@@ -47,7 +47,7 @@ Senza variabili d'ambiente la ricerca esterna risponde zero in modo onesto; acco
 2. Commit e push su GitHub, branch `main`.
 3. Render dashboard → servizio `om-wordhome` → Manual Deploy → Deploy latest commit.
 4. Attendi stato Live.
-5. Testa su https://om-wordhome.onrender.com/ : ricerca città con conteggi, filtri vani/mq, B&B con date, tab e pulsanti account. Dichiara solo ciò che hai verificato live.
+5. Testa su https://omhome.it/ : ricerca città con conteggi, filtri vani/mq, B&B con date, tab e pulsanti account. Dichiara solo ciò che hai verificato live.
 
 Ultimo commit noto funzionante al 17/12/2026: `bce983a` (HANDOFF.md, deploy Render Live stesso commit); precedente `e5f9cf9` menu Pubblica.
 
@@ -59,7 +59,7 @@ Ultimo commit noto funzionante al 17/12/2026: `bce983a` (HANDOFF.md, deploy Rend
 - Risultati sotto la barra con loading; solo annunci singoli reali della città richiesta; niente pagine categoria/lista/prezzi; filtri vani/mq/budget rigorosi; foto/prezzo/fonte/link originale quando disponibili, mai inventati.
 - Valutazione min/reale/max da comparabili di zona; dati OMI ufficiali non ancora integrati: dichiararlo, non fingere.
 - Tutto gratuito finché il titolare non autorizza spese; nessuna carta senza autorizzazione.
-- Email operativa agenziaimmobiliarecassano@gmail.com; om.wordhome@gmail.com è bloccata, non usarla per nuove registrazioni.
+- Email operativa info@omhome.it; om.wordhome@gmail.com è bloccata, non usarla per nuove registrazioni.
 
 ## Problemi aperti prioritari
 
