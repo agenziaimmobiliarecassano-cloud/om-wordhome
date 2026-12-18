@@ -523,9 +523,13 @@ async function init() {
   if (!SB_ON) return { persistent: false };
   try {
     if (!/^https:\/\/[a-z0-9-]+\.supabase\.co$/.test(SB_URL) && !/^http:\/\/127\.0\.0\.1:\d+$/.test(SB_URL)) throw new Error('SUPABASE_URL non valido');
-    const r = await fetch(SB_URL + '/rest/v1/om_store?id=eq.main&select=data', { headers: sbHeaders(), signal: AbortSignal.timeout(10000) });
-    if (!r.ok) throw new Error('load ' + r.status);
-    const rows = await r.json();
+    const loadRows = (async () => {
+      const r = await fetch(SB_URL + '/rest/v1/om_store?id=eq.main&select=data', { headers: sbHeaders(), signal: AbortSignal.timeout(10000) });
+      if (!r.ok) throw new Error('load ' + r.status);
+      return r.json();
+    })();
+    const rows = await Promise.race([loadRows,
+      new Promise((_, reject) => setTimeout(() => reject(new Error('load timeout 12s')), 12000))]);
     if (rows && rows[0] && rows[0].data) store = Object.assign(emptyStore(), rows[0].data);
     baseVersion = store._v || 0;
     sbLoaded = true;
