@@ -343,7 +343,7 @@ async function sendResetEmail(u) {
   return sendEmail(u.email, t.resetSubject, t.reset(u.name, publicBase() + '/?reset=' + raw));
 }
 
-function emptyStore() { return { _v: 0, users: [], sessions: {}, listings: [], profiles: [], notifications: [], bookings: [], serviceRequests: [], contacts: [], favorites: [], reviews: [], messages: [], myHomes: [], reportLog: [], visits: [], teamInvites: [], events: [], blockedUsers: [], hostTaskState: [], professionals: [], marketListings: [], marketOrders: [], quoteRequests: [], onboardingDrafts: [], analytics: { days: {} } }; }
+function emptyStore() { return { _v: 0, users: [], sessions: {}, listings: [], profiles: [], notifications: [], bookings: [], serviceRequests: [], contacts: [], favorites: [], reviews: [], messages: [], myHomes: [], reportLog: [], visits: [], teamInvites: [], events: [], blockedUsers: [], hostTaskState: [], professionals: [], marketListings: [], marketOrders: [], quoteRequests: [], onboardingDrafts: [], bbExpenses: [], analytics: { days: {} } }; }
 let store = emptyStore();
 const DATA_FILE = process.env.OM_DATA_FILE || '';
 if (DATA_FILE) { try { store = Object.assign(emptyStore(), JSON.parse(fs.readFileSync(DATA_FILE, 'utf8'))); } catch (e) { /* primo avvio */ } }
@@ -712,6 +712,9 @@ function validateListing(b, user) {
     minNights: int(b.minNights, 1, 365) || 1, checkIn: str(b.checkIn, 20), checkOut: str(b.checkOut, 20),
     houseRules: str(b.houseRules, 1000), cancellation: str(b.cancellation, 500),
     cancellationPolicy: CANCELLATION_POLICIES[norm(b.cancellationPolicy)] ? norm(b.cancellationPolicy) : '',
+    bbRooms: Array.isArray(b.bbRooms) ? b.bbRooms.slice(0,50).map((r,i)=>({id:str(r&&r.id,40)||('room-'+(i+1)),name:str(r&&r.name,80),type:str(r&&r.type,60),beds:int(r&&r.beds,1,50),maxGuests:int(r&&r.maxGuests,1,50),quantity:int(r&&r.quantity,1,100)||1,price:moneyNum(r&&r.price,1,1e7),currency:str(r&&r.currency,3).toUpperCase()||str(b.currency,3).toUpperCase()||'EUR',services:Array.isArray(r&&r.services)?r.services.map(x=>str(x,50)).filter(Boolean).slice(0,20):[]})).filter(r=>r.name&&r.price) : [],
+    descriptionsI18n: (b.descriptionsI18n&&typeof b.descriptionsI18n==='object'&&!Array.isArray(b.descriptionsI18n))?Object.fromEntries(Object.entries(b.descriptionsI18n).filter(([k,v])=>/^[a-z]{2}(-[A-Z]{2})?$/.test(k)&&typeof v==='string').slice(0,12).map(([k,v])=>[k,str(v,4000)])):{},
+    managerName: str(b.managerName,120), countryRequirements: str(b.countryRequirements,1000),
     blockedDates: Array.isArray(b.blockedDates) ? b.blockedDates.filter(d => d && /^\d{4}-\d{2}-\d{2}$/.test(d.from) && /^\d{4}-\d{2}-\d{2}$/.test(d.to) && d.from <= d.to).slice(0, 100) : [],
     seasonalPrices: Array.isArray(b.seasonalPrices) ? b.seasonalPrices.filter(d => d && /^\d{4}-\d{2}-\d{2}$/.test(d.from) && /^\d{4}-\d{2}-\d{2}$/.test(d.to) && d.from <= d.to && moneyNum(d.price, 1, 1e7)).map(d => ({ from: d.from, to: d.to, price: moneyNum(d.price, 1, 1e7) })).slice(0, 50) : [],
     longStayDiscounts: Array.isArray(b.longStayDiscounts) ? b.longStayDiscounts.filter(d => d && int(d.minNights, 2, 365) && num(d.pct, 1, 90)).map(d => ({ minNights: int(d.minNights, 2, 365), pct: num(d.pct, 1, 90) })).slice(0, 10) : [],
@@ -2027,7 +2030,10 @@ async function handle(req, res, u) {
       if (!L || !teamAccess(user, L, 'calendar')) { json(404, { error: 'Soggiorno non trovato o senza permesso calendario.' }); return true; }
       const b = await readBody(req);
       const merged = { ...L, cancellationPolicy: b.cancellationPolicy !== undefined ? b.cancellationPolicy : L.cancellationPolicy,
-        blockedDates: b.blockedDates !== undefined ? b.blockedDates : L.blockedDates,
+        bbRooms: Array.isArray(b.bbRooms) ? b.bbRooms.slice(0,50).map((r,i)=>({id:str(r&&r.id,40)||('room-'+(i+1)),name:str(r&&r.name,80),type:str(r&&r.type,60),beds:int(r&&r.beds,1,50),maxGuests:int(r&&r.maxGuests,1,50),quantity:int(r&&r.quantity,1,100)||1,price:moneyNum(r&&r.price,1,1e7),currency:str(r&&r.currency,3).toUpperCase()||str(b.currency,3).toUpperCase()||'EUR',services:Array.isArray(r&&r.services)?r.services.map(x=>str(x,50)).filter(Boolean).slice(0,20):[]})).filter(r=>r.name&&r.price) : [],
+    descriptionsI18n: (b.descriptionsI18n&&typeof b.descriptionsI18n==='object'&&!Array.isArray(b.descriptionsI18n))?Object.fromEntries(Object.entries(b.descriptionsI18n).filter(([k,v])=>/^[a-z]{2}(-[A-Z]{2})?$/.test(k)&&typeof v==='string').slice(0,12).map(([k,v])=>[k,str(v,4000)])):{},
+    managerName: str(b.managerName,120), countryRequirements: str(b.countryRequirements,1000),
+    blockedDates: b.blockedDates !== undefined ? b.blockedDates : L.blockedDates,
         seasonalPrices: b.seasonalPrices !== undefined ? b.seasonalPrices : L.seasonalPrices,
         longStayDiscounts: b.longStayDiscounts !== undefined ? b.longStayDiscounts : L.longStayDiscounts, truthful: true, consent: true };
       const r = validateListing(merged, user);
@@ -2096,6 +2102,46 @@ async function handle(req, res, u) {
         'content-disposition': 'attachment; filename="om-' + (isListings ? 'annunci' : 'eventi') + '.csv"',
         'cache-control': 'no-store', 'x-content-type-options': 'nosniff' });
       res.end('\ufeff' + csv); return true;
+    }
+    if (p === '/api/bb/business' && req.method === 'GET') {
+      const user = needAuth(); if (!user) return true;
+      expirePendingBookings();
+      const structures = store.listings.filter(L => L.operation === 'soggiorno' && (L.ownerId === user.id || teamAccess(user, L, 'view'))).map(L => ({...L,status:effectiveStatus(L),publicUrl:'/annuncio/'+L.id}));
+      const ids = new Set(structures.map(L=>L.id));
+      const requests = store.bookings.filter(b => ids.has(b.listingId) || b.hostId === user.id);
+      const expenses = (store.bbExpenses||[]).filter(e => e.ownerId === user.id || ids.has(e.listingId));
+      const confirmed = requests.filter(b=>b.status==='confermata');
+      const nights = confirmed.reduce((a,b)=>a+((b.quote&&b.quote.nights)||0),0);
+      const gross = confirmed.reduce((a,b)=>a+((b.quote&&b.quote.total)||0),0);
+      const roomUnits = structures.reduce((a,L)=>a+((L.bbRooms||[]).reduce((x,r)=>x+(r.quantity||1),0)||1),0);
+      const availableRoomNights = roomUnits*365;
+      const expenseTotal = expenses.reduce((a,e)=>a+(e.amount||0),0);
+      json(200,{structures,requests,guests:requests.map(b=>({bookingId:b.id,name:b.guestName||'',email:b.guestEmail||'',phone:b.guestPhone||'',checkIn:b.checkIn,checkOut:b.checkOut,guests:b.guests,status:b.status})),expenses,collaborators:(store.teamInvites||[]).filter(t=>t.ownerId===user.id||t.acceptedBy===user.id).map(publicInvite),stats:{structures:structures.length,roomUnits,confirmed:confirmed.length,pending:requests.filter(b=>b.status==='richiesta inviata').length,nights,grossRevenue:gross,expenses:expenseTotal,netRevenue:gross-expenseTotal,occupancyPct:availableRoomNights?Math.round(nights/availableRoomNights*10000)/100:null,adr:nights?Math.round(gross/nights*100)/100:null,revpar:availableRoomNights?Math.round(gross/availableRoomNights*100)/100:null,note:'Statistiche dai dati inseriti/confermati su OM; ricavi non incassati da OM finché pagamenti non attivi.'},exportUrl:'/api/bb/export.csv',coHostUrl:'/co-host',payments:stripeStatus()}); return true;
+    }
+    if (p === '/api/bb/expenses' && req.method === 'POST') {
+      const user = needAuth(); if (!user) return true;
+      const b = await readBody(req); const L=store.listings.find(x=>x.id===str(b.listingId,80));
+      if(!L||!teamAccess(user,L,'edit')){json(404,{error:'Struttura non trovata o senza permesso.'});return true;}
+      const amount=moneyNum(b.amount,0.01,1e9); if(!amount){json(400,{error:'Importo spesa non valido.'});return true;}
+      const expense={id:id('exp'),ownerId:L.ownerId,createdBy:user.id,listingId:L.id,listingTitle:L.title,date:/^\d{4}-\d{2}-\d{2}$/.test(str(b.date,10))?str(b.date,10):now().slice(0,10),category:str(b.category,60)||'altro',description:str(b.description,300),amount,currency:str(b.currency,3).toUpperCase()||L.currency||'EUR',createdAt:now()};
+      store.bbExpenses=store.bbExpenses||[];store.bbExpenses.unshift(expense);save();json(201,{expense});return true;
+    }
+    const bbExp=p.match(/^\/api\/bb\/expenses\/([\w-]+)$/);
+    if (bbExp && req.method === 'DELETE') {
+      const user = needAuth(); if (!user) return true;
+      const e=(store.bbExpenses||[]).find(x=>x.id===bbExp[1]); const L=e&&store.listings.find(x=>x.id===e.listingId);
+      if(!e||!L||!teamAccess(user,L,'edit')){json(404,{error:'Spesa non trovata o senza permesso.'});return true;}
+      store.bbExpenses=store.bbExpenses.filter(x=>x.id!==e.id);save();json(200,{ok:true});return true;
+    }
+    if (p === '/api/bb/export.csv' && req.method === 'GET') {
+      const user = needAuth(); if (!user) return true;
+      const structures=store.listings.filter(L=>L.operation==='soggiorno'&&(L.ownerId===user.id||teamAccess(user,L,'view'))); const ids=new Set(structures.map(L=>L.id));
+      const rows=[];
+      structures.forEach(L=>rows.push(['struttura',L.id,L.title,L.city,L.status,L.price,L.currency,'','']));
+      store.bookings.filter(b=>ids.has(b.listingId)).forEach(b=>rows.push(['richiesta',b.id,b.listingTitle,b.checkIn+'/'+b.checkOut,b.status,(b.quote&&b.quote.total)||'',(b.quote&&b.quote.currency)||'',b.guestName||'',b.guests||'']));
+      (store.bbExpenses||[]).filter(e=>ids.has(e.listingId)).forEach(e=>rows.push(['spesa',e.id,e.listingTitle,e.date,e.category,-e.amount,e.currency,e.description,'']));
+      const csv=toCsv(['tipo','id','titolo','dettaglio','stato_categoria','importo','valuta','ospite_descrizione','ospiti'],rows);
+      res.writeHead(200,{'content-type':'text/csv; charset=utf-8','content-disposition':'attachment; filename="om-bb-business.csv"','cache-control':'no-store','x-content-type-options':'nosniff'});res.end('\ufeff'+csv);return true;
     }
     if (p === '/api/my/host-report' && req.method === 'GET') {
       const user = needAuth(); if (!user) return true;
