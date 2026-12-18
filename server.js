@@ -1865,9 +1865,14 @@ function healthDiagnostics(){
     note:'Diagnostica senza segreti: nessuna chiave, token o password esposta.'};
 }
 if(require.main===module){
+const OM_BOOT_T0=Date.now();let omReady=false;
 const server=http.createServer(async(req,res)=>{
  const u=new URL(req.url,'http://x');
  const json=(code,obj)=>{const body=JSON.stringify(obj);const gz=/gzip/.test(req.headers['accept-encoding']||'')&&body.length>1024;res.writeHead(code,{'content-type':'application/json','cache-control':(u.pathname==='/api/health'||u.pathname==='/api/stays'||u.pathname.startsWith('/api/admin/'))?'private,no-store':'public,max-age=300',...secH(req),...(gz?{'content-encoding':'gzip',vary:'accept-encoding'}:{})});res.end(gz?zlib.gzipSync(body):body)};
+ if(!omReady){ // porta gia legata: Render vede l'istanza, health 503 finche store non e pronto
+  if(u.pathname==='/api/health')json(503,{ok:false,om:'home',starting:true,uptimeSec:Math.round(process.uptime()),portalRegistry:PORTAL_REGISTRY.lightStats(),note:'Avvio in corso: store non ancora caricato.'});
+  else json(503,{error:'OM in avvio, riprova tra pochi secondi.',starting:true});
+  return}
  if(['/api/search','/api/stays','/api/ai-compare','/api/opportunities'].includes(u.pathname)&&searchRateLimited(req)){json(429,{error:'Troppe ricerche, riprova tra un minuto.',results:[]});return}
  if(u.pathname==='/api/admin/diagnostics'){
   const token=process.env.OM_ADMIN_TOKEN||'';
@@ -2132,6 +2137,11 @@ $('b').onclick=load;if($('t').value)load();
  res.writeHead(200,{'content-type':ct,'cache-control':(f==='om-app.js'||f==='macro13.js'||f==='macro14.js'||f==='analytics.js'||f.startsWith('master-assoluto')||f==='sw.js'||f==='manifest.webmanifest')?'no-cache':'public,max-age=86400',etag,...secH(req),...(gz?{'content-encoding':'gzip',vary:'accept-encoding'}:{})});
  const stream=fs.createReadStream(fp);stream.on('error',()=>{if(!res.headersSent)res.writeHead(500);res.end('error')});if(gz)stream.pipe(zlib.createGzip()).pipe(res);else stream.pipe(res);
 });
-APP.init().then(r=>{console.log('OM store',JSON.stringify(r));if(r.failClosed){console.error('OM fail-closed: database configurato ma non caricato, server non avviato');process.exit(1)}server.listen(process.env.PORT||3000);});
+const OM_PORT=process.env.PORT||3000;
+server.on('error',e=>{console.error('OM listen error',e.message);process.exit(1)});
+server.listen(OM_PORT,()=>console.log('OM listening port',OM_PORT,'bootMs',Date.now()-OM_BOOT_T0));
+const omInit=APP.init();
+setImmediate(()=>{try{const st=PORTAL_REGISTRY.warmup();console.log('OM catalogo pronto total',st.total,'enabled',st.enabled,'loadMs',st.loadMs)}catch(e){console.error('OM catalogo errore',e.message)}});
+omInit.then(r=>{console.log('OM store',JSON.stringify(r));if(r.failClosed){console.error('OM fail-closed: database configurato ma non caricato');process.exit(1)}omReady=true;console.log('OM ready bootMs',Date.now()-OM_BOOT_T0)}).catch(e=>{console.error('OM init errore',e&&e.message);process.exit(1)});
 }
 module.exports={AI,APP,MASTER,PORTAL_REGISTRY,cspFor,slugify,listingSlug,listingPath,cityInventory,sitemapXml,healthDiagnostics,breadcrumbLd,fetchExternalItems,fetchErrorState,externalDiagnostics,externalSourceState,externalNote,parseItalianAmount,isSingleStayUrl,isGenericZone,canonicalStayType,externalStayType,stayDistanceKm,STAY_TYPES,STAY_TYPE_LABELS,_stayCache:stayCache,_searchCache:cache,NEGATIVE_CACHE_MS,NEGATIVE_CACHE_SHORT_MS,SEARCH_CACHE_MS,getTavilyStatus:()=>tavilyStatus,getBraveStatus:()=>braveStatus,getExaStatus:()=>exaStatus,parseBraveResults,parseExaResults,norm,wordIn,priceNum,priceInfo,priceCandidates,currencyOf,sqmNum,roomsNum,roomsInfo,isListing,isCategoryPage,search,applySearchFilters,searchFiltersFromQuery,omSearchResults,energyClassOfText,conditionOfText,furnishedOfText,zonesFor,CITY_COUNTRY,ALIAS,PORTALS_BY_COUNTRY,searchStays,hasAmenities,amenityState,stayRatingInfo,isStayListing,nightlyPrice,stayGuestsOf,stayRatingOf,stayQueries,stayPortalPlan,portalSearchLinks,withStayParams,cleanListingTitle,cleanListingText,truncateClean,cityMismatch,cityMatchState,dedupeSearchResults,dedupeStayResults,stayCoreTitle,pickImageUrl,extractPageImage,listingKind,rankSearchResults,priceFmt,currencySymbol,groupNum,priceStats,bathsNum,floorNum,filterSearchResults,haversineKm,listingsInArea,extractGeo};
