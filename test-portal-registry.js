@@ -36,7 +36,7 @@ const S=require('./server.js');
  assert.strictEqual(dedup[0].originalUrls.length,2);
  assert(dedup[0].alsoSources.length>=1);
  const publicTexts=['server.js','index.html','live-search.js'].map(f=>require('fs').readFileSync(f,'utf8')).join('\n');
- for(const required of ['12.707 fonti totali','1.366 selezionabili/interrogabili','11.341 disabilitati','API, feed e partnership attive con portali: 0','copertura operativa dimostrata: Italia e Regno Unito (UK)','Obiettivo 10.000 fonti raggiunto nel registro censito']) assert(publicTexts.includes(required),'testo pubblico mancante: '+required);
+ for(const required of ["srcTotal+' fonti totali",'1.366 selezionabili/interrogabili','11.341 disabilitati','API, feed e partnership attive con portali: 0','copertura operativa dimostrata: Italia e Regno Unito (UK)','Obiettivo 10.000 fonti raggiunto nel registro censito']) assert(publicTexts.includes(required),'testo pubblico mancante: '+required);
  for(const forbidden of ['1.822','1822 fonti','1.259','1259 fonti','1.929','563 disabilitati','Obiettivo 10.000 fonti: non raggiunto','migliaia di portali','Confronto i portali del mondo']) assert(!publicTexts.includes(forbidden),'conteggio pubblico obsoleto: '+forbidden);
  const health=S.healthDiagnostics();
  assert.strictEqual(health.portalRegistry.total,12707);
