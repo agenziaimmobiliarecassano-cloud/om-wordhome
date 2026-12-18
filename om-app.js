@@ -55,7 +55,7 @@
   const SELL_FLOW_KEY = 'omSellFlow';
   // La scheda Vendi È la scheda completa Pubblica annuncio (screenshot):
   // bozza di tutti i campi testo/select, mai file, mai consensi, mai password.
-  const SELL_FIELDS = ['pbOp','pbType','pbTitle','pbDesc','pbPrice','pbCurrency','pbCity','pbZone','pbCountry','pbAddress','pbLat','pbLng','pbSqm','pbRooms','pbBedrooms','pbBathrooms','pbFloor','pbEnergy','pbFeatures','pbVideoUrl','pbFloorplanUrl','pbTour360Url','pbVisitUrl','pbCin','pbStayType','pbGuests','pbBeds','pbCleaning','pbTax','pbMinNights','pbCheckIn','pbCheckOut','pbRules','pbCancellation','pbCancellationPolicy','pbBlockFrom','pbBlockTo','pbPets','pbAccessibility','pbSeasonPrice','pbSeasonFrom','pbSeasonTo','pbLongPct','pbLongNights','pbEmail','pbPhone','pbWhatsapp','pbAgency','pbPublisherType','pbCondition','pbFurnished','pbRegion','pbProvince','pbHeating','pbSaleType','pbAuctionDate'];
+  const SELL_FIELDS = ['pbOp','pbType','pbTitle','pbDesc','pbPrice','pbCurrency','pbCity','pbZone','pbCountry','pbAddress','pbLat','pbLng','pbSqm','pbRooms','pbBedrooms','pbBathrooms','pbFloor','pbEnergy','pbFeatures','pbVideoUrl','pbFloorplanUrl','pbTour360Url','pbVisitUrl','pbCin','pbStayType','pbGuests','pbBeds','pbCleaning','pbTax','pbMinNights','pbCheckIn','pbCheckOut','pbRules','pbCancellation','pbCancellationPolicy','pbBlockFrom','pbBlockTo','pbPets','pbAccessibility','pbSeasonPrice','pbSeasonFrom','pbSeasonTo','pbLongPct','pbLongNights','pbEmail','pbPhone','pbWhatsapp','pbAgency','pbPublisherType','pbCondition','pbFurnished','pbRegion','pbProvince','pbPostal','pbGeoCityId','pbGeoZoneId','pbGeoZoneManual','pbCountryCode','pbGeoExtent','pbHeating','pbSaleType','pbAuctionDate'];
   const OLD_SELL_MAP = { sdType:'pbType', sdCity:'pbCity', sdZone:'pbZone', sdCountry:'pbCountry', sdSqm:'pbSqm', sdRooms:'pbRooms', sdPrice:'pbPrice', sdPhone:'pbPhone', sdMessage:'pbDesc' };
   const AUTH_FIELDS = ['mRgName','mRgEmail','mRgRole','mRgAgency','mRgPhone','mLiEmail'];
   function loadSellFlow() {
@@ -323,7 +323,9 @@
     set('pbPublisherType', L.publisherType || L.ownerRole || 'privato');
     set('pbCondition', L.condition || '');
     set('pbFurnished', L.furnished === true ? '1' : L.furnished === false ? '0' : '');
-    set('pbRegion', L.region); set('pbProvince', L.province); set('pbHeating', L.heating); set('pbSaleType', L.saleType); set('pbAuctionDate', L.auctionDate);
+    set('pbRegion', L.region); set('pbProvince', L.province); set('pbPostal', L.postalCode); set('pbCountryCode', L.countryCode);
+    set('pbGeoCityId', L.geo && L.geo.cityId); set('pbGeoZoneId', L.geo && L.geo.zoneId); set('pbGeoZoneManual', L.geo && L.geo.zoneManual ? '1' : ''); set('pbGeoExtent', L.geo && L.geo.extent ? L.geo.extent.join(',') : '');
+    if (window.omGeoRefreshLabels) window.omGeoRefreshLabels(); set('pbHeating', L.heating); set('pbSaleType', L.saleType); set('pbAuctionDate', L.auctionDate);
     set('pbVideoUrl', L.videoUrl); set('pbFloorplanUrl', L.floorplanUrl); set('pbTour360Url', L.tour360Url); set('pbVisitUrl', L.visitExternalUrl); if ($('pbRemoteVisit')) $('pbRemoteVisit').checked = L.remoteVisit === true;
     set('pbCin', L.cin); set('pbStayType', L.stayType || ({ 'B&B': 'bnb', Appartamento: 'appartamento', 'Casa vacanza': 'casa', Villa: 'villa', Hotel: 'hotel', Residence: 'residence', Agriturismo: 'agriturismo', Ostello: 'hostel', 'Campeggio / glamping': 'campeggio' }[L.type] || 'bnb')); syncPublishOp(); set('pbGuests', L.maxGuests); set('pbBeds', L.beds);
     set('pbCleaning', L.cleaningFee); set('pbTax', L.touristTaxPerPersonNight);
@@ -970,11 +972,116 @@
   if (geo) geo.onclick = () => {
     if (!navigator.geolocation) { geo.textContent = 'Posizione non supportata da questo browser'; return; }
     geo.textContent = '📍 Cerco la posizione…';
-    navigator.geolocation.getCurrentPosition(p => {
+    navigator.geolocation.getCurrentPosition(async p => {
       $('pbLat').value = p.coords.latitude.toFixed(6); $('pbLng').value = p.coords.longitude.toFixed(6);
       geo.textContent = '📍 Posizione inserita: ' + $('pbLat').value + ', ' + $('pbLng').value;
+      try {
+        const r = await fetch('/api/geo/reverse?lat=' + $('pbLat').value + '&lng=' + $('pbLng').value).then(x => x.json());
+        const g = r && r.result;
+        if (g) {
+          if (g.city && $('pbCity')) $('pbCity').value = g.city;
+          if (g.zone && $('pbZone')) { $('pbZone').value = g.zone; if ($('pbGeoZoneManual')) $('pbGeoZoneManual').value = '1'; }
+          if (g.country && $('pbCountry')) $('pbCountry').value = g.country;
+          if (g.countryCode && $('pbCountryCode')) $('pbCountryCode').value = g.countryCode;
+          if (g.region && $('pbRegion')) $('pbRegion').value = g.region;
+          if (g.province && $('pbProvince')) $('pbProvince').value = g.province;
+          if (g.postalCode && $('pbPostal')) $('pbPostal').value = g.postalCode;
+          if (g.address && $('pbAddress') && !$('pbAddress').value) $('pbAddress').value = g.address;
+          syncPublishOp(); if (window.omGeoRefreshLabels) window.omGeoRefreshLabels(); saveSellDraft();
+        }
+      } catch (e) {}
     }, () => { geo.textContent = '📍 Posizione non autorizzata: scrivi indirizzo o coordinate'; });
   };
+  // ---------- geolocalizzazione B&B: autocomplete città/zona ----------
+  // Città selezionata da suggerimenti univoci (Photon/OpenStreetMap via
+  // /api/geo): Paese, regione, provincia, CAP e coordinate si compilano da
+  // soli; le zone proposte sono limitate alla città scelta (bbox + catalogo
+  // OM); zona libera salvata come inserimento manuale etichettato.
+  (function initGeoAutocomplete() {
+    const cityIn = $('pbCity'), zoneIn = $('pbZone');
+    if (!cityIn || !zoneIn) return;
+    const lang = (document.documentElement.lang || 'it').slice(0, 2);
+    const sugBtn = (label, sub) => '<button type="button" role="option" style="display:block;width:100%;text-align:left;background:#fff;border:0;border-bottom:1px solid #eef1f6;padding:12px 14px;min-height:48px;cursor:pointer;font:inherit"><b>' + esc(label) + '</b>' + (sub ? '<br><small>' + esc(sub) + '</small>' : '') + '</button>';
+    function showSug(box, items, onPick) {
+      if (!box) return;
+      if (!items.length) { box.hidden = true; box.innerHTML = ''; return; }
+      box.innerHTML = items.map((it, i) => sugBtn(it.label, it.sub)).join('');
+      box.hidden = false;
+      [...box.querySelectorAll('button')].forEach((b, i) => { b.onclick = () => { box.hidden = true; onPick(items[i].data); }; });
+    }
+    const hideLater = box => setTimeout(() => { if (box) box.hidden = true; }, 250);
+    function refreshLabels() {
+      const cs = $('pbCitySel'), zs = $('pbZoneSel');
+      if (cs) cs.textContent = $('pbGeoCityId') && $('pbGeoCityId').value ? '✓ Città selezionata: ' + [cityIn.value, $('pbRegion') && $('pbRegion').value, $('pbCountry') && $('pbCountry').value].filter(Boolean).join(', ') : '';
+      if (zs) zs.textContent = !zoneIn.value ? '' : ($('pbGeoZoneManual') && $('pbGeoZoneManual').value === '1' ? 'Zona inserita manualmente (non in catalogo)' : '✓ Zona selezionata dai suggerimenti');
+    }
+    window.omGeoRefreshLabels = refreshLabels;
+    function clearCitySelection() {
+      ['pbGeoCityId', 'pbGeoExtent', 'pbCountryCode', 'pbGeoZoneId'].forEach(id => { if ($(id)) $(id).value = ''; });
+      if ($('pbGeoZoneManual')) $('pbGeoZoneManual').value = zoneIn.value ? '1' : '';
+      refreshLabels();
+    }
+    let cityTimer = null, citySeq = 0;
+    cityIn.addEventListener('input', () => {
+      clearCitySelection();
+      const q = cityIn.value.trim(), seq = ++citySeq;
+      clearTimeout(cityTimer);
+      if (q.length < 2) { showSug($('pbCitySug'), [], () => {}); return; }
+      cityTimer = setTimeout(async () => {
+        try {
+          const r = await fetch('/api/geo/cities?q=' + encodeURIComponent(q) + '&lang=' + lang).then(x => x.json());
+          if (seq !== citySeq) return;
+          showSug($('pbCitySug'), (r.results || []).map(c => ({
+            label: c.name,
+            sub: [c.region, c.province, c.country, c.postalCode, c.id].filter(Boolean).join(' · '),
+            data: c,
+          })), c => {
+            cityIn.value = c.name;
+            if ($('pbCountry')) $('pbCountry').value = c.country || '';
+            if ($('pbCountryCode')) $('pbCountryCode').value = c.countryCode || '';
+            if ($('pbRegion')) $('pbRegion').value = c.region || '';
+            if ($('pbProvince')) $('pbProvince').value = c.province || '';
+            if ($('pbPostal') && c.postalCode) $('pbPostal').value = c.postalCode;
+            if ($('pbLat') && c.lat != null) $('pbLat').value = c.lat;
+            if ($('pbLng') && c.lng != null) $('pbLng').value = c.lng;
+            if ($('pbGeoCityId')) $('pbGeoCityId').value = c.id;
+            if ($('pbGeoExtent')) $('pbGeoExtent').value = c.extent ? c.extent.join(',') : '';
+            zoneIn.value = ''; if ($('pbGeoZoneId')) $('pbGeoZoneId').value = ''; if ($('pbGeoZoneManual')) $('pbGeoZoneManual').value = '';
+            syncPublishOp(); refreshLabels(); saveSellDraft();
+            zoneIn.focus();
+          });
+        } catch (e) { showSug($('pbCitySug'), [], () => {}); }
+      }, 300);
+    });
+    cityIn.addEventListener('blur', () => hideLater($('pbCitySug')));
+    let zoneTimer = null, zoneSeq = 0;
+    async function loadZones() {
+      const q = zoneIn.value.trim(), seq = ++zoneSeq;
+      const extent = $('pbGeoExtent') ? $('pbGeoExtent').value : '';
+      const params = new URLSearchParams({ q, city: cityIn.value.trim(), countryCode: $('pbCountryCode') ? $('pbCountryCode').value : '', extent, lang });
+      try {
+        const r = await fetch('/api/geo/zones?' + params).then(x => x.json());
+        if (seq !== zoneSeq) return;
+        showSug($('pbZoneSug'), (r.results || []).map(z => ({
+          label: z.name, sub: [cityIn.value.trim(), z.source].filter(Boolean).join(' · '), data: z,
+        })), z => {
+          zoneIn.value = z.name;
+          if ($('pbGeoZoneId')) $('pbGeoZoneId').value = z.id;
+          if ($('pbGeoZoneManual')) $('pbGeoZoneManual').value = '';
+          refreshLabels(); saveSellDraft();
+        });
+      } catch (e) { showSug($('pbZoneSug'), [], () => {}); }
+    }
+    zoneIn.addEventListener('focus', () => { if (cityIn.value.trim()) loadZones(); });
+    zoneIn.addEventListener('input', () => {
+      if ($('pbGeoZoneId')) $('pbGeoZoneId').value = '';
+      if ($('pbGeoZoneManual')) $('pbGeoZoneManual').value = zoneIn.value.trim() ? '1' : '';
+      refreshLabels();
+      clearTimeout(zoneTimer); zoneTimer = setTimeout(loadZones, 300);
+    });
+    zoneIn.addEventListener('blur', () => hideLater($('pbZoneSug')));
+    refreshLabels();
+  })();
   const opSel = $('pbOp');
   if (opSel) { opSel.onchange = () => { syncPublishOp(); saveSellDraft(); }; syncPublishOp(); }
 
@@ -1029,7 +1136,9 @@
       const payload = {
         operation: opSel.value, type: opSel.value === 'soggiorno' ? ($('pbStayType') ? $('pbStayType').value : 'bnb') : $('pbType').value, stayType: opSel.value === 'soggiorno' && $('pbStayType') ? $('pbStayType').value : '', title: $('pbTitle').value, description: $('pbDesc').value,
         price: $('pbPrice').value, currency: $('pbCurrency').value, city: $('pbCity').value, zone: $('pbZone').value,
-        country: $('pbCountry').value, address: $('pbAddress').value, lat: $('pbLat').value, lng: $('pbLng').value,
+        country: $('pbCountry').value, countryCode: $('pbCountryCode') ? $('pbCountryCode').value : '', postalCode: $('pbPostal') ? $('pbPostal').value : '',
+        geo: { cityId: $('pbGeoCityId') ? $('pbGeoCityId').value : '', zoneId: $('pbGeoZoneId') ? $('pbGeoZoneId').value : '', zoneManual: !!($('pbGeoZoneManual') && $('pbGeoZoneManual').value === '1'), provider: $('pbGeoCityId') && $('pbGeoCityId').value ? 'photon-osm' : 'manuale', extent: $('pbGeoExtent') && $('pbGeoExtent').value ? $('pbGeoExtent').value.split(',').map(Number) : null, selectedAt: new Date().toISOString() },
+        address: $('pbAddress').value, lat: $('pbLat').value, lng: $('pbLng').value,
         sqm: $('pbSqm').value, rooms: $('pbRooms').value, bedrooms: $('pbBedrooms').value, bathrooms: $('pbBathrooms').value,
         floor: $('pbFloor').value, energyClass: $('pbEnergy').value,
         condition: $('pbCondition') ? $('pbCondition').value : '',

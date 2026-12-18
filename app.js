@@ -8,6 +8,7 @@ const crypto = require('crypto');
 const fs = require('fs');
 const M14 = require('./macro14-core');
 const MASTER = require('./master-assoluto-core'); // Master Assoluto staging: filtri/geografia dichiarati
+const GEO = require('./geo'); // Geolocalizzazione B&B: Photon/OpenStreetMap, budget zero
 
 const norm = s => (s || '').toString().toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/\s+/g, ' ').trim();
 const str = (v, max) => (v == null ? '' : String(v)).trim().slice(0, max || 300);
@@ -692,6 +693,8 @@ function validateListing(b, user) {
     type: str(b.type, 40) || 'Appartamento', stayType: '',
     price: moneyNum(b.price, 1, 1e10), currency: str(b.currency, 3).toUpperCase() || 'EUR',
     city: str(b.city, 80), zone: str(b.zone, 80), country: str(b.country, 60) || 'Italia',
+    countryCode: str(b.countryCode, 2).toUpperCase(), postalCode: str(b.postalCode, 16),
+    geo: GEO.sanitizeGeoInput(b),
     region: str(b.region, 60), province: str(b.province, 60),
     heating: str(b.heating, 40), saleType: norm(b.saleType) === 'asta' ? 'asta' : '',
     auctionDate: /^\d{4}-\d{2}-\d{2}$/.test(str(b.auctionDate, 10)) ? str(b.auctionDate, 10) : '',
@@ -1414,6 +1417,18 @@ async function handle(req, res, u) {
     }
     if (p === '/api/macro14/readiness' && req.method === 'GET') { json(200, M14.readiness()); return true; }
     if (p === '/api/master/readiness' && req.method === 'GET') { json(200, M14.masterReadiness({ users: store.users.length, listings: store.listings.length, professionals: (store.professionals || []).length, marketListings: (store.marketListings || []).length })); return true; }
+    if (p.startsWith('/api/geo/') && req.method === 'GET') {
+      if (rateLimited(req, 'geo', 120)) { json(429, { error: 'Troppe ricerche geografiche, riprova tra poco.' }); return true; }
+      const q = u.searchParams;
+      if (p === '/api/geo/cities') { json(200, await GEO.searchCities(q.get('q') || '', q.get('lang') || '', Number(q.get('limit')) || 8)); return true; }
+      if (p === '/api/geo/zones') {
+        const ext = String(q.get('extent') || '').split(',').map(Number);
+        json(200, await GEO.searchZones({ q: q.get('q') || '', city: q.get('city') || '', countryCode: q.get('countryCode') || '', extent: ext.length === 4 && ext.every(Number.isFinite) ? ext : null, lang: q.get('lang') || '' }));
+        return true;
+      }
+      if (p === '/api/geo/reverse') { json(200, await GEO.reverse(q.get('lat'), q.get('lng'), q.get('lang') || '')); return true; }
+      json(404, { error: 'Endpoint geografico non trovato.' }); return true;
+    }
     if (p === '/api/onboarding/validate' && req.method === 'POST') {
       if (rateLimited(req, 'onboarding-validate', 60)) { json(429, { error: 'Troppi controlli, riprova più tardi.' }); return true; }
       const b = await readBody(req); const r = M14.validateRecord(b.kind, b.record || {});
@@ -2699,4 +2714,4 @@ async function handle(req, res, u) {
   return false;
 }
 
-module.exports = { M14, validDataMedia, stripImageMetadata, cleanImage, purgeRetention, PRIVACY_VERSION, TERMS_VERSION, RETENTION, authContext, csrfOk, isAdminReq, parseItalianAmount, PUBLISHER_TYPES, PUBLISHER_LABELS, LISTING_TTL_DAYS, MAX_PHOTOS, searchListings, similarListings, logEvent, isLiveListing, effectiveStatus, publishedAtOf, expiresAtOf, priceHistoryOf, floorNumberOf, energyClassOf, canonicalStayType, STAY_TYPES, STAY_TYPE_LABELS, publicListing, listingRating, teamAccess, publicVisit, publicInvite, TEAM_ROLES, parseIcsDates, parseCsv, parseXmlListings, QUICK_REPLIES, emailConfig, sendEmail, init, persistent: () => SB_ON && sbLoaded, persistenceError: () => sbError, handle, register, login, validateListing, validateProfile, matchReasons, runMatchesForListing, runMatchesForProfile, alertDue, createBooking, createServiceRequest, createContact, EMAIL_TEMPLATES, pickLang, SERVICES, stayQuote, stayAvailable, CANCELLATION_POLICIES, REVIEW_CATEGORIES, REVIEW_CATEGORY_LABELS, BOOKING_PENDING_HOURS, cancellationPolicyOf, cancellationTerms, cancellationOutcome, stripeStatus, emailStatus, PROFESSIONAL_CATEGORIES: ['agenzia-immobiliare','agente-immobiliare','architetto','ingegnere','avvocato','commercialista','impresa-edile','artigiano','pulizie','fotografo','trasporti','consulente','altro'], MARKET_CATEGORIES: ['arredamento','elettrodomestici','materiali-edili','attrezzi','giardino','illuminazione','servizi-casa','altro'], storeDiagnostics, backupExport, recordAnalytics, recordAnalyticsEvent, ANALYTICS_EVENTS, analyticsReport, logStructured, flushSave, save, expirePendingBookings, bookingExpiresAt, isBlocked, publicReview, hostRevenue, hostTasks, dashboardSeries, funnelFrom, toCsv, _store: () => store, _reset: () => { store = emptyStore(); baseVersion = 0; saveConflict = null; lastSaveError = ''; }, _recentLogs: () => recentLogs };
+module.exports = { GEO, M14, validDataMedia, stripImageMetadata, cleanImage, purgeRetention, PRIVACY_VERSION, TERMS_VERSION, RETENTION, authContext, csrfOk, isAdminReq, parseItalianAmount, PUBLISHER_TYPES, PUBLISHER_LABELS, LISTING_TTL_DAYS, MAX_PHOTOS, searchListings, similarListings, logEvent, isLiveListing, effectiveStatus, publishedAtOf, expiresAtOf, priceHistoryOf, floorNumberOf, energyClassOf, canonicalStayType, STAY_TYPES, STAY_TYPE_LABELS, publicListing, listingRating, teamAccess, publicVisit, publicInvite, TEAM_ROLES, parseIcsDates, parseCsv, parseXmlListings, QUICK_REPLIES, emailConfig, sendEmail, init, persistent: () => SB_ON && sbLoaded, persistenceError: () => sbError, handle, register, login, validateListing, validateProfile, matchReasons, runMatchesForListing, runMatchesForProfile, alertDue, createBooking, createServiceRequest, createContact, EMAIL_TEMPLATES, pickLang, SERVICES, stayQuote, stayAvailable, CANCELLATION_POLICIES, REVIEW_CATEGORIES, REVIEW_CATEGORY_LABELS, BOOKING_PENDING_HOURS, cancellationPolicyOf, cancellationTerms, cancellationOutcome, stripeStatus, emailStatus, PROFESSIONAL_CATEGORIES: ['agenzia-immobiliare','agente-immobiliare','architetto','ingegnere','avvocato','commercialista','impresa-edile','artigiano','pulizie','fotografo','trasporti','consulente','altro'], MARKET_CATEGORIES: ['arredamento','elettrodomestici','materiali-edili','attrezzi','giardino','illuminazione','servizi-casa','altro'], storeDiagnostics, backupExport, recordAnalytics, recordAnalyticsEvent, ANALYTICS_EVENTS, analyticsReport, logStructured, flushSave, save, expirePendingBookings, bookingExpiresAt, isBlocked, publicReview, hostRevenue, hostTasks, dashboardSeries, funnelFrom, toCsv, _store: () => store, _reset: () => { store = emptyStore(); baseVersion = 0; saveConflict = null; lastSaveError = ''; }, _recentLogs: () => recentLogs };
