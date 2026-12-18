@@ -14,7 +14,7 @@ const S=require('./server.js');
   {country:'Italia',intent:'stay'}, {country:'Giappone'}, {country:'Emirati Arabi Uniti'}
  ]){
   const plan=R.planPortals(input);
-  assert(plan.selected.length>=4&&plan.selected.length<=6,JSON.stringify(input)+' selected '+plan.selected.length);
+  assert(plan.selected.length>=6&&plan.selected.length<=10,JSON.stringify(input)+' selected '+plan.selected.length);
   assert(plan.selected.every(p=>p.verificationLevel!=='C'),'C attivo '+JSON.stringify(input));
   const aliases=plan.selected.map(p=>R.norm(p.aliasGroup)).filter(Boolean);
   assert.strictEqual(new Set(aliases).size,aliases.length,'alias duplicato '+JSON.stringify(input));
@@ -23,7 +23,7 @@ const S=require('./server.js');
   assert(plan.fallback.every(p=>!domains.includes(p.domain)),'fallback sovrapposto');
  }
  const italy=R.planPortals({country:'Italia'}).selected.map(p=>p.domain);
- assert.deepStrictEqual(italy,['immobiliare.it','idealista.it','casa.it','wikicasa.it','tecnocasa.it','gabetti.it']);
+ assert.deepStrictEqual(italy,['immobiliare.it','idealista.it','casa.it','wikicasa.it','tecnocasa.it','gabetti.it','subito.it','trovacasa.it','123case.it','attico.it']);
  const stay=R.planPortals({country:'Italia',intent:'stay'}).selected.map(p=>p.domain);
  assert(stay.includes('booking.com')&&stay.includes('airbnb.com'));
  assert.strictEqual(S.stayQueries('Roma','Italia','bnb').length,5);

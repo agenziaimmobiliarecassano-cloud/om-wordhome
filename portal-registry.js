@@ -167,15 +167,15 @@ function baseScore(portal) {
   return score;
 }
 
-// Seleziona 4-6 fonti pertinenti. Le fonti locali vengono prima; globale /
+// Seleziona 6-10 fonti pertinenti. Le fonti locali vengono prima; globale /
 // Europa / aggregatori entrano solo per completare il minimo o come fallback
 // esplicito. Una sola variante per alias_group nella stessa ondata.
 function planPortals(input) {
   input = input || {};
   const intent = intentOf(input);
   const country = canonicalCountry(input.country || '');
-  const min = Math.max(1, Math.min(6, Number(input.min) || 4));
-  const max = Math.max(min, Math.min(6, Number(input.max) || 6));
+  const min = Math.max(1, Math.min(10, Number(input.min) || 6));
+  const max = Math.max(min, Math.min(10, Number(input.max) || 10));
   const includeDisabled = input.includeDisabled === true;
   const excluded = new Set((input.excludeDomains || []).map(domainOf));
   const candidates = [];
@@ -209,7 +209,7 @@ function planPortals(input) {
     return true;
   };
   // Prima ondata: locali non aggregatori. Per STAY i globali noti sono
-  // pertinenti anche senza Paese locale; restano comunque max 6.
+  // pertinenti anche senza Paese locale; restano comunque max 10.
   for (const portal of candidates) {
     if (selected.length >= max) break;
     if (portal._aggregator) continue;
