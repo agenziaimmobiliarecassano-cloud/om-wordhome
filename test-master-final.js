@@ -3,7 +3,7 @@ const fs=require('fs');const html=fs.readFileSync(__dirname+'/index.html','utf8'
 let pass=0,fail=0;const ok=(n,c)=>{console.log((c?'OK   ':'FAIL ')+n);c?pass++:fail++};
 ok('restyling css presente',html.includes('MASTER FINAL')&&html.includes('--om-navy'));
 ok('hero eyebrow+trust',html.includes('heroEyebrow')&&html.includes('heroTrust'));
-ok('destinazioni 5 card immagini reali', (html.match(/class="destCard"/g)||[]).length===5 && html.includes('/city-molfetta.jpg')&&html.includes('/city-dubai.jpg'));
+ok('destinazioni card immagini reali senza Molfetta promozionale', (html.match(/class="destCard"/g)||[]).length===4 && !html.includes('class="destCard" href="#ricerca"><picture><img width="900" height="600" src="/city-molfetta.jpg"')&&html.includes('/city-dubai.jpg'));
 ok('come funziona 3 step',html.includes('id="come-funziona"')&&(html.match(/howStep/g)||[]).length>=3);
 for(const d of ['om-stay','om-estate','om-professional','om-market'])ok('divisione '+d,html.includes('id="'+d+'"'));
 for(const k of ['heroEyebrow','trustAccount','destTitle','howTitle','how1','how2','how3'])ok('i18n chiave x5 '+k,(html.match(new RegExp(k+":",'g'))||[]).length>=5);

@@ -1404,7 +1404,7 @@
   }
   function validateStaySearch() {
     if (!$('stCity').value.trim())
-      return staySearchError('Destinazione obbligatoria: scrivi dove vuoi soggiornare (es. Roma, Molfetta, Dubai) oppure tocca una destinazione qui sotto.', 'stCity');
+      return staySearchError('Destinazione obbligatoria: scrivi dove vuoi soggiornare (es. Roma, Milano, Dubai) oppure tocca una destinazione qui sotto.', 'stCity');
     const ci = $('stIn').value, co = $('stOut').value;
     const todayIso = new Date().toLocaleDateString('en-CA');
     if ((ci && !co) || (!ci && co) || (ci && co && co <= ci) || (ci && ci < todayIso))
@@ -1461,7 +1461,7 @@
 
   (function initStays() {
     const chips = $('stChips');
-    if (chips) ['Roma', 'Milano', 'Molfetta', 'Venezia', 'Firenze', 'Napoli', 'Dubai', 'Londra', 'Parigi', 'Barcellona'].forEach(c => {
+    if (chips) ['Roma', 'Milano', 'Venezia', 'Firenze', 'Napoli', 'Dubai', 'Londra', 'Parigi', 'Barcellona'].forEach(c => {
       const b = document.createElement('button'); b.type = 'button'; b.textContent = c;
       b.onclick = () => { $('stCity').value = c; runStaySearch(); };
       chips.appendChild(b);

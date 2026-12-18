@@ -21,7 +21,7 @@ ok(index.includes('max-image-preview:large'), 'robots meta');
 ok(index.includes('"sameAs"') && index.includes('instagram.com/om.wordhome'), 'schema sameAs');
 // Link crawlabili (prima: 0)
 for (const u of ['/estate', '/stay', '/professional', '/market', '/onboarding', '/primi-operatori',
-  '/citta/milano', '/citta/roma', '/citta/londra', '/citta/dubai', '/citta/molfetta', '/citta/napoli', '/citta/torino'])
+  '/citta/milano', '/citta/roma', '/citta/londra', '/citta/dubai', '/citta/napoli', '/citta/torino'])
   ok(index.includes('href="' + u + '"'), 'link crawlable ' + u);
 ok(index.includes('id="primi-operatori-home"'), 'sezione primi operatori home');
 ok(index.includes('non inventa annunci'), 'fiducia: niente inventario inventato');
