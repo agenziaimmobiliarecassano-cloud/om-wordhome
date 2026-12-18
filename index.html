@@ -729,7 +729,7 @@ let OMWARN='';
 function omParseItalianAmount(v){var t=String(v==null?'':v).trim().replace(/[^0-9.,-]/g,'');if(!t)return 0;if(t.indexOf(',')>=0){var parts=t.split(',');var dec=parts.pop();t=parts.join('').replace(/\./g,'')+'.'+dec.replace(/\./g,'')}else if(/^\d{1,3}(\.\d{3})+$/.test(t)){t=t.replace(/\./g,'')}var n=parseFloat(t);return isFinite(n)?n:0}
 async function run(city,country,mode,type,budget,vani,mq,zone,features){
   const b=$('omLiveResults');
-  b.innerHTML='<div style="background:#fff;color:#111111;border-radius:18px;padding:22px;margin-top:14px"><h2>OM sta cercando a '+esc(city)+'…</h2><p>Confronto i portali del mondo, attendi qualche secondo.</p><div class="load"><i></i></div></div>';
+  b.innerHTML='<div style="background:#fff;color:#111111;border-radius:18px;padding:22px;margin-top:14px"><h2>OM sta cercando a '+esc(city)+'…</h2><p>Confronto le fonti pertinenti selezionate (1.366 selezionabili/interrogabili su 12.707 registrate), attendi qualche secondo.</p><div class="load"><i></i></div></div>';
   b.scrollIntoView({behavior:'smooth',block:'center'});
   try{
     const extra=(window.OMRUNEXTRA||{});
