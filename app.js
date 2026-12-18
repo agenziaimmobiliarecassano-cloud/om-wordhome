@@ -344,7 +344,7 @@ async function sendResetEmail(u) {
   return sendEmail(u.email, t.resetSubject, t.reset(u.name, publicBase() + '/?reset=' + raw));
 }
 
-function emptyStore() { return { _v: 0, users: [], sessions: {}, listings: [], profiles: [], notifications: [], bookings: [], serviceRequests: [], contacts: [], favorites: [], reviews: [], messages: [], myHomes: [], reportLog: [], visits: [], teamInvites: [], events: [], blockedUsers: [], hostTaskState: [], professionals: [], marketListings: [], marketOrders: [], quoteRequests: [], onboardingDrafts: [], bbExpenses: [], analytics: { days: {} } }; }
+function emptyStore() { return { _v: 0, users: [], sessions: {}, listings: [], profiles: [], notifications: [], bookings: [], serviceRequests: [], contacts: [], favorites: [], reviews: [], messages: [], myHomes: [], reportLog: [], visits: [], teamInvites: [], events: [], blockedUsers: [], hostTaskState: [], professionals: [], marketListings: [], marketOrders: [], quoteRequests: [], onboardingDrafts: [], bbExpenses: [], structureOptIns: [], analytics: { days: {} } }; }
 let store = emptyStore();
 const DATA_FILE = process.env.OM_DATA_FILE || '';
 if (DATA_FILE) { try { store = Object.assign(emptyStore(), JSON.parse(fs.readFileSync(DATA_FILE, 'utf8'))); } catch (e) { /* primo avvio */ } }
@@ -1097,6 +1097,74 @@ async function createContact(b, user) {
   save();
   return { contact: c };
 }
+
+// ---------- Landing strutture: opt-in volontario / double opt-in ----------
+const STRUCTURE_TYPES = ['hotel','bnb','agriturismo','casa-vacanza','appartamento','residence','campeggio','altro'];
+const STRUCTURE_CONSENT_VERSION = 'om-home-strutture-2026-12-18.1';
+const STRUCTURE_CONSENT_TEXT = 'Acconsento separatamente a ricevere email marketing OM HOME dedicate alle strutture ricettive. Posso revocare il consenso in qualsiasi momento.';
+const safeTokenEq = (a,b) => { const x=Buffer.from(String(a||'')), y=Buffer.from(String(b||'')); return x.length===y.length && x.length>0 && crypto.timingSafeEqual(x,y); };
+function publicStructureOptIn(x) {
+  const { confirmTokenHash, confirmTokenExp, unsubscribeTokenHash, ipHash, userAgent, ...pub } = x || {};
+  return pub;
+}
+async function createStructureOptIn(b, req) {
+  b = b && typeof b === 'object' ? b : {};
+  if (str(b.website, 200)) return { ok:true, status:'pending', emailConfigured:emailConfig().configured, message:'Richiesta registrata. Controlla la tua email per la conferma, se il servizio email è attivo.' };
+  const structureName=str(b.structureName,120), structureType=str(b.structureType,40), city=str(b.city,80);
+  const email=norm(b.email), phone=str(b.phone,30);
+  if (structureName.length<2) return { error:'Inserisci il nome della struttura.' };
+  if (!STRUCTURE_TYPES.includes(structureType)) return { error:'Seleziona il tipo di struttura.' };
+  if (city.length<2) return { error:'Inserisci la città.' };
+  if (!EMAIL_RE.test(email) || email.length>160) return { error:'Email non valida.' };
+  if (phone && !/^[+0-9][0-9 .()/-]{5,29}$/.test(phone)) return { error:'Telefono non valido.' };
+  if (b.privacyAck!==true) return { error:'Serve prendere visione dell’informativa privacy.' };
+  if (b.marketingConsent!==true) return { error:'Per questa iscrizione serve il consenso marketing separato.' };
+  if (!Array.isArray(store.structureOptIns)) store.structureOptIns=[];
+  let rec=store.structureOptIns.find(x=>x.email===email);
+  const cfg=emailConfig();
+  if (rec && rec.status==='confirmed') {
+    return { ok:true, status:'confirmed', emailConfigured:cfg.configured, message:'Iscrizione già confermata: nessun nuovo consenso necessario.' };
+  }
+  const rawConfirm=crypto.randomBytes(32).toString('hex');
+  const rawUnsubscribe=crypto.randomBytes(32).toString('hex');
+  const ip=String((req&&req.socket&&req.socket.remoteAddress)||'');
+  const base={structureName,structureType,city,email,phone,status:'pending',source:str(b.source,60)||'landing-strutture',
+    privacyVersion:PRIVACY_VERSION,privacyAckAt:now(),marketingConsent:true,marketingConsentAt:now(),
+    marketingConsentVersion:STRUCTURE_CONSENT_VERSION,marketingConsentText:STRUCTURE_CONSENT_TEXT,
+    confirmTokenHash:tokenHash(rawConfirm),confirmTokenExp:Date.now()+72*3600000,
+    unsubscribeTokenHash:tokenHash(rawUnsubscribe),ipHash:ip?tokenHash(ip):'',userAgent:str(req&&req.headers&&req.headers['user-agent'],240),updatedAt:now()};
+  if (rec) Object.assign(rec,base); else { rec={id:id('sopt'),createdAt:now(),...base}; store.structureOptIns.unshift(rec); }
+  delete rec.confirmedAt; delete rec.unsubscribedAt;
+  let delivery='not_configured';
+  if (cfg.configured) {
+    const confirmUrl=publicBase()+'/strutture/conferma?token='+rawConfirm;
+    const unsubUrl=publicBase()+'/strutture/disiscrizione?token='+rawUnsubscribe;
+    const sent=await sendEmail(email,'Conferma iscrizione OM HOME strutture',
+      'Ciao '+structureName+',\n\nconferma il consenso a ricevere email OM HOME dedicate alle strutture ricettive aprendo questo link (valido 72 ore):\n'+confirmUrl+'\n\nSe non hai chiesto tu questa iscrizione, ignora questa email: nessun consenso verrà attivato.\nPer revocare in futuro: '+unsubUrl+'\n\nOM HOME — omhome.it');
+    delivery=sent.sent?'sent':'failed';
+  }
+  rec.emailDelivery=delivery; rec.confirmationEmailConfigured=cfg.configured; save();
+  return { ok:true, status:'pending', emailConfigured:cfg.configured, emailDelivery:delivery,
+    message: delivery==='sent'
+      ? 'Richiesta registrata: apri l’email di conferma e completa il double opt-in. Fino alla conferma nessun consenso marketing è attivo.'
+      : 'Richiesta registrata come in attesa. L’email automatica di conferma non è ancora attiva o non è stata inviata: nessun consenso marketing è attivo finché la conferma non sarà completata.' };
+}
+function confirmStructureOptIn(token) {
+  const raw=String(token||''); if (raw.length<32) return { error:'Link di conferma non valido o scaduto.' };
+  const h=tokenHash(raw), rec=(store.structureOptIns||[]).find(x=>safeTokenEq(x.confirmTokenHash,h));
+  if (!rec || !rec.confirmTokenExp || rec.confirmTokenExp<Date.now()) return { error:'Link di conferma non valido o scaduto. Iscriviti di nuovo dalla pagina strutture.' };
+  rec.status='confirmed'; rec.confirmedAt=now(); rec.updatedAt=now(); delete rec.confirmTokenHash; delete rec.confirmTokenExp; save();
+  return { ok:true, status:'confirmed', message:'Consenso confermato: grazie, la tua struttura è iscritta alle comunicazioni OM HOME.' };
+}
+function unsubscribeStructureOptIn(token) {
+  const raw=String(token||''); if (raw.length<32) return { error:'Link di disiscrizione non valido.' };
+  const h=tokenHash(raw), rec=(store.structureOptIns||[]).find(x=>safeTokenEq(x.unsubscribeTokenHash,h));
+  if (!rec) return { error:'Link di disiscrizione non valido.' };
+  rec.status='unsubscribed'; rec.marketingConsent=false; rec.unsubscribedAt=now(); rec.updatedAt=now();
+  delete rec.confirmTokenHash; delete rec.confirmTokenExp; delete rec.unsubscribeTokenHash; save();
+  return { ok:true, status:'unsubscribed', message:'Disiscrizione completata: non riceverai più email marketing OM HOME per strutture.' };
+}
+
 // ---------- HTTP ----------
 const hits = new Map();
 function rateLimited(req, key, max) {
@@ -1339,6 +1407,14 @@ function purgeRetention(at) {
   store.notifications = cutoff(store.notifications, RETENTION.notificationDays);
   store.reportLog = cutoff(store.reportLog, RETENTION.reportLogDays);
   store.events = cutoff(store.events, RETENTION.eventDays);
+  if (Array.isArray(store.structureOptIns)) {
+    store.structureOptIns = store.structureOptIns.filter(x => {
+      const created = Date.parse(x.createdAt || '');
+      if (x.status !== 'confirmed' && Number.isFinite(created) && t - created > 90 * 86400000) { changed++; return false; }
+      if (x.confirmTokenExp && x.confirmTokenExp < t) { delete x.confirmTokenHash; delete x.confirmTokenExp; changed++; }
+      return true;
+    });
+  }
   for (const u of store.users || []) {
     if (u.verifyTokenExp && u.verifyTokenExp < t) { delete u.verifyTokenHash; delete u.verifyTokenExp; changed++; }
     if (u.resetTokenExp && u.resetTokenExp < t) { delete u.resetTokenHash; delete u.resetTokenExp; changed++; }
@@ -1601,6 +1677,27 @@ async function handle(req, res, u) {
       }); return true;
     }
 
+
+    if (p === '/api/strutture/opt-in' && req.method === 'POST') {
+      if (rateLimited(req, 'structure-optin', 10)) { json(429, { error: 'Troppi tentativi, riprova più tardi.' }); return true; }
+      const r = await createStructureOptIn(await readBody(req), req);
+      json(r.error ? 400 : 201, r); return true;
+    }
+    if (p === '/api/strutture/confirm' && req.method === 'POST') {
+      if (rateLimited(req, 'structure-confirm', 20)) { json(429, { error: 'Troppi tentativi, riprova più tardi.' }); return true; }
+      const r = confirmStructureOptIn((await readBody(req)).token);
+      json(r.error ? 400 : 200, r); return true;
+    }
+    if (p === '/api/strutture/unsubscribe' && req.method === 'POST') {
+      if (rateLimited(req, 'structure-unsubscribe', 20)) { json(429, { error: 'Troppi tentativi, riprova più tardi.' }); return true; }
+      const r = unsubscribeStructureOptIn((await readBody(req)).token);
+      json(r.error ? 400 : 200, r); return true;
+    }
+    if (p === '/api/admin/strutture/opt-in' && req.method === 'GET') {
+      if (!isAdminReq(req)) { json(401, { error: 'Accesso amministrazione non autorizzato.' }); return true; }
+      const rows=(store.structureOptIns||[]).map(publicStructureOptIn);
+      json(200,{count:rows.length,pending:rows.filter(x=>x.status==='pending').length,confirmed:rows.filter(x=>x.status==='confirmed').length,unsubscribed:rows.filter(x=>x.status==='unsubscribed').length,optIns:rows}); return true;
+    }
     if (p === '/api/contact' && req.method === 'POST') {
       if (rateLimited(req, 'contact', 20)) { json(429, { error: 'Troppi messaggi in poco tempo.' }); return true; }
       const r = await createContact(await readBody(req), authUser(req));
@@ -2718,4 +2815,4 @@ async function handle(req, res, u) {
   return false;
 }
 
-module.exports = { GEO, M14, validDataMedia, stripImageMetadata, cleanImage, purgeRetention, PRIVACY_VERSION, TERMS_VERSION, RETENTION, authContext, csrfOk, isAdminReq, parseItalianAmount, PUBLISHER_TYPES, PUBLISHER_LABELS, LISTING_TTL_DAYS, MAX_PHOTOS, searchListings, similarListings, logEvent, isLiveListing, effectiveStatus, publishedAtOf, expiresAtOf, priceHistoryOf, floorNumberOf, energyClassOf, canonicalStayType, STAY_TYPES, STAY_TYPE_LABELS, publicListing, listingRating, teamAccess, publicVisit, publicInvite, TEAM_ROLES, parseIcsDates, parseCsv, parseXmlListings, QUICK_REPLIES, emailConfig, sendEmail, init, persistent: () => SB_ON && sbLoaded, persistenceError: () => sbError, handle, register, login, validateListing, validateProfile, matchReasons, runMatchesForListing, runMatchesForProfile, alertDue, createBooking, createServiceRequest, createContact, EMAIL_TEMPLATES, pickLang, SERVICES, stayQuote, stayAvailable, CANCELLATION_POLICIES, REVIEW_CATEGORIES, REVIEW_CATEGORY_LABELS, BOOKING_PENDING_HOURS, cancellationPolicyOf, cancellationTerms, cancellationOutcome, stripeStatus, emailStatus, PROFESSIONAL_CATEGORIES: ['agenzia-immobiliare','agente-immobiliare','architetto','ingegnere','avvocato','commercialista','impresa-edile','artigiano','pulizie','fotografo','trasporti','consulente','altro'], MARKET_CATEGORIES: ['arredamento','elettrodomestici','materiali-edili','attrezzi','giardino','illuminazione','servizi-casa','altro'], storeDiagnostics, backupExport, recordAnalytics, recordAnalyticsEvent, ANALYTICS_EVENTS, analyticsReport, logStructured, flushSave, save, expirePendingBookings, bookingExpiresAt, isBlocked, publicReview, hostRevenue, hostTasks, dashboardSeries, funnelFrom, toCsv, _store: () => store, _reset: () => { store = emptyStore(); baseVersion = 0; saveConflict = null; lastSaveError = ''; }, _recentLogs: () => recentLogs };
+module.exports = { GEO, M14, validDataMedia, stripImageMetadata, cleanImage, purgeRetention, PRIVACY_VERSION, TERMS_VERSION, RETENTION, authContext, csrfOk, isAdminReq, parseItalianAmount, PUBLISHER_TYPES, PUBLISHER_LABELS, LISTING_TTL_DAYS, MAX_PHOTOS, searchListings, similarListings, logEvent, isLiveListing, effectiveStatus, publishedAtOf, expiresAtOf, priceHistoryOf, floorNumberOf, energyClassOf, canonicalStayType, STAY_TYPES, STAY_TYPE_LABELS, publicListing, listingRating, teamAccess, publicVisit, publicInvite, TEAM_ROLES, parseIcsDates, parseCsv, parseXmlListings, QUICK_REPLIES, emailConfig, sendEmail, init, persistent: () => SB_ON && sbLoaded, persistenceError: () => sbError, handle, register, login, validateListing, validateProfile, matchReasons, runMatchesForListing, runMatchesForProfile, alertDue, createBooking, createServiceRequest, createContact, createStructureOptIn, confirmStructureOptIn, unsubscribeStructureOptIn, publicStructureOptIn, STRUCTURE_CONSENT_VERSION, EMAIL_TEMPLATES, pickLang, SERVICES, stayQuote, stayAvailable, CANCELLATION_POLICIES, REVIEW_CATEGORIES, REVIEW_CATEGORY_LABELS, BOOKING_PENDING_HOURS, cancellationPolicyOf, cancellationTerms, cancellationOutcome, stripeStatus, emailStatus, PROFESSIONAL_CATEGORIES: ['agenzia-immobiliare','agente-immobiliare','architetto','ingegnere','avvocato','commercialista','impresa-edile','artigiano','pulizie','fotografo','trasporti','consulente','altro'], MARKET_CATEGORIES: ['arredamento','elettrodomestici','materiali-edili','attrezzi','giardino','illuminazione','servizi-casa','altro'], storeDiagnostics, backupExport, recordAnalytics, recordAnalyticsEvent, ANALYTICS_EVENTS, analyticsReport, logStructured, flushSave, save, expirePendingBookings, bookingExpiresAt, isBlocked, publicReview, hostRevenue, hostTasks, dashboardSeries, funnelFrom, toCsv, _store: () => store, _reset: () => { store = emptyStore(); baseVersion = 0; saveConflict = null; lastSaveError = ''; }, _recentLogs: () => recentLogs };

@@ -6,6 +6,7 @@ const capMap=(m,max=300)=>{while(m.size>max)m.delete(m.keys().next().value)};
 const searchHits=new Map(); const searchRateLimited=req=>{const ip=String(req.headers['x-forwarded-for']||req.socket.remoteAddress||'').split(',')[0].trim();const now=Date.now();const a=(searchHits.get(ip)||[]).filter(t=>now-t<60000);a.push(now);searchHits.set(ip,a);capMap(searchHits,2000);return a.length>120};
 const AI=require('./ai.js');
 const APP=require('./app.js');
+const LANDING=require('./landing-strutture');
 const MASTER=require('./master-assoluto-core.js'); // Master Assoluto staging
 const PORTAL_REGISTRY=require('./portal-registry.js');
 const SOURCE_MANAGER=require('./source-manager.js');
@@ -1843,7 +1844,7 @@ function cityInventory(){
 }
 function sitemapXml(){
   const escX=v=>String(v).replace(/&/g,'&amp;').replace(/</g,'&lt;');
-  const urls=[{loc:BASE_URL+'/',lastmod:null},...['estate','stay','professional','market','onboarding','primi-operatori','privacy','termini','regole-clienti','cookie','come-funziona','faq','contatti','segnala-annuncio','chi-siamo','blog','blog/pubblicare-bnb-italia-cin','stato','host','co-host','experiences','luxury','fonti','bb-partner','bb-business'].map(x=>({loc:BASE_URL+'/'+x,lastmod:null}))];
+  const urls=[{loc:BASE_URL+'/',lastmod:null},...['estate','stay','professional','market','onboarding','primi-operatori','privacy','termini','regole-clienti','cookie','come-funziona','faq','contatti','segnala-annuncio','chi-siamo','blog','blog/pubblicare-bnb-italia-cin','stato','host','co-host','experiences','luxury','fonti','bb-partner','bb-business','strutture'].map(x=>({loc:BASE_URL+'/'+x,lastmod:null}))];
   for(const c of cityInventory())urls.push({loc:BASE_URL+'/citta/'+c.slug,lastmod:c.lastmod});
   for(const L of (APP._store().listings||[]).filter(x=>APP.isLiveListing(x)).slice(0,5000))
     urls.push({loc:BASE_URL+listingPath(L),lastmod:L.updatedAt||L.publishedAt||L.createdAt||null});
@@ -1945,6 +1946,32 @@ $('b').onclick=load;if($('t').value)load();
  if(u.pathname==='/api/stays'){try{const out=await searchStays(u.searchParams);json(out.error?400:200,out)}catch(e){APP.logStructured('error','stays-failed',{error:e.message});json(500,{error:'Servizio temporaneamente non disponibile',results:[]})}return}
 
 
+
+
+ if(u.pathname==='/brochure-strutture.pdf'&&req.method==='GET'){
+  try{
+   if(!global.__omBrochurePdf){
+    const dir=path.join(__dirname,'data','brochure-strutture');
+    const manifest=JSON.parse(fs.readFileSync(path.join(dir,'manifest.json'),'utf8'));
+    const pdf=Buffer.from(manifest.parts.map(x=>fs.readFileSync(path.join(dir,x),'utf8')).join(''),'base64');
+    if(pdf.length!==manifest.bytes||crypto.createHash('sha256').update(pdf).digest('hex')!==manifest.sha256)throw new Error('brochure checksum');
+    global.__omBrochurePdf=pdf;
+   }
+   res.writeHead(200,{'content-type':'application/pdf','content-length':global.__omBrochurePdf.length,'cache-control':'public,max-age=86400','content-disposition':'inline; filename="om-home-brochure-strutture-ricettive.pdf"',...secH(req)});
+   res.end(global.__omBrochurePdf);
+  }catch(e){res.writeHead(500,{'content-type':'text/plain; charset=utf-8',...secH(req)});res.end('Brochure temporaneamente non disponibile');}
+  return;
+ }
+ if(u.pathname==='/strutture'&&req.method==='GET'){
+  const nonce=crypto.randomBytes(16).toString('base64');
+  res.writeHead(200,{'content-type':'text/html; charset=utf-8','cache-control':'no-cache',...secH(req,nonce)});
+  res.end(LANDING.landingHtml({nonce,emailConfigured:APP.emailConfig().configured}));return;
+ }
+ if((u.pathname==='/strutture/conferma'||u.pathname==='/strutture/disiscrizione')&&req.method==='GET'){
+  const nonce=crypto.randomBytes(16).toString('base64');const confirm=u.pathname.endsWith('/conferma');
+  res.writeHead(200,{'content-type':'text/html; charset=utf-8','cache-control':'no-store',...secH(req,nonce)});
+  res.end(LANDING.actionHtml({nonce,title:confirm?'Conferma iscrizione OM HOME':'Disiscrizione OM HOME',text:confirm?'Premi il pulsante per confermare il consenso marketing per la tua struttura.':'Premi il pulsante per revocare il consenso marketing OM HOME.',endpoint:confirm?'/api/strutture/confirm':'/api/strutture/unsubscribe',token:u.searchParams.get('token')||'',button:confirm?'Confermo il consenso':'Confermo la disiscrizione'}));return;
+ }
  if(u.pathname==='/case-in-vendita/milano'){res.writeHead(301,{location:'/citta/milano','cache-control':'public,max-age=3600'});res.end();return}
  const LEGAL_PAGES={privacy:['Privacy OM','privacy'],termini:['Termini d’uso OM','termini'],'regole-clienti':['Regole per i clienti','regole-clienti'],cookie:['Cookie OM','cookie']};
  const legalKey=u.pathname.slice(1);
@@ -2129,7 +2156,7 @@ $('b').onclick=load;if($('t').value)load();
  const f=u.pathname==='/'?'index.html':u.pathname.slice(1);
  const STATIC_OK=new Set(['index.html','om-app.js','macro13.js','macro14.js','analytics.js','master-assoluto-core.js','master-assoluto.js','master-assoluto.css','ai.js','live-search.js','paolo.jpg','robots.txt','sitemap.xml','manifest.webmanifest','sw.js','icon-192.png','icon-512.png','hero-om.jpg','city-milano.jpg','city-roma.jpg','city-dubai.jpg','city-londra.jpg','city-molfetta.jpg','service-interior.jpg','service-villa.jpg','hero-om-480.jpg','hero-om-768.jpg','hero-om-1200.jpg','city-milano-480.jpg','city-roma-480.jpg','city-dubai-480.jpg','city-londra-480.jpg','city-molfetta-480.jpg','hero-om.webp','hero-om-480.webp','hero-om-768.webp','hero-om-1200.webp','city-milano.webp','city-roma.webp','city-dubai.webp','city-londra.webp','city-molfetta.webp','city-milano-480.webp','city-roma-480.webp','city-dubai-480.webp','city-londra-480.webp','city-molfetta-480.webp']);
  if(!STATIC_OK.has(f)||!fs.existsSync(path.join(__dirname,f))){res.writeHead(404,{'content-type':'text/html; charset=utf-8','x-content-type-options':'nosniff'});res.end('<!doctype html><html lang="it"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Pagina non trovata — OM</title><meta name="robots" content="noindex,follow"></head><body style="font-family:Arial,sans-serif;padding:28px;background:#F8F9FA;color:#111"><main style="max-width:720px;margin:auto;background:#fff;border-radius:20px;padding:28px"><h1>Pagina non trovata</h1><p>Il collegamento potrebbe essere cambiato.</p><p><a href="/" style="color:#D90429;font-weight:900">Torna a OM — si pronuncia home</a> · <a href="/estate">Case nel mondo</a> · <a href="/primi-operatori">Primi operatori</a> · <a href="/#contatti">Contatti</a></p></main></body></html>');return}
- const ct=f.endsWith('.webmanifest')?'application/manifest+json':f.endsWith('.svg')?'image/svg+xml':f.endsWith('.css')?'text/css; charset=utf-8':f.endsWith('.js')?'text/javascript':f.endsWith('.xml')?'application/xml':f.endsWith('.jpg')||f.endsWith('.jpeg')?'image/jpeg':f.endsWith('.png')?'image/png':f.endsWith('.txt')?'text/plain':'text/html; charset=utf-8';
+ const ct=f.endsWith('.webmanifest')?'application/manifest+json':f.endsWith('.svg')?'image/svg+xml':f.endsWith('.css')?'text/css; charset=utf-8':f.endsWith('.js')?'text/javascript':f.endsWith('.xml')?'application/xml':f.endsWith('.jpg')||f.endsWith('.jpeg')?'image/jpeg':f.endsWith('.png')?'image/png':f.endsWith('.pdf')?'application/pdf':f.endsWith('.txt')?'text/plain':'text/html; charset=utf-8';
  const fp=path.join(__dirname,f),st=fs.statSync(fp),etag='"'+crypto.createHash('sha256').update(f+st.size+st.mtimeMs).digest('hex').slice(0,24)+'"';
  const compressible=/text|javascript|json|xml|manifest/.test(ct),gz=compressible&&/gzip/.test(req.headers['accept-encoding']||'');
  if(f==='index.html'){ // nonce CSP per-request: mai cache condivisa dell'HTML con nonce
