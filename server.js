@@ -750,7 +750,7 @@ function cityMismatch(x,city){
  // (e Milano/Milan, Roma/Rome, Parigi/Paris...) è la stessa città, non
  // un comune diverso. Senza questo Londra dava sempre 0.
  const sameCity=new Set([c,ALIAS[c],...Object.keys(ALIAS).filter(k=>ALIAS[k]===c)].filter(Boolean));
- const known=[...Object.keys(CITY_COUNTRY),...Object.values(ALIAS),...EXTRA_COMUNI].filter(k=>k&&!sameCity.has(k)&&k.length>=4).sort((a,b)=>b.length-a.length);
+ const known=[...Object.keys(CITY_COUNTRY),...EXTRA_COMUNI].filter(k=>k&&!sameCity.has(k)&&k.length>=4).sort((a,b)=>b.length-a.length);
  for(const k of known){
   if(!wordIn(title,k))continue;
   // Nome via, non comune: "via Roma 10 a Verona" resta Verona.
@@ -1479,9 +1479,7 @@ function isStayListing(x,city,country){
  const singlePortal=isPortal&&isSingleStayUrl(host,u.pathname);
  if(city&&!inTitle&&!inDesc)return false; // nessuna prova città/zona: fuori (città inesistente non deve dare schede di altri luoghi)
  const hom=HOMONYM[c];if(hom&&hom.test(titleUrl))return false;
- if(/\b(in vendita|for sale|vendita immobile|comprare casa|vendita casa|case in vendita|appartamenti in vendita)\b/.test(hay))return false;
- if(cityMismatch(x,city))return false;
- if(/\/(vendita|annunci|immobile|case-in-vendita)(\/|$)/.test(norm(u.pathname))&&!singlePortal)return false;
+ if(/\b(in vendita|for sale|vendita immobile|comprare casa)\b/.test(hay))return false;
  const stayWords=/bed and breakfast|bed & breakfast|\bb&b\b|casa vacanza|case vacanza|vacation rental|affitto breve|short stay|agriturismo|appartamento.*soggiorno|soggiorno.*appartamento|holiday home|holiday apartment|guest ?house|affittacamere/.test(hay);
  if(!isPortal&&!stayWords)return false;
  if(STAY_BAD_PATH.test(u.pathname))return false;
@@ -1933,7 +1931,6 @@ $('b').onclick=load;if($('t').value)load();
  if(u.pathname==='/api/costs'){const g=k=>u.searchParams.get(k);json(200,AI.purchaseCostsIT({price:g('price'),primaCasa:g('prima')!=='0',notaryPct:g('notary'),agencyPct:g('agency')}));return}
  if(await APP.handle(req,res,u))return;
  if(u.pathname==='/api/stays'){try{const out=await searchStays(u.searchParams);json(out.error?400:200,out)}catch(e){APP.logStructured('error','stays-failed',{error:e.message});json(500,{error:'Servizio temporaneamente non disponibile',results:[]})}return}
- if(u.pathname==='/api/search'){try{const mode=(u.searchParams.get('mode')||'').toLowerCase();if(['stay','soggiorno','soggiorni','bnb'].includes(mode)){const out=await searchStays(u.searchParams);json(out.error?400:200,out);return}json(200,await search(u.searchParams))}catch(e){APP.logStructured('error','search-failed',{error:e.message});json(500,{error:'Servizio temporaneamente non disponibile',results:[]})}return}
 
 
  if(u.pathname==='/case-in-vendita/milano'){res.writeHead(301,{location:'/citta/milano','cache-control':'public,max-age=3600'});res.end();return}
@@ -1950,6 +1947,7 @@ $('b').onclick=load;if($('t').value)load();
   res.end('<!doctype html><html lang="it"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>'+legalTitle+' | OM</title><meta name="description" content="'+legalTitle+' di OM, dominio ufficiale omhome.it."><link rel="canonical" href="'+BASE_URL+'/'+legalKey+'"><link rel="alternate" hreflang="it" href="'+BASE_URL+'/'+legalKey+'"><link rel="alternate" hreflang="x-default" href="'+BASE_URL+'/'+legalKey+'"><meta property="og:type" content="website"><meta property="og:title" content="'+legalTitle+' | OM"><meta property="og:url" content="'+BASE_URL+'/'+legalKey+'"><link rel="icon" href="/icon-192.png" sizes="192x192"></head><body style="font-family:Lexend,Arial,sans-serif;margin:0;background:#F8F9FA;color:#111"><main style="max-width:900px;margin:auto;padding:28px 18px"><nav><a href="/" style="color:#C8102E;font-weight:900;text-decoration:none">OM — si pronuncia home</a></nav><h1>'+legalTitle+'</h1>'+owner+legalBody+'<footer><nav><a href="/privacy">Privacy</a> · <a href="/termini">Termini</a> · <a href="/regole-clienti">Regole clienti</a> · <a href="/cookie">Cookie</a></nav></footer></main></body></html>');
   return;
  }
+ if(u.pathname==='/api/search'){try{json(200,await search(u.searchParams))}catch(e){APP.logStructured('error','search-failed',{error:e.message});json(500,{error:'Servizio temporaneamente non disponibile',results:[]})}return}
  const DIVISIONS={estate:['OM ESTATE — case in vendita e affitto nel mondo','Compra, affitta, commerciale, terreni e investimenti: una ricerca internazionale con foto, prezzo e fonte dichiarata','/#ricerca-compra',()=>(APP._store().listings||[]).filter(x=>APP.isLiveListing(x)&&x.operation!=='soggiorno').length],stay:['OM STAY','B&B, hotel, case vacanza e ville','/#soggiorni',()=>(APP._store().listings||[]).filter(x=>APP.isLiveListing(x)&&x.operation==='soggiorno').length],professional:['OM PROFESSIONAL','Professionisti e imprese, directory e preventivi','/#professional',()=>(APP._store().professionals||[]).length],market:['OM MARKET','Catalogo prodotti e servizi casa, richieste senza pagamento online','/#market',()=>(APP._store().marketListings||[]).length],onboarding:['Pubblica su OM','Onboarding proprietari, agenzie, strutture, professionisti e venditori','/#onboarding',()=>0]};
  const divKey=u.pathname.slice(1);
  if(DIVISIONS[divKey]){
