@@ -1,0 +1,42 @@
+{
+  "format": "om-portal-registry-gzip-base64-chunks",
+  "version": "2026-12-18-wikidata-10000",
+  "count": 12707,
+  "rawBytes": 5145781,
+  "rawSha256": "bb8068a4efad8bafe00ea515b7f230fe24362b8d86ad58a8da0ba9e3c2d1fab6",
+  "gzipBytes": 383204,
+  "base64Chars": 510940,
+  "partChars": 100000,
+  "parts": [
+    {
+      "file": "part-001.b64",
+      "chars": 100000,
+      "sha256": "8e74237d7e865706d8a41ab073a4dd6c226a0991b213d4c22b87d18a2add412f"
+    },
+    {
+      "file": "part-002.b64",
+      "chars": 100000,
+      "sha256": "081e5831dc90b86455d28772cb3e2328364db5b98709841ab0fa452ea0617716"
+    },
+    {
+      "file": "part-003.b64",
+      "chars": 100000,
+      "sha256": "ff0d68487d8702863f7b223af4d7266ea7fda83d48105edc74cbf83c3ad5aac3"
+    },
+    {
+      "file": "part-004.b64",
+      "chars": 100000,
+      "sha256": "3d416d6a281cf10bfaad750d27f349145c7cbe7243a6c169dd5ad651ea9f0d26"
+    },
+    {
+      "file": "part-005.b64",
+      "chars": 100000,
+      "sha256": "9a8fe2941a31baaff632429b4497539843645185b5e028ae564fc6ff773cef72"
+    },
+    {
+      "file": "part-006.b64",
+      "chars": 10940,
+      "sha256": "f1cf594455b4630ec7447019c254fb15e70efa8879926e1f0654f203b19d22f1"
+    }
+  ]
+}
