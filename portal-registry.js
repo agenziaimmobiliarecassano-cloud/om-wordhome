@@ -2,7 +2,26 @@
 // Registro candidati OM: ricerca esterna multi-fonte, nessun feed ufficiale.
 // Default operativo: solo livelli A/A-/B. Il livello C resta censito ma
 // disattivato finché non viene riverificato singolarmente.
-const REGISTRY = require('./portal-registry.json');
+// Caricamento: chunk gzip/base64 in data/portal-registry/ (verifica conteggio
+// e SHA-256 nel manifest) con fallback al file legacy portal-registry.json
+// finche i chunk non sono presenti. Se esistono solo puntatori senza chunk,
+// l'errore e esplicito: mai un registro vuoto silenzioso.
+const fs = require('fs');
+const path = require('path');
+function loadRegistry() {
+  const manifestPath = path.join(__dirname, 'data', 'portal-registry', 'manifest.json');
+  if (fs.existsSync(manifestPath)) {
+    const { registry, manifest } = require('./build-source-chunks').readChunks(__dirname);
+    return { registry, storage: 'gzip-base64-chunks', chunks: manifest.parts.length, rawSha256: manifest.rawSha256 };
+  }
+  const legacy = require('./portal-registry.json');
+  if (Array.isArray(legacy.portals) && legacy.portals.length) {
+    return { registry: legacy, storage: 'legacy-json', chunks: 0, rawSha256: '' };
+  }
+  throw new Error('Registro fonti OM assente: mancano i chunk data/portal-registry/ e portal-registry.json e solo un puntatore.');
+}
+const LOADED = loadRegistry();
+const REGISTRY = LOADED.registry;
 const PORTALS = Array.isArray(REGISTRY.portals) ? REGISTRY.portals : [];
 const ENABLED_LEVELS = new Set(['A', 'A-', 'B']);
 
@@ -167,6 +186,21 @@ function baseScore(portal) {
   return score;
 }
 
+// Metadati precalcolati una sola volta: con oltre 10.000 fonti il planner
+// non deve rinormalizzare Paese/categoria/alias a ogni ricerca.
+const INTENTS = ['generalista', 'stay', 'aste', 'commerciale', 'terreni', 'luxury', 'nuove-costruzioni', 'affitti'];
+const PORTAL_META = PORTALS.map(portal => {
+  const keys = countryKeys(portal.country_area);
+  return {
+    portal, domain: domainOf(portal.domain), keys,
+    broad: keys.some(k => ['globale', 'europa', 'africa', 'medio oriente'].includes(k)),
+    aggregator: isAggregator(portal), enabled: isEnabled(portal),
+    alias: norm(portal.alias_group), base: baseScore(portal),
+    cat: Object.fromEntries(INTENTS.map(intent => [intent, categoryScore(portal, intent)]))
+  };
+});
+const ENABLED_COUNT = PORTAL_META.filter(m => m.enabled).length;
+
 // Seleziona 6-10 fonti pertinenti. Le fonti locali vengono prima; globale /
 // Europa / aggregatori entrano solo per completare il minimo o come fallback
 // esplicito. Una sola variante per alias_group nella stessa ondata.
@@ -179,28 +213,26 @@ function planPortals(input) {
   const includeDisabled = input.includeDisabled === true;
   const excluded = new Set((input.excludeDomains || []).map(domainOf));
   const candidates = [];
-  for (const portal of PORTALS) {
-    const domain = domainOf(portal.domain);
+  for (const meta of PORTAL_META) {
+    const { portal, domain } = meta;
     if (!domain || excluded.has(domain)) continue;
-    if (!includeDisabled && !isEnabled(portal)) continue;
-    const cat = categoryScore(portal, intent);
+    if (!includeDisabled && !meta.enabled) continue;
+    const cat = meta.cat[intent];
     if (cat <= -100) continue;
-    const keys = countryKeys(portal.country_area);
-    const local = !!country && keys.includes(country);
-    const broad = keys.some(k => ['globale', 'europa', 'africa', 'medio oriente'].includes(k));
-    if (country && !local && !broad) continue;
-    if (!country && intent !== 'stay' && !broad) continue;
+    const local = !!country && meta.keys.includes(country);
+    if (country && !local && !meta.broad) continue;
+    if (!country && intent !== 'stay' && !meta.broad) continue;
     candidates.push({
-      ...portal, domain, _local: local, _broad: broad,
-      _aggregator: isAggregator(portal),
-      _score: baseScore(portal) + cat + (local ? 80 : broad ? 5 : 0)
+      ...portal, domain, _local: local, _broad: meta.broad,
+      _aggregator: meta.aggregator, _alias: meta.alias,
+      _score: meta.base + cat + (local ? 80 : meta.broad ? 5 : 0)
     });
   }
   candidates.sort((a, b) => b._score - a._score || a.domain.localeCompare(b.domain));
 
   const selected = [], fallback = [], usedAlias = new Set(), usedDomain = new Set();
   const take = (portal, bucket) => {
-    const alias = norm(portal.alias_group);
+    const alias = portal._alias;
     if (usedDomain.has(portal.domain)) return false;
     if (alias && usedAlias.has(alias)) return false;
     usedDomain.add(portal.domain);
@@ -230,7 +262,7 @@ function planPortals(input) {
   for (const portal of candidates) {
     if (fallback.length >= 6) break;
     if (usedDomain.has(portal.domain)) continue;
-    const alias = norm(portal.alias_group);
+    const alias = portal._alias;
     if (alias && usedAlias.has(alias)) continue;
     fallback.push(portal);
     usedDomain.add(portal.domain);
@@ -245,8 +277,8 @@ function planPortals(input) {
   return {
     version: REGISTRY.version || '', intent, country: input.country || '',
     canonicalCountry: country, registryCount: PORTALS.length,
-    enabledCount: PORTALS.filter(isEnabled).length,
-    disabledCount: PORTALS.filter(p => !isEnabled(p)).length,
+    enabledCount: ENABLED_COUNT,
+    disabledCount: PORTALS.length - ENABLED_COUNT,
     selected: selected.map(clean), fallback: fallback.map(clean),
     note: 'Ricerca esterna multi-fonte con fonte e link originale; nessun feed ufficiale dichiarato.'
   };
@@ -260,8 +292,9 @@ function registryStats() {
   }
   return {
     version: REGISTRY.version || '', total: PORTALS.length,
-    enabled: PORTALS.filter(isEnabled).length,
-    disabled: PORTALS.filter(p => !isEnabled(p)).length,
+    storage: LOADED.storage, chunks: LOADED.chunks,
+    enabled: ENABLED_COUNT,
+    disabled: PORTALS.length - ENABLED_COUNT,
     byLevel, byStatus,
     aliasGroups: new Set(PORTALS.map(p => norm(p.alias_group)).filter(Boolean)).size,
     note: 'Registro candidati; attivazione predefinita solo A/A-/B, C disattivato. Nessun feed ufficiale.'
@@ -269,7 +302,7 @@ function registryStats() {
 }
 
 module.exports = {
-  PORTALS, ENABLED_LEVELS, norm, domainOf, canonicalCountry, countryKeys,
+  PORTALS, REGISTRY, REGISTRY_STORAGE: LOADED, ENABLED_LEVELS, norm, domainOf, canonicalCountry, countryKeys,
   isStayCategory, isAggregator, isEnabled, portalForHost, isEnabledHost,
   intentOf, planPortals, registryStats
 };

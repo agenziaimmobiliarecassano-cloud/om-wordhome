@@ -4,10 +4,10 @@ const R=require('./portal-registry.js');
 const S=require('./server.js');
 (async()=>{
  const stats=R.registryStats();
- assert.strictEqual(stats.total,1929);
+ assert.strictEqual(stats.total,12707);
  assert.strictEqual(stats.enabled,1366);
- assert.strictEqual(stats.disabled,563);
- assert.strictEqual(new Set(R.PORTALS.map(p=>R.domainOf(p.domain))).size,1929);
+ assert.strictEqual(stats.disabled,11341);
+ assert.strictEqual(new Set(R.PORTALS.map(p=>R.domainOf(p.domain))).size,12707);
  for(const input of [
   {country:'Italia'}, {country:'Italia',mode:'rent'}, {country:'Italia',mode:'auction'},
   {country:'Regno Unito'}, {country:'Stati Uniti',type:'commerciale'},
@@ -35,8 +35,13 @@ const S=require('./server.js');
  assert.strictEqual(dedup.length,1);
  assert.strictEqual(dedup[0].originalUrls.length,2);
  assert(dedup[0].alsoSources.length>=1);
+ const publicTexts=['server.js','index.html','live-search.js'].map(f=>require('fs').readFileSync(f,'utf8')).join('\n');
+ for(const required of ['12.707 fonti totali','1.366 selezionabili/interrogabili','11.341 disabilitati','API, feed e partnership attive con portali: 0','copertura operativa dimostrata: Italia e Regno Unito (UK)','Obiettivo 10.000 fonti raggiunto nel registro censito']) assert(publicTexts.includes(required),'testo pubblico mancante: '+required);
+ for(const forbidden of ['1.822','1822 fonti','1.259','1259 fonti','1.929','563 disabilitati','Obiettivo 10.000 fonti: non raggiunto','migliaia di portali','Confronto i portali del mondo']) assert(!publicTexts.includes(forbidden),'conteggio pubblico obsoleto: '+forbidden);
  const health=S.healthDiagnostics();
- assert.strictEqual(health.portalRegistry.total,1929);
+ assert.strictEqual(health.portalRegistry.total,12707);
  assert.strictEqual(health.portalRegistry.enabled,1366);
+ assert.strictEqual(health.portalRegistry.storage,'gzip-base64-chunks');
+ assert(publicTexts.includes('/api/sources/export.csv')&&publicTexts.includes('/api/sources/export.json'),'export catalogo non collegato');
  console.log('test-portal-registry OK',stats,italy,stay);
 })().catch(e=>{console.error(e);process.exit(1)});
