@@ -89,7 +89,7 @@ has('output valutazione full width', index, '#valOut,#mortOut,#invOut,#priceOut{
 lacks('valore reale rimosso', index, 'valore reale');
 has('intervallo spiegato', index, '25° percentile');
 has('intervallo spiegato 75', index, '75° percentile');
-eq('OMI non integrati una volta nel pannello+risultato', (index.match(/Dati OMI Agenzia delle Entrate/g) || []).length, 1);
+eq('dati ufficiali OMI Agenzia delle Entrate una volta nel pannello+risultato', (index.match(/dati ufficiali OMI dell’Agenzia delle Entrate/g) || []).length, 1);
 has('TAN virgola input', index, 'id="mRate" inputmode="decimal" value="3,5"');
 const mort = AI.mortgage({ amount: '160000', annualRatePct: '3,5', years: '25', fees: '2000' });
 ok('mutuo TAN virgola', mort.monthly > 700 && mort.monthly < 900, mort);

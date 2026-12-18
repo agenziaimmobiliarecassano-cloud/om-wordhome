@@ -417,7 +417,7 @@
           '<div class="notif"><b>Verifica la tua email.</b> ' +
           (user.emailConfigured
             ? 'Ti abbiamo scritto da info@omhome.it: apri il link nella email (controlla anche lo spam). Finché non verifichi non puoi pubblicare.'
-            : 'L’invio email automatico OM non è ancora attivo, quindi non ti abbiamo inviato nulla: per ora puoi pubblicare lo stesso, la verifica diventerà obbligatoria all’attivazione.') +
+            : 'La comunicazione via email sarà disponibile quando il servizio sarà attivato, quindi non ti abbiamo inviato nulla: per ora puoi pubblicare lo stesso, la verifica diventerà obbligatoria all’attivazione.') +
           ' <button class="btn" type="button" id="omResendVerify">Reinvia email di verifica</button> <span id="omResendOut" aria-live="polite"></span></div>') +
         '<div class="notif"><b>Verifica telefono</b> ' + (user.phoneVerified ? '<span class="badge">✅ Telefono verificato</span>' : '<span class="badge">Telefono non verificato</span>') +
         ' <input id="omPhone" placeholder="+39 …" value="' + esc(user.phone || '') + '" style="padding:10px;border:1.5px solid #d9e0ea;border-radius:10px"> ' +
@@ -641,7 +641,7 @@
         (quoteReqs.sent || []).map(q => '<div class="notif read"><b>' + esc(q.professionalName) + '</b><br>' + esc(q.text) + '<br><small>' + esc(q.status) + '</small>' + (['inviata','accettata'].includes(q.status) ? ' <button class="btn" type="button" data-quoteact="' + q.id + '" data-status="annullata" style="background:#101826">Annulla</button>' : '') + '</div>').join('') +
         '<h3 id="omMarket">🛒 OM MARKET — i tuoi prodotti/servizi (' + (myMarket.items || []).length + ')</h3>' +
         ((myMarket.items || []).map(x => '<div class="notif"><b>' + esc(x.title) + '</b> · ' + esc(money(x.price, x.currency)) + ' · disponibilità ' + x.stock + ' · ' + esc(x.status) + ' <button class="btn" type="button" data-marketact="' + x.id + '" data-status="' + (x.status === 'pausa' ? 'pubblicato' : 'pausa') + '">' + (x.status === 'pausa' ? 'Riattiva' : 'Pausa') + '</button> <button class="btn" type="button" data-marketdel="' + x.id + '" style="background:#101826">Elimina</button></div>').join('') || '<p class="lead">Nessun prodotto: <a href="#market"><b>pubblica nel catalogo OM</b></a>.</p>') +
-        '<h3>🧾 Ordini di prova OM MARKET (' + (marketOrders.orders || []).length + ')</h3>' +
+        '<h3>🧾 Prove del carrello OM MARKET — acquisti reali non ancora disponibili (' + (marketOrders.orders || []).length + ')</h3>' +
         ((marketOrders.orders || []).map(o => '<div class="notif read"><b>' + esc(o.id) + '</b> · ' + esc(money(o.total, o.currency)) + ' · ' + esc(o.status) + ' · pagamenti ' + esc(o.paymentStatus) + '</div>').join('') || '<p class="lead">Nessun ordine di prova.</p>') +
         '<p><button class="btn" type="button" id="omExport" style="background:#101826">⬇️ Esporta i miei dati OM (GDPR)</button></p>' +
         '<h3 id="omRicerche">🔔 Le mie ricerche salvate (' + (profs.profiles || []).length + ')</h3>' + ((profs.profiles || []).map(pr =>
@@ -933,7 +933,7 @@
         channel: $('prChannel').value, consent: $('prConsent').checked } });
       out.innerHTML = '<b>Scheda attiva.</b> Immobili già su OM adatti a te: <b>' + r.matchesFound + '</b> (vedi notifiche). ' +
         'Da ora ogni nuovo annuncio corrispondente ti genera una notifica in automatico' +
-        ($('prChannel').value === 'email' ? '; avviso email solo se il servizio email OM è attivo, altrimenti resta la notifica in-app e OM te lo dichiara.' :
+        ($('prChannel').value === 'email' ? '; avviso via email disponibile solo quando il servizio sarà attivato; fino ad allora resta la notifica in-app e OM te lo dichiara.' :
           $('prChannel').value === 'whatsapp' ? '; WhatsApp automatico non attivo: avviso in-app, nessun messaggio fingendo l’invio.' : '.');
       loadNotifications(); loadMy();
     } catch (err) { out.textContent = err.message; }

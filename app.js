@@ -106,8 +106,7 @@ function stripeStatus() {
   return { provider: 'stripe', active: false, paymentsEnabled: false,
     configured: missing.length === 0, status: missing.length ? 'config missing' : 'configurazione presente ma integrazione non attiva',
     missing,
-    note: 'Pagamenti Stripe predisposti ma NON attivi su OM' + (missing.length ? ' (config missing: ' + missing.join(', ') + ')' : '') +
-      ': nessun pagamento online, nessun hold sulla carta, nessun pagamento di prova. Le richieste soggiorno si confermano senza pagamento e ci si accorda con l’host.' };
+    note: 'I pagamenti online non sono ancora disponibili su OM: nessun pagamento online e nessun blocco temporaneo sulla carta. Le richieste soggiorno si confermano senza pagamento e ci si accorda con l’host.' };
 }
 function bookingExpiresAt(bk) {
   return bk.expiresAt || new Date(Date.parse(bk.createdAt || now()) + BOOKING_PENDING_HOURS * 3600000).toISOString();
@@ -293,7 +292,7 @@ const publicBase = () => {
 };
 async function sendEmail(to, subject, text) {
   const cfg = emailConfig();
-  if (!cfg.configured) return { sent: false, configured: false, from: cfg.from, message: 'Invio email automatico non ancora attivo su OM.' };
+  if (!cfg.configured) return { sent: false, configured: false, from: cfg.from, message: 'La comunicazione via email sarà disponibile quando il servizio sarà attivato.' };
   try {
     const brevo = cfg.provider === 'brevo';
     const r = await fetch(cfg.url, {
@@ -554,7 +553,7 @@ async function register(b) {
   const emailDelivery = await sendVerificationEmail(u);
   return { user: publicUser(u), token: newSession(u), emailDelivery,
     message: emailDelivery.sent ? 'Account creato: ti abbiamo inviato una email di verifica da ' + EMAIL_FROM + '.'
-      : 'Account creato. ' + emailDelivery.message + ' La verifica email sarà richiesta appena l’invio automatico sarà attivo.' };
+      : 'Account creato. ' + emailDelivery.message + ' La verifica email sarà richiesta quando il servizio di comunicazione via email sarà attivato.' };
 }
 function newSession(u) {
   const t = crypto.randomBytes(32).toString('hex');
@@ -1002,7 +1001,7 @@ function createBooking(b, user) {
     expiresAt: new Date(Date.now() + BOOKING_PENDING_HOURS * 3600000).toISOString(),
     cancellationPolicy: cancellationPolicyOf(L), cancellationTerms: cancellationTerms(cancellationPolicyOf(L)).text,
     payment: { provider: 'stripe', active: false, status: stripeStatus().status, hold: false },
-    note: 'Nessun pagamento online e nessun hold: l’host conferma o rifiuta entro 48 ore, altrimenti la richiesta scade automaticamente. Poi vi accordate direttamente. ' +
+    note: 'I pagamenti online non sono ancora disponibili e non viene bloccato alcun importo sulla carta: l’host conferma o rifiuta entro 48 ore, altrimenti la richiesta scade automaticamente. Poi vi accordate direttamente. ' +
       cancellationTerms(cancellationPolicyOf(L)).text + ' ' + stripeStatus().note,
   };
   store.bookings.unshift(bk);
@@ -1056,7 +1055,7 @@ async function createServiceRequest(b, user) {
       'Ciao ' + name + ',\n\nabbiamo ricevuto la tua richiesta OM ' + r.code + ' (' + r.serviceLabel + '). OM ti ricontatta a questo indirizzo.\n\nOM — si pronuncia home');
     r.emailDelivery = (toOm.sent && toUser.sent) ? 'email inviata a OM e conferma inviata a ' + email : 'richiesta salvata su OM; invio email non riuscito, OM la vede comunque in piattaforma';
   } else {
-    r.emailDelivery = 'richiesta salvata su OM; invio email automatico non ancora attivo, nessuna email inviata';
+    r.emailDelivery = 'richiesta salvata su OM; comunicazione via email non ancora disponibile, nessuna email inviata';
   }
   r.note = 'Richiesta salvata su OM (' + r.emailDelivery + '). Conserva il codice richiesta.';
   save();
@@ -1082,7 +1081,7 @@ async function createContact(b, user) {
     const toUser = await sendEmail(email, t.contactSubject(c.code), t.contact(name, c.code));
     c.emailDelivery = (toOm.sent && toUser.sent) ? 'email inviata a OM e conferma inviata a ' + email : 'messaggio salvato su OM; invio email non riuscito, OM lo vede comunque in piattaforma';
   } else {
-    c.emailDelivery = 'messaggio salvato su OM; invio email automatico non ancora attivo, nessuna email inviata';
+    c.emailDelivery = 'messaggio salvato su OM; comunicazione via email non ancora disponibile, nessuna email inviata';
   }
   c.note = 'Messaggio salvato su OM (' + c.emailDelivery + '). Conserva il codice.';
   save();
@@ -1365,7 +1364,7 @@ async function handle(req, res, u) {
     if (p === '/api/auth/email-status' && req.method === 'GET') {
       const cfg = emailConfig();
       json(200, { configured: cfg.configured, provider: cfg.provider, from: cfg.from,
-        message: cfg.configured ? 'Email automatiche OM attive da ' + cfg.from + '.' : 'Invio email automatico non ancora attivo su OM.' });
+        message: cfg.configured ? 'Email automatiche OM attive da ' + cfg.from + '.' : 'La comunicazione via email sarà disponibile quando il servizio sarà attivato.' });
       return true;
     }
     if (p === '/api/auth/verify-email' && req.method === 'POST') {
@@ -1381,7 +1380,7 @@ async function handle(req, res, u) {
       if (rateLimited(req, 'resend-verify', 10)) { json(429, { error: 'Troppi invii richiesti, riprova più tardi.' }); return true; }
       if (user.emailVerified !== false) { json(200, { ok: true, alreadyVerified: true, message: 'La tua email è già verificata.' }); return true; }
       const d = await sendVerificationEmail(user);
-      json(d.sent ? 200 : 503, { ok: d.sent, emailDelivery: d, message: d.sent ? 'Email di verifica inviata da ' + EMAIL_FROM + ': controlla anche lo spam.' : d.message + ' Finché l’invio non è attivo puoi usare OM e pubblicare: la verifica diventerà obbligatoria all’attivazione.' });
+      json(d.sent ? 200 : 503, { ok: d.sent, emailDelivery: d, message: d.sent ? 'Email di verifica inviata da ' + EMAIL_FROM + ': controlla anche lo spam.' : d.message + ' Finché il servizio di comunicazione via email non sarà attivato puoi usare OM e pubblicare: la verifica diventerà obbligatoria all’attivazione.' });
       return true;
     }
     if (p === '/api/auth/forgot-password' && req.method === 'POST') {
@@ -1576,7 +1575,7 @@ async function handle(req, res, u) {
         sent: store.bookings.filter(b => b.guestId === user.id).map(withTerms),
         received: store.bookings.filter(b => b.hostId === user.id || teamAccess(user, store.listings.find(x => x.id === b.listingId), 'bookings')).map(withTerms),
         pendingHours: BOOKING_PENDING_HOURS, payments: stripeStatus(),
-        note: 'Le richieste pendenti scadono automaticamente dopo 48 ore senza risposta dell’host. Nessun pagamento online e nessun hold su OM.',
+        note: 'Le richieste pendenti scadono automaticamente dopo 48 ore senza risposta dell’host. I pagamenti online non sono ancora disponibili su OM e non viene bloccato alcun importo sulla carta.',
       }); return true;
     }
 
@@ -2353,7 +2352,7 @@ async function handle(req, res, u) {
       const d = await sendEmail(email, 'Invito squadra OM: ' + t.role, user.name + ' ti invita nella squadra OM (' + t.role + ', permessi: ' + permissions.join(', ') + ') per: ' + t.listingTitle + '. Accedi o registrati su OM con questa email e apri: ' + publicBase() + acceptPath + ' (link valido 14 giorni).');
       save();
       json(201, { invite: publicInvite(t), acceptPath, emailDelivery: d,
-        note: d.sent ? 'Invito inviato via email da ' + EMAIL_FROM + '.' : 'Email automatica non attiva: nessuna email dichiarata inviata. Condividi tu il link di invito con la persona (valido 14 giorni, una sola accettazione).' });
+        note: d.sent ? 'Invito inviato via email da ' + EMAIL_FROM + '.' : 'La comunicazione via email sarà disponibile quando il servizio sarà attivato: nessuna email è stata inviata. Condividi tu il link di invito con la persona (valido 14 giorni, una sola accettazione).' });
       return true;
     }
     if (p === '/api/team' && req.method === 'GET') {
@@ -2528,7 +2527,7 @@ async function handle(req, res, u) {
       else if(mkSort==='price-desc')list.sort((a,b)=>b.price-a.price);
       else if(mkSort==='stock-desc')list.sort((a,b)=>(b.stock||0)-(a.stock||0));
       json(200,{count:list.length,items:list.slice(0,100).map(publicMarket),categories:MARKET_CATEGORIES,paymentsEnabled:false,
-        note:list.length?'Annunci inseriti dai venditori su OM; ordini solo simulati.':'Nessun prodotto o servizio OM pubblicato con questi filtri: nessun catalogo inventato.'});
+        note:list.length?'Annunci inseriti dai venditori su OM; il carrello serve solo a provare il funzionamento e gli acquisti reali non sono ancora disponibili.':'Nessun prodotto o servizio OM pubblicato con questi filtri: nessun catalogo inventato.'});
       return true;
     }
     if(p==='/api/market'&&req.method==='POST'){

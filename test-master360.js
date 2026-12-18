@@ -576,7 +576,7 @@ const validator = it => SRV.isStayListing(it, 'Milano', 'Italia');
   r = await call('GET', '/api/payments/stripe/status');
   eq('stripe non attivo', [r.j.active, r.j.paymentsEnabled, r.j.status], [false, false, 'config missing']);
   ok('stripe missing dichiarati', r.j.missing.includes('STRIPE_SECRET_KEY'), r.j);
-  has('stripe nessun simulato', r.j.note, 'nessun pagamento di prova');
+  has('pagamenti online non disponibili', r.j.note, 'I pagamenti online non sono ancora disponibili');
   r = await call('POST', '/api/payments/stripe/checkout', { bookingId: 'x' }, tokG);
   eq('stripe checkout 501', [r.status, r.j.code], [501, 'STRIPE_NOT_ACTIVE']);
   // eventi: view + contatto + visita + prenotazione -> funnel/serie

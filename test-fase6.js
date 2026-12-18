@@ -208,7 +208,7 @@ const call = async (method, pth, body, token) => {
     // Squadra: invito fallback email, accept email giusta, permessi edit/calendar/bookings, revoca
     const inv = await call('POST', '/api/team/invites', { email: 'cohost6@example.it', role: 'cohost', listingId: L.id }, ownerTok);
     eq('invito squadra 201', inv.status, 201);
-    has('invito fallback email onesto', inv.j.note, 'nessuna email dichiarata inviata');
+    has('invito fallback email onesto', inv.j.note, 'nessuna email è stata inviata');
     ok('invito acceptPath', /^\/\?team=/.test(inv.j.acceptPath), inv.j);
     const invToken = inv.j.acceptPath.split('team=')[1];
     const wrongAccept = await call('POST', '/api/team/accept', { token: invToken }, otherTok);

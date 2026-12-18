@@ -1,6 +1,6 @@
 /* OM Macrofase 13: Professional directory, Market catalog/cart, UX fixes.
    Solo dati inseriti dagli utenti tramite API; nessun catalogo inventato,
-   ordini di prova senza pagamento senza pagamento e pagamenti reali sempre disabilitati. */
+   prove del carrello senza acquisti reali senza pagamento e pagamenti reali sempre disabilitati. */
 (function () {
   'use strict';
   const $ = id => document.getElementById(id);

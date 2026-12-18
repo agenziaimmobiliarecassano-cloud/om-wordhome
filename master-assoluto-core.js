@@ -356,7 +356,7 @@
       .map(r => r.priceNum / r.sqmNum).filter(x => x > 100 && x < 100000).sort((a, b) => a - b);
     if (!(sqm >= 10 && sqm <= 5000)) return { ok: false, reason: 'Superficie non valida (10–5.000 mq).', comparables: vals.length };
     if (vals.length < 3) return { ok: false, comparables: vals.length,
-      reason: 'Comparabili reali insufficienti (' + vals.length + '): OM non inventa valori. Dati OMI ufficiali non integrati.' };
+      reason: 'Comparabili reali insufficienti (' + vals.length + '): OM non inventa valori. La valutazione non utilizza ancora i dati ufficiali OMI.' };
     const q = p => vals[Math.min(vals.length - 1, Math.floor(vals.length * p))];
     const q1 = q(.25), q3 = q(.75), iqr = q3 - q1;
     const clean = vals.filter(x => x >= q1 - 1.5 * iqr && x <= q3 + 1.5 * iqr);
@@ -368,7 +368,7 @@
       estimate: Math.round(med * sqm * f),
       low: Math.round(use[Math.floor(use.length * .25)] * sqm * f),
       high: Math.round(use[Math.floor(use.length * .75)] * sqm * f),
-      note: 'Stima indicativa da comparabili reali ripuliti (IQR), non perizia. Dati OMI ufficiali non integrati.' };
+      note: 'Stima indicativa da comparabili reali ripuliti (IQR), non perizia. La valutazione non utilizza ancora i dati ufficiali OMI.' };
   }
 
   /* AI pubblica a regole (dichiarata, nessun LLM, nessun dato fuori):

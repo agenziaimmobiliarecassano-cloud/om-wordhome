@@ -125,7 +125,7 @@ async function req(base, method, p, body, token) {
 
     const bk = await req(base, 'POST', '/api/bookings', { listingId: stayId, checkIn: day(10), checkOut: day(12), guests: 2, message: 'Arriviamo nel pomeriggio.' }, guest.j.__cookie);
     eq('prenotazione richiesta', bk.status, 201);
-    has('nessun pagamento online dichiarato', bk.j.booking.note, 'Nessun pagamento online');
+    has('nessun pagamento online dichiarato', bk.j.booking.note, 'I pagamenti online non sono ancora disponibili');
     const revEarly = await req(base, 'POST', '/api/reviews', { bookingId: bk.j.booking.id, stars: 5, text: 'Soggiorno bellissimo, host gentile.' }, guest.j.__cookie);
     eq('recensione prima conferma rifiutata', revEarly.status, 400);
     eq('host conferma', (await req(base, 'PATCH', '/api/bookings/' + bk.j.booking.id, { status: 'confermata' }, host.j.__cookie)).status, 200);
