@@ -4,10 +4,10 @@ const R=require('./portal-registry.js');
 const S=require('./server.js');
 (async()=>{
  const stats=R.registryStats();
- assert.strictEqual(stats.total,1822);
- assert.strictEqual(stats.enabled,1259);
+ assert.strictEqual(stats.total,1929);
+ assert.strictEqual(stats.enabled,1366);
  assert.strictEqual(stats.disabled,563);
- assert.strictEqual(new Set(R.PORTALS.map(p=>R.domainOf(p.domain))).size,1822);
+ assert.strictEqual(new Set(R.PORTALS.map(p=>R.domainOf(p.domain))).size,1929);
  for(const input of [
   {country:'Italia'}, {country:'Italia',mode:'rent'}, {country:'Italia',mode:'auction'},
   {country:'Regno Unito'}, {country:'Stati Uniti',type:'commerciale'},
@@ -36,7 +36,7 @@ const S=require('./server.js');
  assert.strictEqual(dedup[0].originalUrls.length,2);
  assert(dedup[0].alsoSources.length>=1);
  const health=S.healthDiagnostics();
- assert.strictEqual(health.portalRegistry.total,1822);
- assert.strictEqual(health.portalRegistry.enabled,1259);
+ assert.strictEqual(health.portalRegistry.total,1929);
+ assert.strictEqual(health.portalRegistry.enabled,1366);
  console.log('test-portal-registry OK',stats,italy,stay);
 })().catch(e=>{console.error(e);process.exit(1)});
