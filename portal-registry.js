@@ -1,29 +1,63 @@
 'use strict';
 // Registro candidati OM: ricerca esterna multi-fonte, nessun feed ufficiale.
 // Default operativo: solo livelli A/A-/B. Il livello C resta censito ma
-// disattivato finché non viene riverificato singolarmente.
-// Caricamento: chunk gzip/base64 in data/portal-registry/ (verifica conteggio
-// e SHA-256 nel manifest) con fallback al file legacy portal-registry.json
-// finche i chunk non sono presenti. Se esistono solo puntatori senza chunk,
-// l'errore e esplicito: mai un registro vuoto silenzioso.
+// disattivato finche non viene riverificato singolarmente.
+// Caricamento LAZY: al require si legge solo il manifest (1,2 KB); i chunk
+// gzip/base64 (12.707 fonti, ~5 MB JSON) vengono decompressi e verificati
+// (conteggio + SHA-256) al primo uso o con warmup() dopo il listen(), cosi
+// l'avvio su Render lega subito la porta e non va in timeout in Deploying.
+// Se esistono solo puntatori senza chunk, l'errore e esplicito al primo uso:
+// mai un registro vuoto silenzioso.
 const fs = require('fs');
 const path = require('path');
-function loadRegistry() {
-  const manifestPath = path.join(__dirname, 'data', 'portal-registry', 'manifest.json');
-  if (fs.existsSync(manifestPath)) {
-    const { registry, manifest } = require('./build-source-chunks').readChunks(__dirname);
-    return { registry, storage: 'gzip-base64-chunks', chunks: manifest.parts.length, rawSha256: manifest.rawSha256 };
-  }
-  const legacy = require('./portal-registry.json');
-  if (Array.isArray(legacy.portals) && legacy.portals.length) {
-    return { registry: legacy, storage: 'legacy-json', chunks: 0, rawSha256: '' };
-  }
-  throw new Error('Registro fonti OM assente: mancano i chunk data/portal-registry/ e portal-registry.json e solo un puntatore.');
-}
-const LOADED = loadRegistry();
-const REGISTRY = LOADED.registry;
-const PORTALS = Array.isArray(REGISTRY.portals) ? REGISTRY.portals : [];
+const MANIFEST_PATH = path.join(__dirname, 'data', 'portal-registry', 'manifest.json');
+let MANIFEST = null;
+try { MANIFEST = JSON.parse(fs.readFileSync(MANIFEST_PATH, 'utf8')); } catch (e) { MANIFEST = null; }
+const LOADED = MANIFEST
+  ? { storage: 'gzip-base64-chunks', chunks: (MANIFEST.parts || []).length, rawSha256: MANIFEST.rawSha256 || '', loaded: false, loadMs: null }
+  : { storage: 'legacy-json', chunks: 0, rawSha256: '', loaded: false, loadMs: null };
+let REGISTRY = null;
+let PORTALS = [];
+let byDomain = new Map();
+let ENABLED_META = [];
+let ALL_META = null;
+let ENABLED_COUNT = 0;
+let STATS_CACHE = null;
 const ENABLED_LEVELS = new Set(['A', 'A-', 'B']);
+function ensureLoaded() {
+  if (REGISTRY) return REGISTRY;
+  const t0 = Date.now();
+  if (MANIFEST) {
+    REGISTRY = require('./build-source-chunks').readChunks(__dirname).registry;
+  } else {
+    const legacy = require('./portal-registry.json');
+    if (!Array.isArray(legacy.portals) || !legacy.portals.length) {
+      throw new Error('Registro fonti OM assente: mancano i chunk data/portal-registry/ e portal-registry.json e solo un puntatore.');
+    }
+    REGISTRY = legacy;
+  }
+  PORTALS = Array.isArray(REGISTRY.portals) ? REGISTRY.portals : [];
+  byDomain = new Map();
+  for (const portal of PORTALS) {
+    const domain = domainOf(portal.domain);
+    if (domain && !byDomain.has(domain)) byDomain.set(domain, portal);
+  }
+  // Metadati planner solo per le fonti abilitate (1.366): le 11.341
+  // disabilitate non servono alla ricerca e non devono rallentare il boot.
+  ENABLED_META = PORTALS.filter(isEnabled).map(metaFor);
+  ENABLED_COUNT = ENABLED_META.length;
+  LOADED.loaded = true;
+  LOADED.loadMs = Date.now() - t0;
+  return REGISTRY;
+}
+function warmup() { ensureLoaded(); return registryStats(); }
+function isLoaded() { return !!REGISTRY; }
+function lightStats() {
+  // Conteggi dal manifest senza decomprimere il catalogo: per health in avvio.
+  if (REGISTRY) return registryStats();
+  return { version: (MANIFEST && MANIFEST.version) || '', total: (MANIFEST && MANIFEST.count) || 0,
+    storage: LOADED.storage, chunks: LOADED.chunks, loaded: false };
+}
 
 const norm = s => String(s || '').toLowerCase().normalize('NFD')
   .replace(/[\u0300-\u036f]/g, '').replace(/&/g, ' and ')
@@ -111,12 +145,8 @@ const isStayCategory = category => /(^|[^a-z])stay([^a-z]|$)|case vacanza|vacanz
 const isAggregator = portal => /aggregator|aggregatore|metasearch|meta search/i.test(norm(portal.category));
 const isEnabled = portal => ENABLED_LEVELS.has(String(portal.verification_level || '').trim());
 
-const byDomain = new Map();
-for (const portal of PORTALS) {
-  const domain = domainOf(portal.domain);
-  if (domain && !byDomain.has(domain)) byDomain.set(domain, portal);
-}
 function portalForHost(hostname) {
+  ensureLoaded();
   const host = domainOf(hostname);
   if (!host) return null;
   if (byDomain.has(host)) return byDomain.get(host);
@@ -186,10 +216,11 @@ function baseScore(portal) {
   return score;
 }
 
-// Metadati precalcolati una sola volta: con oltre 10.000 fonti il planner
-// non deve rinormalizzare Paese/categoria/alias a ogni ricerca.
+// Metadati precalcolati una sola volta per le fonti abilitate: con oltre
+// 10.000 fonti il planner non deve rinormalizzare a ogni ricerca, ma le
+// disabilitate non devono neppure essere precalcolate al boot.
 const INTENTS = ['generalista', 'stay', 'aste', 'commerciale', 'terreni', 'luxury', 'nuove-costruzioni', 'affitti'];
-const PORTAL_META = PORTALS.map(portal => {
+function metaFor(portal) {
   const keys = countryKeys(portal.country_area);
   return {
     portal, domain: domainOf(portal.domain), keys,
@@ -198,13 +229,18 @@ const PORTAL_META = PORTALS.map(portal => {
     alias: norm(portal.alias_group), base: baseScore(portal),
     cat: Object.fromEntries(INTENTS.map(intent => [intent, categoryScore(portal, intent)]))
   };
-});
-const ENABLED_COUNT = PORTAL_META.filter(m => m.enabled).length;
+}
+function allMeta() {
+  ensureLoaded();
+  if (!ALL_META) ALL_META = PORTALS.map(metaFor);
+  return ALL_META;
+}
 
 // Seleziona 6-10 fonti pertinenti. Le fonti locali vengono prima; globale /
 // Europa / aggregatori entrano solo per completare il minimo o come fallback
 // esplicito. Una sola variante per alias_group nella stessa ondata.
 function planPortals(input) {
+  ensureLoaded();
   input = input || {};
   const intent = intentOf(input);
   const country = canonicalCountry(input.country || '');
@@ -213,7 +249,7 @@ function planPortals(input) {
   const includeDisabled = input.includeDisabled === true;
   const excluded = new Set((input.excludeDomains || []).map(domainOf));
   const candidates = [];
-  for (const meta of PORTAL_META) {
+  for (const meta of (includeDisabled ? allMeta() : ENABLED_META)) {
     const { portal, domain } = meta;
     if (!domain || excluded.has(domain)) continue;
     if (!includeDisabled && !meta.enabled) continue;
@@ -285,24 +321,29 @@ function planPortals(input) {
 }
 
 function registryStats() {
+  ensureLoaded();
+  if (STATS_CACHE) return STATS_CACHE;
   const byLevel = {}, byStatus = {};
   for (const p of PORTALS) {
     byLevel[p.verification_level] = (byLevel[p.verification_level] || 0) + 1;
     byStatus[p.status] = (byStatus[p.status] || 0) + 1;
   }
-  return {
+  STATS_CACHE = {
     version: REGISTRY.version || '', total: PORTALS.length,
-    storage: LOADED.storage, chunks: LOADED.chunks,
+    storage: LOADED.storage, chunks: LOADED.chunks, loaded: true, loadMs: LOADED.loadMs,
     enabled: ENABLED_COUNT,
     disabled: PORTALS.length - ENABLED_COUNT,
     byLevel, byStatus,
     aliasGroups: new Set(PORTALS.map(p => norm(p.alias_group)).filter(Boolean)).size,
     note: 'Registro candidati; attivazione predefinita solo A/A-/B, C disattivato. Nessun feed ufficiale.'
   };
+  return STATS_CACHE;
 }
 
 module.exports = {
-  PORTALS, REGISTRY, REGISTRY_STORAGE: LOADED, ENABLED_LEVELS, norm, domainOf, canonicalCountry, countryKeys,
+  get PORTALS() { ensureLoaded(); return PORTALS; },
+  get REGISTRY() { return ensureLoaded(); },
+  REGISTRY_STORAGE: LOADED, ENABLED_LEVELS, norm, domainOf, canonicalCountry, countryKeys,
   isStayCategory, isAggregator, isEnabled, portalForHost, isEnabledHost,
-  intentOf, planPortals, registryStats
+  intentOf, planPortals, registryStats, warmup, isLoaded, lightStats, ensureLoaded
 };
