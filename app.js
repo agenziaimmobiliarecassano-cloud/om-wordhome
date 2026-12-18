@@ -259,34 +259,47 @@ const energyClassOf = v => {
 const EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/;
 // Email automatiche OM: mittente unico autorizzato. Invio configurato SOLO
 // da variabili ambiente su Render, mai chiavi nel codice:
+// - Sender (OM_EMAIL_PROVIDER=sender oppure OM_EMAIL_API_URL su
+//   api.sender.net): POST https://api.sender.net/v2/message/send,
+//   Authorization Bearer, body {from:{email,name},to:{email},subject,text,html}.
 // - Brevo (OM_EMAIL_PROVIDER=brevo oppure OM_EMAIL_API_URL su brevo.com):
 //   POST https://api.brevo.com/v3/smtp/email, header api-key, body
 //   {sender:{email},to:[{email}],subject,textContent}.
 // - Fallback generico esistente: OM_EMAIL_API_URL endpoint POST JSON
 //   {from,to,subject,text} con Authorization Bearer + x-api-key.
-// OM_EMAIL_API_KEY, OM_EMAIL_FROM (se impostata deve essere l'indirizzo qui
-// sotto), OM_PUBLIC_URL (base dei link, default sito live). Senza
+// OM_EMAIL_API_KEY, OM_EMAIL_FROM (per Sender obbligatoria e uguale
+// all'indirizzo qui sotto; per gli altri provider, se impostata deve
+// coincidere), OM_PUBLIC_URL (base dei link, default sito live). Senza
 // configurazione OM dichiara onestamente che l'invio non è attivo: mai
 // fingere un invio riuscito.
 const EMAIL_FROM = 'info@omhome.it';
+const EMAIL_FROM_NAME = 'OM HOME';
+const SENDER_API_URL = 'https://api.sender.net/v2/message/send';
 const BREVO_API_URL = 'https://api.brevo.com/v3/smtp/email';
 function emailConfig() {
   const url = (process.env.OM_EMAIL_API_URL || '').trim();
-  const key = process.env.OM_EMAIL_API_KEY || '';
+  const key = (process.env.OM_EMAIL_API_KEY || '').trim();
   const fromEnv = norm(process.env.OM_EMAIL_FROM || '');
   const providerEnv = norm(process.env.OM_EMAIL_PROVIDER || '');
   const localUrl = /^http:\/\/127\.0\.0\.1:\d+\/[^\s]*$/.test(url);
   const urlOk = /^https:\/\/[^\s]+$/.test(url) || localUrl;
-  const brevo = providerEnv === 'brevo' || /(^|\.)brevo\.com([/?#]|$)/i.test(url.replace(/^https?:\/\//i, ''));
-  // Brevo: endpoint canonico; l'URL locale resta solo per i test con finto
-  // server su 127.0.0.1. Provider brevo senza URL usa l'endpoint canonico.
-  const endpoint = brevo ? (localUrl ? url : BREVO_API_URL) : url;
-  const endpointOk = brevo ? true : urlOk;
+  const sender = providerEnv === 'sender' || /^api\.sender\.net([/?#]|$)/i.test(url.replace(/^https?:\/\//i, ''));
+  const brevo = !sender && (providerEnv === 'brevo' || /(^|\.)brevo\.com([/?#]|$)/i.test(url.replace(/^https?:\/\//i, '')));
+  // Sender/Brevo: endpoint canonico; l'URL locale resta solo per i test con
+  // finto server su 127.0.0.1. Provider senza URL usa l'endpoint canonico.
+  const endpoint = sender ? (localUrl ? url : SENDER_API_URL) : brevo ? (localUrl ? url : BREVO_API_URL) : url;
+  const endpointOk = sender || brevo ? true : urlOk;
+  const fromOk = sender ? fromEnv === EMAIL_FROM : (!fromEnv || fromEnv === EMAIL_FROM);
   return {
-    configured: !!(endpointOk && key && (!fromEnv || fromEnv === EMAIL_FROM)),
-    provider: brevo ? 'brevo' : 'generic', from: EMAIL_FROM, url: endpoint, key,
+    configured: !!(endpointOk && key && fromOk),
+    provider: sender ? 'sender' : brevo ? 'brevo' : 'generic',
+    from: EMAIL_FROM, fromName: EMAIL_FROM_NAME, url: endpoint, key,
   };
 }
+const emailHtml = text => '<!doctype html><html lang="it"><body><p>' +
+  String(text || '').replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;')
+    .replace(/"/g, '&quot;').replace(/'/g, '&#39;').replace(/\r?\n/g, '<br>') +
+  '</p></body></html>';
 const publicBase = () => {
   const b = (process.env.OM_PUBLIC_URL || '').trim().replace(/\/+$/, '');
   return /^https:\/\/[^\s]+$/.test(b) || /^http:\/\/127\.0\.0\.1:\d+$/.test(b) ? b : 'https://omhome.it';
@@ -295,15 +308,20 @@ async function sendEmail(to, subject, text) {
   const cfg = emailConfig();
   if (!cfg.configured) return { sent: false, configured: false, from: cfg.from, message: 'La comunicazione via email sarà disponibile quando il servizio sarà attivato.' };
   try {
+    const sender = cfg.provider === 'sender';
     const brevo = cfg.provider === 'brevo';
     const r = await fetch(cfg.url, {
       method: 'POST', signal: AbortSignal.timeout(10000),
-      headers: brevo
-        ? { accept: 'application/json', 'content-type': 'application/json', 'api-key': cfg.key }
-        : { 'content-type': 'application/json', authorization: 'Bearer ' + cfg.key, 'x-api-key': cfg.key },
-      body: JSON.stringify(brevo
-        ? { sender: { email: cfg.from }, to: [{ email: to }], subject, textContent: text }
-        : { from: cfg.from, to, subject, text }),
+      headers: sender
+        ? { accept: 'application/json', 'content-type': 'application/json', authorization: 'Bearer ' + cfg.key }
+        : brevo
+          ? { accept: 'application/json', 'content-type': 'application/json', 'api-key': cfg.key }
+          : { 'content-type': 'application/json', authorization: 'Bearer ' + cfg.key, 'x-api-key': cfg.key },
+      body: JSON.stringify(sender
+        ? { from: { email: cfg.from, name: cfg.fromName }, to: { email: to }, subject, text, html: emailHtml(text) }
+        : brevo
+          ? { sender: { email: cfg.from }, to: [{ email: to }], subject, textContent: text }
+          : { from: cfg.from, to, subject, text }),
     });
     if (!r.ok) { console.error('OM email send', r.status); return { sent: false, configured: true, from: cfg.from, message: 'Invio email non riuscito, riprova tra poco.' }; }
     return { sent: true, configured: true, from: cfg.from, message: 'Email inviata da ' + cfg.from + '.' };
