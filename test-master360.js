@@ -576,7 +576,7 @@ const validator = it => SRV.isStayListing(it, 'Milano', 'Italia');
   r = await call('GET', '/api/payments/stripe/status');
   eq('stripe non attivo', [r.j.active, r.j.paymentsEnabled, r.j.status], [false, false, 'config missing']);
   ok('stripe missing dichiarati', r.j.missing.includes('STRIPE_SECRET_KEY'), r.j);
-  has('stripe nessun simulato', r.j.note, 'nessun pagamento simulato');
+  has('stripe nessun simulato', r.j.note, 'nessun pagamento di prova');
   r = await call('POST', '/api/payments/stripe/checkout', { bookingId: 'x' }, tokG);
   eq('stripe checkout 501', [r.status, r.j.code], [501, 'STRIPE_NOT_ACTIVE']);
   // eventi: view + contatto + visita + prenotazione -> funnel/serie
@@ -736,7 +736,7 @@ const validator = it => SRV.isStayListing(it, 'Milano', 'Italia');
   has('UI risposta host', omapp, 'data-reviewreply');
   has('UI recensisci inserzionista', omapp, 'data-advreview');
   has('UI scadenza 48h', omapp, 'scadono automaticamente dopo 48 ore');
-  has('UI stripe non attivo', omapp, 'Pagamenti Stripe predisposti ma non attivi');
+  has('UI stripe non attivo', omapp, 'I pagamenti online non sono ancora disponibili: nessun addebito viene effettuato');
   has('UI policy select index', index, 'id="pbCancellationPolicy"');
   has('UI policy rigida index', index, 'value="rigida"');
 

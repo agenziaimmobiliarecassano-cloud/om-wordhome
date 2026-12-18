@@ -224,7 +224,7 @@ function opportunityScores(listings,opts={}){
   const medPrice=medianOf(pool.map(r=>r.price)), medMq=medianOf(pool.filter(r=>r.eurMq>0).map(r=>r.eurMq));
   const basis={comparables:pool.length,comparablesEurMq:pool.filter(r=>r.eurMq>0).length,currency:cur,
     medianPrice:Math.round(medPrice),medianEurMq:Math.round(medMq),omiIntegrated:false,
-    basisText:'Mediane calcolate solo sugli annunci reali forniti/recuperati in questa ricerca ('+pool.length+' comparabili in '+cur+'). Dati OMI NON integrati e mai inventati: punteggio indicativo, verifica immobile e prezzo alla fonte.'};
+    basisText:'Mediane calcolate solo sugli annunci reali forniti/recuperati in questa ricerca ('+pool.length+' comparabili in '+cur+'). I dati ufficiali OMI non sono ancora collegati e mai inventati: punteggio indicativo, verifica immobile e prezzo alla fonte.'};
   if(pool.length<3)return {opportunities:[],basis,error:'Comparabili reali insufficienti ('+pool.length+'): servono almeno 3 annunci con prezzo per uno scoring onesto. OM non inventa valori.'};
   const clamp=(v,a,b)=>Math.max(a,Math.min(b,v));
   const opportunities=pool.map(r=>{

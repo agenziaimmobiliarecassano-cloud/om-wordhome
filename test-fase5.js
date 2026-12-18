@@ -32,7 +32,7 @@ eq('pickLang fallback', APP.pickLang('xx'), 'it');
 ['chi-siamo','il-titolare','privacy','termini','regole-clienti','cookie','contatti','omContactForm','cookieBanner','cookieTechnical','cookieReject','cookieReopen'].forEach(id => has('sezione ' + id, index, 'id="' + id + '"'));
 eq('foto Paolo una volta', (index.match(/paolo\.jpg/g) || []).length, 1);
 has('email OM contatti', index, 'info@omhome.it');
-has('legali da revisionare', index, 'Testo informativo da far revisionare');
+has('legali aggiornamento', index, 'Ultimo aggiornamento: [data]');
 has('regole senza limiti nascosti', index, 'senza limiti nascosti');
 lacks('nessun tel privato link', index + omapp, 'href="tel:');
 ok('nessun wa.me con numero', !/wa\.me\/\d/.test(index + omapp));

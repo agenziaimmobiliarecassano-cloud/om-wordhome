@@ -41,7 +41,7 @@ const ONBOARDING={
  agenzia:{division:'ESTATE',steps:['Account unico','Profilo agenzia','Team e ruoli','Import CSV/JSON autorizzato','Dedupe','Verifica OM','Pubblicazione']},
  struttura:{division:'STAY',steps:['Account unico','Profilo host','Struttura e servizi','Calendario e prezzi','Policy cancellazione','Consensi','Verifica OM']},
  professionista:{division:'PROFESSIONAL',steps:['Account unico','Categoria e specializzazione','Zone e lingue','Tariffe indicative','Portfolio autorizzato','Verifica profilo','Preventivi']},
- venditore:{division:'MARKET',steps:['Account unico','Profilo venditore','Catalogo e stock','Consegna e resi dichiarati','Moderazione','Ordini simulati','Pagamenti solo dopo autorizzazione']}
+ venditore:{division:'MARKET',steps:['Account unico','Profilo venditore','Catalogo e stock','Consegna e resi dichiarati','Moderazione','Richieste senza pagamento online','Pagamenti solo dopo autorizzazione']}
 };
 const I18N={
  it:{onboarding:'Pubblica su OM',choose:'Chi sei?',validate:'Controlla completezza',preview:'Anteprima senza pubblicazione',stay:'Soggiorni',estate:'Immobili',professional:'Professionisti',market:'Mercato',consent:'Consenso e dati veritieri obbligatori'},
@@ -58,7 +58,7 @@ const SECURITY_CHECKLIST=[
  {area:'Upload',status:'PARZIALE',item:'Upload anonimi disabilitati; media autenticati con firma binaria/limiti/moderazione; antivirus reale assente.'},
  {area:'GDPR',status:'PARZIALE',item:'Export/cancellazione presenti; titolare, basi giuridiche, retention, fornitori e DPO richiedono revisione legale.'},
  {area:'Backup',status:'PARZIALE',item:'Backup codice/store predisposti; PITR e copia remota cifrata non attivi a costo zero.'},
- {area:'Pagamenti',status:'PASS blocco',item:'Checkout reale disabilitato, ordini Market solo simulati, nessuna carta raccolta.'},
+ {area:'Pagamenti',status:'PASS blocco',item:'Checkout reale disabilitato, richieste Market senza pagamento online, nessuna carta raccolta.'},
  {area:'Email',status:'PASS blocco staging',item:'Nessun invio reale in Macrofase 14; Brevo produzione non modificato.'}
 ];
 function readiness(){return{divisions:['STAY','ESTATE','PROFESSIONAL','MARKET'],account:'unico con ruoli multipli predisposti',onboarding:Object.keys(ONBOARDING),schemas:Object.keys(SCHEMAS),i18n:i18nStatus(),security:SECURITY_CHECKLIST,pilot:['Molfetta','Bisceglie','Bari','Trani'],productionChanged:false,paymentsEnabled:false,realInventory:0}}
@@ -69,7 +69,7 @@ function formatLocale(lang,value,date){const c=LOCALES[lang]||LOCALES.it;return{
 const INTEGRATIONS=[
  {name:'Feed immobiliari/strutture autorizzati',utility:'Inventario reale',free:'Import CSV/JSON/XML manuale con consenso',cost:'Feed commerciali variabili',authorization:'Contratto/licenza fonte',risk:'Diritti, qualità, duplicati',alternative:'Onboarding operatori pilota'},
  {name:'Mappe/geocoding',utility:'Ricerca geografica',free:'OpenStreetMap con attribuzione e limiti',cost:'Provider SLA a consumo',authorization:'Termini OSM/provider',risk:'Rate limit, privacy posizione',alternative:'Coordinate inserite/verificate, link mappa'},
- {name:'Pagamenti',utility:'Booking/checkout reali',free:'Nessuna attivazione reale a costo zero',cost:'Commissioni provider',authorization:'KYC, contratto, legale/fiscale',risk:'Frode, rimborsi, PSD2',alternative:'Richieste e ordini simulati'},
+ {name:'Pagamenti',utility:'Booking/checkout reali',free:'Nessuna attivazione reale a costo zero',cost:'Commissioni provider',authorization:'KYC, contratto, legale/fiscale',risk:'Frode, rimborsi, PSD2',alternative:'Richieste e richieste senza pagamento online'},
  {name:'Email/notifiche',utility:'Verifica e avvisi',free:'Brevo free entro quota già predisposto',cost:'Piani oltre quota',authorization:'Account/dominio SPF DKIM DMARC',risk:'Spam, deliverability, GDPR',alternative:'Notifiche in-app'},
  {name:'Traduzioni',utility:'Contenuti internazionali',free:'Dizionari revisionati interni',cost:'Traduzione professionale/API',authorization:'Revisione umana per legale',risk:'Errori legali/commerciali',alternative:'Fallback dichiarato'},
  {name:'Monitoraggio/backup remoto',utility:'Affidabilità',free:'Health endpoint e backup locali cifrati',cost:'SLA/PITR/storage',authorization:'Account esterni',risk:'Dati personali fuori UE, retention',alternative:'Checklist deploy/rollback'},

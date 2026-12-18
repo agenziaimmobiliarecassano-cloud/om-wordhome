@@ -412,7 +412,7 @@
         (user.agencyName ? ' · ' + esc(user.agencyName) : '') +
         (user.emailVerified ? ' · <span class="badge">✅ Email verificata</span>' : ' · <span class="badge">✉️ Email da verificare</span>') +
         ' <button class="btn" id="omLogout" type="button" style="background:#101826">Esci</button> ' +
-        '<a class="btn" href="#" data-om-action="open-publish" data-om-arg="vendita">📣 Pubblica annuncio</a></div>' +
+        '<a class="btn" href="/onboarding" role="button" data-om-action="open-publish" data-om-arg="vendita">📣 Pubblica annuncio</a></div>' +
         (user.emailVerified ? '' :
           '<div class="notif"><b>Verifica la tua email.</b> ' +
           (user.emailConfigured
@@ -663,7 +663,7 @@
         ((reqs.requests || []).map(r => '<div class="notif"><b>' + esc(r.code) + ' · ' + esc(r.serviceLabel) + '</b>' + (r.city ? ' · ' + esc(r.city) : '') + '<br>' + esc(r.message) + '<br><small>' + new Date(r.createdAt).toLocaleString('it-IT') + ' · ' + esc(r.status) + (r.emailDelivery ? ' · ' + esc(r.emailDelivery) : '') + '</small></div>').join('') ||
           '<p class="lead">Nessuna richiesta salvata: usa Vendi, Investi, Mutuo o Richiedi un servizio OM.</p>') +
         '<h3 id="omPrenotazioni">🛏️ Richieste soggiorno ricevute (' + bk.received.length + ') · inviate (' + bk.sent.length + ')</h3>' +
-        '<p class="lead">Richieste pendenti: scadono automaticamente dopo 48 ore senza risposta dell’host. Pagamenti Stripe predisposti ma non attivi (config missing): nessun pagamento online, nessun hold, nessun pagamento simulato.</p>' +
+        '<p class="lead">Richieste pendenti: scadono automaticamente dopo 48 ore senza risposta dell’host. I pagamenti online non sono ancora disponibili: nessun addebito viene effettuato: nessun pagamento online, nessun hold, nessun pagamento di prova.</p>' +
         bk.received.map(b => '<div class="notif"><b>' + esc(b.listingTitle) + '</b> · ' + esc(b.name) + ' · ' + b.checkIn + ' → ' + b.checkOut +
           ' · ' + b.guests + ' ospiti · ' + money(b.quote.total, b.quote.currency) + ' · ' + esc(b.email) + ' · <b>' + esc(b.status) + '</b>' +
           (b.status === 'richiesta inviata' && b.expiresAt ? '<br>⏳ Scade il ' + new Date(b.expiresAt).toLocaleString('it-IT') + ' se non rispondi (48h).' : '') +
@@ -1165,7 +1165,7 @@
       (L.updatedAt ? ' · ultimo aggiornamento ' + new Date(L.updatedAt).toLocaleDateString('it-IT') : '') +
       (L.expiresAt ? ' · online fino al ' + new Date(L.expiresAt).toLocaleDateString('it-IT') : '') +
       ' · ' + esc(L.moderation) +
-      ' · <a href="#" data-report="' + L.id + '">Segnala annuncio</a></p></div></article>';
+      ' · <a href="/segnala-annuncio" role="button" data-report="' + L.id + '">Segnala annuncio</a></p></div></article>';
   }
   function renderMyHomes(homes) {
     const box = $('omMyHome'); if (!box) return;
@@ -1198,7 +1198,7 @@
         box.innerHTML = d.reviews.map(r => '<p class="src">' + '⭐'.repeat(r.stars) + ' ' + esc(r.text) + ' — ' + esc(r.guestName) +
           ' · base verificata: ' + esc(r.verifiedBasis || 'soggiorno') + catText(r) +
           (r.hostReply ? '<br>↩️ Risposta host: ' + esc(r.hostReply.text) : '') +
-          '<br><small>' + esc(r.translationNote || '') + '</small> <a href="#" data-reviewreportpub="' + r.id + '">Segnala recensione</a></p>').join('') +
+          '<br><small>' + esc(r.translationNote || '') + '</small> <a href="/segnala-annuncio" role="button" data-reviewreportpub="' + r.id + '">Segnala recensione</a></p>').join('') +
           (d.categoryAverages && Object.keys(d.categoryAverages).length
             ? '<p class="src">Medie categorie: ' + REV_CATS.filter(c => d.categoryAverages[c[0]]).map(c => c[1] + ' ' + String(d.categoryAverages[c[0]]).replace('.', ',') + '/5').join(' · ') + '</p>' : '');
         box.querySelectorAll('[data-reviewreportpub]').forEach(a => a.onclick = async e => {
@@ -1275,7 +1275,7 @@
         '<div class="field"><label>Email</label><input class="bkEmail" type="email" value="' + esc(user ? user.email : '') + '" required></div>' +
         '<div class="field"><label>Telefono</label><input class="bkPhone"></div>' +
         '<div class="field"><label>Messaggio all’host</label><input class="bkMsg" placeholder="Arriviamo nel pomeriggio…"></div>' +
-        '<p class="lead">La richiesta scade automaticamente dopo 48 ore senza risposta dell’host. Pagamenti Stripe predisposti ma non attivi: nessun pagamento online, nessun hold.</p>' +
+        '<p class="lead">La richiesta scade automaticamente dopo 48 ore senza risposta dell’host. I pagamenti online non sono ancora disponibili: nessun addebito viene effettuato: nessun pagamento online, nessun hold.</p>' +
         '<button class="go" type="submit" style="padding:13px">Invia richiesta all’host</button><div class="bkOut" aria-live="polite"></div></form>';
       box.querySelector('form').onsubmit = async e => {
         e.preventDefault();
@@ -1300,7 +1300,7 @@
       if ($('omListCity').value.trim()) q.set('city', $('omListCity').value.trim());
       const d = await api('/api/listings?' + q);
       box.innerHTML = d.listings.length ? d.listings.map(L => card(L)).join('')
-        : '<p class="lead emptyState">Ancora nessun annuncio OM con questi filtri. <a href="#" data-om-action="open-publish" data-om-arg="vendita"><b>Pubblica tu il primo, gratis.</b></a></p>';
+        : '<p class="lead emptyState">Ancora nessun annuncio OM con questi filtri. <a href="/onboarding" role="button" data-om-action="open-publish" data-om-arg="vendita"><b>Pubblica tu il primo, gratis.</b></a></p>';
       bindCards(box);
     } catch (e) { box.innerHTML = '<p class="lead">Annunci OM non caricati: riprova tra poco.</p>'; }
   }
@@ -1381,7 +1381,7 @@
           '<h3 class="omStayGroup">🏠 Soggiorni su OM (0)<small>Nessuna struttura OM pubblicata per questa ricerca: OM non inventa soggiorni.</small></h3>') +
         (extStays.length ? '<h3 class="omStayGroup">🌐 Soggiorni da portali esterni (' + extStays.length + ')<small>Fonte dichiarata in scheda: prezzo, date e disponibilità vanno confermati sul portale originale.</small></h3>' +
           extStays.map(r => externalStayCard(r, { nights, guests })).join('') : '')
-        : (city ? '<p class="lead">' + esc(d.note || ('Nessuna scheda soggiorno utilizzabile restituita dalle fonti per ' + city + ': non significa che non esistano soggiorni; prova i portali qui sopra o un’altra destinazione.')) + '</p>' + ((d.alternatives||[]).length ? '<div class="lead"><b>Alternative applicabili:</b><p class="acts">' + d.alternatives.map(a=>'<button type="button" class="btn" data-stay-alt="'+esc(a.action||a.kind)+'" title="'+esc(a.change)+'">'+esc(a.label)+'</button>').join(' ') + '</p><ul>' + d.alternatives.map(a=>'<li><b>'+esc(a.label)+'</b> — '+esc(a.change)+'</li>').join('') + '</ul></div>' : '') + '<p class="lead">Sei un host? <a href="#" data-om-action="open-publish" data-om-arg="soggiorno" data-om-role="host"><b>Pubblica il tuo B&amp;B gratis su OM.</b></a></p>' : '');
+        : (city ? '<p class="lead">' + esc(d.note || ('Nessuna scheda soggiorno utilizzabile restituita dalle fonti per ' + city + ': non significa che non esistano soggiorni; prova i portali qui sopra o un’altra destinazione.')) + '</p>' + ((d.alternatives||[]).length ? '<div class="lead"><b>Alternative applicabili:</b><p class="acts">' + d.alternatives.map(a=>'<button type="button" class="btn" data-stay-alt="'+esc(a.action||a.kind)+'" title="'+esc(a.change)+'">'+esc(a.label)+'</button>').join(' ') + '</p><ul>' + d.alternatives.map(a=>'<li><b>'+esc(a.label)+'</b> — '+esc(a.change)+'</li>').join('') + '</ul></div>' : '') + '<p class="lead">Sei un host? <a href="/onboarding" role="button" data-om-action="open-publish" data-om-arg="soggiorno" data-om-role="host"><b>Pubblica il tuo B&amp;B gratis su OM.</b></a></p>' : '');
       box.querySelectorAll('[data-stay-alt]').forEach(b=>b.onclick=()=>applyStayAlternative(b.dataset.stayAlt));
       bindCards(box);
     } catch (e) {

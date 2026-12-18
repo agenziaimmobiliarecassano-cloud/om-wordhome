@@ -1,6 +1,6 @@
 /* OM Macrofase 13: Professional directory, Market catalog/cart, UX fixes.
    Solo dati inseriti dagli utenti tramite API; nessun catalogo inventato,
-   ordini simulati e pagamenti reali sempre disabilitati. */
+   ordini di prova senza pagamento senza pagamento e pagamenti reali sempre disabilitati. */
 (function () {
   'use strict';
   const $ = id => document.getElementById(id);
@@ -227,19 +227,19 @@
     const c = cart();
     const total = c.reduce((a, x) => a + x.price * x.qty, 0);
     box.innerHTML = c.length
-      ? '<h3>Carrello simulato</h3>' + c.map((x, i) =>
+      ? '<h3>Carrello di prova, nessun pagamento</h3>' + c.map((x, i) =>
            '<p><b>' + esc(x.title) + '</b>' + (x.variant ? ' · ' + esc(x.variant) : '') + ' <label>Quantità <input type="number" min="1" max="' + x.stock + '" value="' + x.qty + '" data-cart-qty="' + i + '" style="width:70px"></label> · ' + esc(money(x.price * x.qty, x.currency)) +
           ' <button type="button" data-cart-del="' + i + '">Rimuovi</button></p>').join('') +
-        '<p><b>Totale simulato: ' + esc(money(total, c[0].currency)) + '</b><br>Pagamenti reali disabilitati: nessun addebito e nessuna conferma commerciale.</p>' +
+        '<p><b>Totale richiesta: ' + esc(money(total, c[0].currency)) + '</b><br>Pagamenti reali disabilitati: nessun addebito e nessuna conferma commerciale.</p>' +
         '<button type="button" id="marketOrderBtn">Crea ordine di prova</button> <span id="marketOrderOut" aria-live="polite"></span>'
-      : '<h3>Carrello simulato</h3><p class="lead">Carrello vuoto.</p>';
+      : '<h3>Carrello di prova, nessun pagamento</h3><p class="lead">Carrello vuoto.</p>';
     box.querySelectorAll('[data-cart-qty]').forEach(inp => inp.onchange = () => { const c2 = cart(); const line = c2[+inp.dataset.cartQty]; if (line) line.qty = Math.max(1, Math.min(line.stock || 1, parseInt(inp.value, 10) || 1)); saveCart(c2); }); box.querySelectorAll('[data-cart-del]').forEach(b => b.onclick = () => { const c2 = cart(); c2.splice(+b.dataset.cartDel, 1); saveCart(c2); });
     const btn = $('marketOrderBtn');
     if (btn) btn.onclick = async () => {
       if (!needAccount()) return;
       try {
         const r = await api('/api/market/orders', { method: 'POST', body: { items: cart().map(x => ({ id: x.id, qty: x.qty, variant: x.variant || '' })) } });
-        $('marketOrderOut').textContent = '✅ Ordine simulato ' + r.order.id + ': ' + r.order.note;
+        $('marketOrderOut').textContent = '✅ Richiesta inviata ' + r.order.id + ': ' + r.order.note;
         saveCart([]);
       } catch (err) { $('marketOrderOut').textContent = err.message; }
     };
@@ -259,7 +259,7 @@
         esc(x.city) + ' · venditore ' + esc(x.sellerName) + ' · disponibilità ' + x.stock + '</p><p>' + esc(x.description) + '</p>' +
         '<p class="src">Condizione: ' + esc(x.condition) + ((x.variants || []).length ? ' · Varianti: ' + esc(x.variants.join(', ')) : '') +
         (x.delivery ? '<br>Consegna dichiarata: ' + esc(x.delivery) : '') + (x.returns ? '<br>Resi dichiarati: ' + esc(x.returns) : '') + '</p>' +
-        ((x.variants || []).length ? '<label>Variante <select data-variant="' + esc(x.id) + '">' + x.variants.map(v => '<option>' + esc(v) + '</option>').join('') + '</select></label> ' : '') + '<button type="button" data-add-cart="' + esc(x.id) + '">Aggiungi al carrello simulato</button></div></article>'
+        ((x.variants || []).length ? '<label>Variante <select data-variant="' + esc(x.id) + '">' + x.variants.map(v => '<option>' + esc(v) + '</option>').join('') + '</select></label> ' : '') + '<button type="button" data-add-cart="' + esc(x.id) + '">Aggiungi al carrello</button></div></article>'
       ).join('');
       box.querySelectorAll('[data-add-cart]').forEach(b => b.onclick = () => {
         const item = (d.items || []).find(x => x.id === b.dataset.addCart); if (!item) return;

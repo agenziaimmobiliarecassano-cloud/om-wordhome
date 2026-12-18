@@ -107,7 +107,7 @@ function stripeStatus() {
     configured: missing.length === 0, status: missing.length ? 'config missing' : 'configurazione presente ma integrazione non attiva',
     missing,
     note: 'Pagamenti Stripe predisposti ma NON attivi su OM' + (missing.length ? ' (config missing: ' + missing.join(', ') + ')' : '') +
-      ': nessun pagamento online, nessun hold sulla carta, nessun pagamento simulato. Le richieste soggiorno si confermano senza pagamento e ci si accorda con l’host.' };
+      ': nessun pagamento online, nessun hold sulla carta, nessun pagamento di prova. Le richieste soggiorno si confermano senza pagamento e ci si accorda con l’host.' };
 }
 function bookingExpiresAt(bk) {
   return bk.expiresAt || new Date(Date.parse(bk.createdAt || now()) + BOOKING_PENDING_HOURS * 3600000).toISOString();

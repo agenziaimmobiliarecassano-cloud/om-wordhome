@@ -22,7 +22,7 @@ ok('invest senza tax retrocompatibile', AI.investment({ price: 200000, rentMonth
 const comps = [100000, 150000, 200000, 250000, 300000].map((p, i) => ({ id: 'c' + i, title: 'Casa ' + i, priceNum: p, sqmNum: 100, currency: 'EUR', source: 'test' }));
 const opp = AI.opportunityScores(comps);
 ok('opportunità basis comparabili+mediane', opp.basis.comparables === 5 && opp.basis.medianPrice === 200000 && opp.basis.medianEurMq === 2000, opp.basis);
-ok('opportunità no OMI inventato', opp.basis.omiIntegrated === false && /OMI NON integrati/.test(opp.basis.basisText));
+ok('opportunità no OMI inventato', opp.basis.omiIntegrated === false && /dati ufficiali OMI non sono ancora collegati/.test(opp.basis.basisText));
 ok('opportunità più economica score max', opp.opportunities[0].price === 100000 && opp.opportunities[0].score > opp.opportunities[4].score, opp.opportunities.map(o => o.score));
 ok('opportunità sconto vs mediana', opp.opportunities[0].priceDiscountVsMedianPct === 50 && opp.opportunities[0].eurMqDiscountVsMedianPct === 50);
 ok('opportunità <3 comparabili onesto', AI.opportunityScores(comps.slice(0, 2)).opportunities.length === 0 && /insufficienti/.test(AI.opportunityScores(comps.slice(0, 2)).error));
@@ -76,7 +76,7 @@ ok('design touch target 44px', /button,input,select,textarea\{min-height:44px\}/
 ok('design hero srcset preload', html.includes('imagesrcset="/hero-om-480.jpg 480w') && html.includes('image-set(url(/hero-om-480.jpg)'));
 ok('design città srcset', (html.match(/srcset="\/city-/g) || []).length >= 5 && html.includes('sizes="(max-width:700px) 100vw,25vw"'));
 ok('design varianti file esistono', ['hero-om-480.jpg', 'hero-om-768.jpg', 'hero-om-1200.jpg', 'city-milano-480.jpg'].every(f => fs.existsSync(path.join(__dirname, f))));
-ok('i18n nuove UI EN + fallback dichiarato', html.includes('Tax % on net (declared by you)') && html.includes('fall back to Italian'));
+ok('i18n nuove UI EN + fallback dichiarato', html.includes('Tax % on net (declared by you)') && html.includes('finché non sono tradotte completamente'));
 ok('UI imposte+opportunità+memoria sessione', html.includes('id="iTax"') && html.includes('id="oppBtn"') && html.includes("sessionStorage.getItem('omAiFilters')"));
 
 // --- HTTP locale ---
