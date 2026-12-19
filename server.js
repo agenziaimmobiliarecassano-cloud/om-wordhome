@@ -2011,7 +2011,7 @@ $('b').onclick=load;if($('t').value)load();
   return;
  }
  if(u.pathname==='/sitemap.xml'){
-  res.writeHead(200,{'content-type':'application/xml; charset=utf-8','cache-control':'public,max-age=3600','x-content-type-options':'nosniff'});
+  res.writeHead(200,{'content-type':'application/xml; charset=utf-8','cache-control':'public,max-age=0,must-revalidate','x-content-type-options':'nosniff'});
   res.end(sitemapXml());
   return;
  }
