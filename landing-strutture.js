@@ -158,7 +158,7 @@ form.addEventListener('submit',async function(ev){
 });
 })();
 </script>
-</body></html>`;
+<script src="/ga4.js?v=20261219-ga4" defer></script></body></html>`;
 }
 
 function actionHtml({ nonce, title, text, endpoint, token, button }) {

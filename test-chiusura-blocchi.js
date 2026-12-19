@@ -34,7 +34,7 @@ const purged=APP.purgeRetention();ok('retention purge sessioni/bozze/notifiche',
  try{
   for(let i=0;i<60;i++){try{if((await fetch(base+'/api/health')).ok)break}catch(e){}await new Promise(r=>setTimeout(r,200))}
   const home=await fetch(base+'/');const html=await home.text();const csp=home.headers.get('content-security-policy')||'';
-  ok('CSP nonce script, no unsafe-inline script',/script-src 'self' 'nonce-[^']+'/.test(csp)&&!/script-src[^;]*unsafe-inline/.test(csp),csp);
+  ok('CSP nonce script, no unsafe-inline script',/script-src 'self' https:\/\/www\.googletagmanager\.com 'nonce-[^']+'/.test(csp)&&!/script-src[^;]*unsafe-inline/.test(csp),csp);
   ok('nonce in HTML coerente',html.includes('nonce="')&&!html.includes('__OM_CSP_NONCE__'));
   ok('nessun handler inline home',!/\son(click|change|error)=/.test(html));
   let r=await call('POST','/api/auth/register',{name:'Sintetico Uno',email:'uno.chiusura@example.it',password:'password-sintetica-chiusura',role:'professionista',consent:true,privacyVersion:'2026-12-17.1',termsVersion:'2026-12-17.1'});

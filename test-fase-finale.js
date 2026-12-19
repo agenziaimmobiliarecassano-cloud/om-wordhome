@@ -17,7 +17,7 @@ const day=n=>new Date(Date.now()+n*86400000).toISOString().slice(0,10);
   let r=await call('GET','/api/stays?city=Molfetta&checkIn='+day(10)+'&checkOut='+day(12)+'&guests=2');ok('1 STAY visitatore onesto',r.status===200&&Array.isArray(r.j.results),r.j);
   r=await call('GET','/api/search?city=Molfetta&mode=sale');ok('2 ESTATE visitatore',r.status===200&&Array.isArray(r.j.results));
   let home=await fetch(base+'/',{headers:{'accept-encoding':'gzip'}});ok('headers CSP+nosniff+gzip',home.headers.get('content-security-policy')?.includes("object-src 'none'")&&home.headers.get('x-content-type-options')==='nosniff'&&home.headers.get('content-encoding')==='gzip');
-  const homeTxt=await home.clone().text().catch(()=> '');ok('CSP nonce home no unsafe-inline script',/script-src 'self' 'nonce-/.test(home.headers.get('content-security-policy')||'')&&!/script-src[^;]*unsafe-inline/.test(home.headers.get('content-security-policy')||''));
+  const homeTxt=await home.clone().text().catch(()=> '');ok('CSP nonce home no unsafe-inline script',/script-src 'self' https:\/\/www\.googletagmanager\.com 'nonce-/.test(home.headers.get('content-security-policy')||'')&&!/script-src[^;]*unsafe-inline/.test(home.headers.get('content-security-policy')||''));
   // 3 account cookie/dashboard/password/favorites/notifications
   const owner=await reg('owner@example.it','privato');const cookie=(owner.headers.get('set-cookie')||'').split(',').map(x=>x.trim().split(';')[0]).join('; ');const csrf=(cookie.match(/om_csrf=([^;]+)/)||[])[1];const auth={cookie,'x-om-csrf':csrf,origin:base};
   r=await call('GET','/api/my/dashboard',null,{cookie});ok('3 dashboard account unico',r.status===200,r.j);

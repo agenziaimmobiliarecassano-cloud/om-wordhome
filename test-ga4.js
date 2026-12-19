@@ -1,0 +1,12 @@
+const fs=require('fs'),assert=require('assert');
+const ga=fs.readFileSync('ga4.js','utf8'),home=fs.readFileSync('index.html','utf8'),server=fs.readFileSync('server.js','utf8'),landing=fs.readFileSync('landing-strutture.js','utf8');
+let n=0;const ok=(c,m)=>{assert(c,m);n++;console.log('PASS',m)};
+ok(ga.includes("G-HT87R0363B"),'GA4 measurement id');
+ok(ga.includes("omCookieChoice')!=='analytics'"),'GA4 only after analytics consent');
+ok(ga.includes('anonymize_ip:true')&&ga.includes('allow_google_signals:false'),'GA4 privacy config');
+ok(home.includes('id="cookieAnalytics"')&&home.includes('Accetta Analytics'),'banner analytics choice');
+ok(home.includes('/ga4.js')&&landing.includes('/ga4.js'),'ga4 script home+landing');
+ok(server.includes('https://www.googletagmanager.com'),'CSP googletagmanager');
+ok(server.includes("'ga4.js'"),'static ga4 allowed');
+ok(!home.includes('googletagmanager.com/gtag/js'),'no direct gtag before consent in home');
+console.log('GA4 TESTS',n,'PASS');
