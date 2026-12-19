@@ -1844,7 +1844,7 @@ function cityInventory(){
 }
 function sitemapXml(){
   const escX=v=>String(v).replace(/&/g,'&amp;').replace(/</g,'&lt;');
-  const urls=[{loc:BASE_URL+'/',lastmod:null},...['estate','stay','professional','market','onboarding','primi-operatori','privacy','termini','regole-clienti','cookie','come-funziona','faq','contatti','segnala-annuncio','chi-siamo','blog','blog/pubblicare-bnb-italia-cin','stato','host','co-host','experiences','luxury','fonti','bb-partner','bb-business','strutture'].map(x=>({loc:BASE_URL+'/'+x,lastmod:null}))];
+  const STATIC_LASTMOD='2026-12-19';const urls=[{loc:BASE_URL+'/',lastmod:STATIC_LASTMOD},...['estate','stay','professional','market','onboarding','primi-operatori','privacy','termini','regole-clienti','cookie','come-funziona','faq','contatti','segnala-annuncio','chi-siamo','blog','blog/pubblicare-bnb-italia-cin','stato','host','co-host','experiences','luxury','fonti','bb-partner','bb-business','strutture'].map(x=>({loc:BASE_URL+'/'+x,lastmod:STATIC_LASTMOD}))];
   for(const c of cityInventory())urls.push({loc:BASE_URL+'/citta/'+c.slug,lastmod:c.lastmod});
   for(const L of (APP._store().listings||[]).filter(x=>APP.isLiveListing(x)).slice(0,5000))
     urls.push({loc:BASE_URL+listingPath(L),lastmod:L.updatedAt||L.publishedAt||L.createdAt||null});
@@ -1874,6 +1874,9 @@ const server=http.createServer(async(req,res)=>{
   if(u.pathname==='/api/health')json(503,{ok:false,om:'home',starting:true,uptimeSec:Math.round(process.uptime()),portalRegistry:PORTAL_REGISTRY.lightStats(),note:'Avvio in corso: store non ancora caricato.'});
   else json(503,{error:'OM in avvio, riprova tra pochi secondi.',starting:true});
   return}
+ const reqHost=String(req.headers.host||'').toLowerCase();
+ if((req.method==='GET'||req.method==='HEAD')&&reqHost.endsWith('.onrender.com')&&u.pathname!=='/api/health'){res.writeHead(301,{location:BASE_URL+u.pathname+u.search,'cache-control':'public,max-age=3600'});res.end();return}
+ if((req.method==='GET'||req.method==='HEAD')&&u.pathname.length>1&&u.pathname.endsWith('/')&&!u.pathname.startsWith('/api/')){res.writeHead(301,{location:u.pathname.replace(/\/+$/,'')+u.search,'cache-control':'public,max-age=3600'});res.end();return}
  if(['/api/search','/api/stays','/api/ai-compare','/api/opportunities'].includes(u.pathname)&&searchRateLimited(req)){json(429,{error:'Troppe ricerche, riprova tra un minuto.',results:[]});return}
  if(u.pathname==='/api/admin/diagnostics'){
   const token=process.env.OM_ADMIN_TOKEN||'';
