@@ -38,7 +38,8 @@ function assertBrevoMail(label, mail, toEmail) {
   ok(label + ': nessun Authorization Bearer', !mail.headers.authorization, mail.headers.authorization);
   ok(label + ': nessun x-api-key generico', !mail.headers['x-api-key'], mail.headers['x-api-key']);
   eq(label + ': content-type json', mail.headers['content-type'], 'application/json');
-  eq(label + ': sender solo OM', mail.body.sender, { email: 'info@omhome.it' });
+  eq(label + ': sender solo OM', mail.body.sender, { email: 'info@omhome.it', name: 'OM HOME' });
+  ok(label + ': htmlContent presente', typeof mail.body.htmlContent === 'string' && mail.body.htmlContent.includes('<html'));
   eq(label + ': to formato Brevo', mail.body.to, [{ email: toEmail }]);
   ok(label + ': subject presente', typeof mail.body.subject === 'string' && mail.body.subject.length > 3, mail.body.subject);
   ok(label + ': textContent presente', typeof mail.body.textContent === 'string' && mail.body.textContent.length > 20);
@@ -60,6 +61,8 @@ function assertBrevoMail(label, mail, toEmail) {
   cfg = app.emailConfig();
   eq('provider=brevo senza URL => endpoint canonico', cfg.url, 'https://api.brevo.com/v3/smtp/email');
   eq('provider=brevo senza URL => configurata', cfg.configured, true);
+  setEnv({ OM_EMAIL_PROVIDER: 'brevo', OM_EMAIL_API_KEY: 'k' });
+  eq('Brevo senza mittente esplicito => non configurata', app.emailConfig().configured, false);
   setEnv({ OM_EMAIL_PROVIDER: 'brevo', OM_EMAIL_API_KEY: 'k', OM_EMAIL_FROM: 'altro@example.it' });
   eq('mittente diverso da OM => non configurata', app.emailConfig().configured, false);
   setEnv({ OM_EMAIL_API_URL: 'https://example.it/email', OM_EMAIL_API_KEY: 'k', OM_EMAIL_FROM: 'info@omhome.it' });

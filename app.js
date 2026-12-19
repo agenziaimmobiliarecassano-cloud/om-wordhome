@@ -297,7 +297,7 @@ function emailConfig() {
   // finto server su 127.0.0.1. Provider senza URL usa l'endpoint canonico.
   const endpoint = sender ? (localUrl ? url : SENDER_API_URL) : brevo ? (localUrl ? url : BREVO_API_URL) : url;
   const endpointOk = sender || brevo ? true : urlOk;
-  const fromOk = (sender || register) ? fromEnv === EMAIL_FROM : (!fromEnv || fromEnv === EMAIL_FROM);
+  const fromOk = (sender || register || brevo) ? fromEnv === EMAIL_FROM : (!fromEnv || fromEnv === EMAIL_FROM);
   const smtpHost = (process.env.OM_SMTP_HOST || 'authsmtp.securemail.pro').trim();
   const smtpPort = parseInt(process.env.OM_SMTP_PORT || '465', 10);
   const smtpUser = norm(process.env.OM_SMTP_USER || '');
@@ -388,32 +388,60 @@ function smtpSend(cfg, to, subject, text) {
     });
   });
 }
+const emailSendDedup = new Map();
 async function sendEmail(to, subject, text) {
   const cfg = emailConfig();
-  if (!cfg.configured) return { sent: false, configured: false, from: cfg.from, message: 'La comunicazione via email sarà disponibile quando il servizio sarà attivato.' };
-  try {
-    if (cfg.provider === 'register-smtp') {
-      await smtpSend(cfg, to, subject, text);
-      return { sent: true, configured: true, from: cfg.from, message: 'Email inviata da ' + cfg.from + '.' };
+  if (!cfg.configured) return { sent: false, configured: false, provider: cfg.provider, from: cfg.from, message: 'La comunicazione via email sarà disponibile quando il servizio sarà attivato.' };
+  const recipient = norm(to);
+  if (!EMAIL_RE.test(recipient) || /[\r\n]/.test(recipient + subject)) return { sent: false, configured: true, provider: cfg.provider, from: cfg.from, message: 'Destinatario email non valido.' };
+  // Idempotenza locale: stessa email transazionale entro 15 minuti non viene
+  // reinviata (doppio click/retry). Chiave solo hash: nessun contenuto nei log.
+  const dedupKey = crypto.createHash('sha256').update([cfg.provider, recipient, subject, text].join('\0')).digest('hex');
+  const previous = emailSendDedup.get(dedupKey);
+  if (previous && previous.expiresAt > Date.now()) {
+    const result = await previous.promise;
+    return { ...result, deduplicated: true };
+  }
+  const promise = (async () => {
+    try {
+      if (cfg.provider === 'register-smtp') {
+        await smtpSend(cfg, recipient, subject, text);
+        return { sent: true, configured: true, provider: cfg.provider, from: cfg.from, message: 'Email inviata da ' + cfg.from + '.' };
+      }
+      const sender = cfg.provider === 'sender';
+      const brevo = cfg.provider === 'brevo';
+      const r = await fetch(cfg.url, {
+        method: 'POST', signal: AbortSignal.timeout(10000),
+        headers: sender
+          ? { accept: 'application/json', 'content-type': 'application/json', authorization: 'Bearer ' + cfg.key }
+          : brevo
+            ? { accept: 'application/json', 'content-type': 'application/json', 'api-key': cfg.key }
+            : { 'content-type': 'application/json', authorization: 'Bearer ' + cfg.key, 'x-api-key': cfg.key },
+        body: JSON.stringify(sender
+          ? { from: { email: cfg.from, name: cfg.fromName }, to: { email: recipient }, subject, text, html: emailHtml(text) }
+          : brevo
+            ? { sender: { email: cfg.from, name: cfg.fromName }, to: [{ email: recipient }], subject, textContent: text, htmlContent: emailHtml(text), tags: ['om-home-transactional'] }
+            : { from: cfg.from, to: recipient, subject, text }),
+      });
+      const payload = await r.json().catch(() => ({}));
+      if (!r.ok) {
+        const code = String(payload.code || payload.error || 'http_' + r.status).replace(/[^a-z0-9_.-]/gi, '').slice(0, 80);
+        console.error(JSON.stringify({ event: 'om-email-send-failed', provider: cfg.provider, status: r.status, code, recipientDomain: recipient.split('@')[1] || '' }));
+        return { sent: false, configured: true, provider: cfg.provider, from: cfg.from, errorCode: code, message: 'Invio email non riuscito, riprova tra poco.' };
+      }
+      console.log(JSON.stringify({ event: 'om-email-sent', provider: cfg.provider, status: r.status, recipientDomain: recipient.split('@')[1] || '' }));
+      return { sent: true, configured: true, provider: cfg.provider, from: cfg.from, messageId: String(payload.messageId || '').slice(0, 160), message: 'Email inviata da ' + cfg.from + '.' };
+    } catch (e) {
+      const code = e && e.name === 'TimeoutError' ? 'timeout' : 'network_error';
+      console.error(JSON.stringify({ event: 'om-email-send-failed', provider: cfg.provider, code, recipientDomain: recipient.split('@')[1] || '' }));
+      return { sent: false, configured: true, provider: cfg.provider, from: cfg.from, errorCode: code, message: 'Invio email non riuscito, riprova tra poco.' };
     }
-    const sender = cfg.provider === 'sender';
-    const brevo = cfg.provider === 'brevo';
-    const r = await fetch(cfg.url, {
-      method: 'POST', signal: AbortSignal.timeout(10000),
-      headers: sender
-        ? { accept: 'application/json', 'content-type': 'application/json', authorization: 'Bearer ' + cfg.key }
-        : brevo
-          ? { accept: 'application/json', 'content-type': 'application/json', 'api-key': cfg.key }
-          : { 'content-type': 'application/json', authorization: 'Bearer ' + cfg.key, 'x-api-key': cfg.key },
-      body: JSON.stringify(sender
-        ? { from: { email: cfg.from, name: cfg.fromName }, to: { email: to }, subject, text, html: emailHtml(text) }
-        : brevo
-          ? { sender: { email: cfg.from }, to: [{ email: to }], subject, textContent: text }
-          : { from: cfg.from, to, subject, text }),
-    });
-    if (!r.ok) { console.error('OM email send', r.status); return { sent: false, configured: true, from: cfg.from, message: 'Invio email non riuscito, riprova tra poco.' }; }
-    return { sent: true, configured: true, from: cfg.from, message: 'Email inviata da ' + cfg.from + '.' };
-  } catch (e) { console.error('OM email send', e.message); return { sent: false, configured: true, from: cfg.from, message: 'Invio email non riuscito, riprova tra poco.' }; }
+  })();
+  emailSendDedup.set(dedupKey, { expiresAt: Date.now() + 15 * 60000, promise });
+  const result = await promise;
+  if (!result.sent) emailSendDedup.delete(dedupKey); // retry consentito dopo errore
+  if (emailSendDedup.size > 1000) for (const [k, v] of emailSendDedup) if (v.expiresAt <= Date.now()) emailSendDedup.delete(k);
+  return result;
 }
 const tokenHash = t => crypto.createHash('sha256').update(String(t || '')).digest('hex');
 function makeUserToken(u, kind, hours) {
@@ -1231,6 +1259,9 @@ async function createStructureOptIn(b, req) {
   if (rec && rec.status==='confirmed') {
     return { ok:true, status:'confirmed', emailConfigured:cfg.configured, message:'Iscrizione già confermata: nessun nuovo consenso necessario.' };
   }
+  if (rec && rec.status==='pending' && rec.emailDelivery==='sent' && rec.confirmationSentAt && Date.now()-Date.parse(rec.confirmationSentAt)<15*60000) {
+    return { ok:true, status:'pending', emailConfigured:cfg.configured, emailDelivery:'sent', deduplicated:true, message:'Email di conferma già inviata: controlla la casella e completa il double opt-in. Fino alla conferma nessun consenso marketing è attivo.' };
+  }
   const rawConfirm=crypto.randomBytes(32).toString('hex');
   const rawUnsubscribe=crypto.randomBytes(32).toString('hex');
   const ip=String((req&&req.socket&&req.socket.remoteAddress)||'');
@@ -1249,7 +1280,7 @@ async function createStructureOptIn(b, req) {
       'Ciao '+structureName+',\n\nconferma il consenso a ricevere email OM HOME dedicate alle strutture ricettive aprendo questo link (valido 72 ore):\n'+confirmUrl+'\n\nSe non hai chiesto tu questa iscrizione, ignora questa email: nessun consenso verrà attivato.\nPer revocare in futuro: '+unsubUrl+'\n\nOM HOME — omhome.it');
     delivery=sent.sent?'sent':'failed';
   }
-  rec.emailDelivery=delivery; rec.confirmationEmailConfigured=cfg.configured; save();
+  rec.emailDelivery=delivery; rec.confirmationEmailConfigured=cfg.configured; if(delivery==='sent') rec.confirmationSentAt=now(); save();
   return { ok:true, status:'pending', emailConfigured:cfg.configured, emailDelivery:delivery,
     message: delivery==='sent'
       ? 'Richiesta registrata: apri l’email di conferma e completa il double opt-in. Fino alla conferma nessun consenso marketing è attivo.'
