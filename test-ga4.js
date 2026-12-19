@@ -1,7 +1,7 @@
 const fs=require('fs'),assert=require('assert');
 const ga=fs.readFileSync('ga4.js','utf8'),home=fs.readFileSync('index.html','utf8'),server=fs.readFileSync('server.js','utf8'),landing=fs.readFileSync('landing-strutture.js','utf8');
 let n=0;const ok=(c,m)=>{assert(c,m);n++;console.log('PASS',m)};
-ok(ga.includes("G-HT87R0363B"),'GA4 measurement id');
+ok(ga.includes("G-PE5M4P075T"),'GA4 measurement id');
 ok(ga.includes("omCookieChoice')!=='analytics'"),'GA4 only after analytics consent');
 ok(ga.includes('anonymize_ip:true')&&ga.includes('allow_google_signals:false'),'GA4 privacy config');
 ok(home.includes('id="cookieAnalytics"')&&home.includes('Accetta Analytics'),'banner analytics choice');
