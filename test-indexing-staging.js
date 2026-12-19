@@ -3,7 +3,7 @@ const server=fs.readFileSync('server.js','utf8'),home=fs.readFileSync('index.htm
 let n=0;const ok=(c,m)=>{assert(c,m);n++;console.log('PASS',m)};
 ok(robots.includes('Allow: /')&&robots.includes('Sitemap: https://omhome.it/sitemap.xml'),'robots allow+sitemap');
 ok(!/Disallow: \/$/m.test(robots),'robots no disallow root');
-ok(home.includes('<title>OM Home (omhome.it)'),'home title brand');
+ok(home.includes('<title>OM Home — Case in vendita e affitto nel mondo</title>'),'home title brand');
 ok(home.includes('"name":"OM Home"')&&!home.includes('OM WorldHome'),'schema name OM Home, no WorldHome');
 ok(home.includes('rel="canonical" href="https://omhome.it/"'),'home canonical');
 ok(!home.includes('noindex'),'home no noindex');
