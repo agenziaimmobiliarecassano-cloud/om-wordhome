@@ -24,7 +24,15 @@ function landingHtml({ nonce, emailConfigured }) {
 <meta property="og:title" content="E se la tua struttura fosse già davanti al mondo?">
 <meta property="og:description" content="Pubblicazione gratuita su OM HOME. Zero costi di inserimento. Zero esclusiva.">
 <meta property="og:image" content="https://omhome.it/service-villa.jpg">
+<meta property="og:image:alt" content="Struttura ricettiva su OM HOME">
 <meta name="twitter:card" content="summary_large_image">
+<meta name="twitter:title" content="OM HOME per strutture ricettive — pubblicazione gratuita">
+<meta name="twitter:description" content="Pubblicazione gratuita, zero esclusiva, richieste dirette e controllo totale di prezzi e disponibilità.">
+<meta name="twitter:image" content="https://omhome.it/service-villa.jpg">
+<meta name="twitter:image:alt" content="Struttura ricettiva su OM HOME">
+<meta name="theme-color" content="#d90429">
+<link rel="manifest" href="/manifest.webmanifest">
+<link rel="preload" as="image" href="/service-villa.jpg">
 <link rel="icon" href="/icon-192.png" sizes="192x192">
 <style nonce="${esc(nonce)}">
 :root{--red:#d90429;--ink:#111827;--muted:#5b6472;--line:#e5e7eb;--soft:#f8f9fa;--green:#087f5b}
@@ -57,7 +65,7 @@ label{display:block;font-weight:800;margin:16px 0 7px}input,select{width:100%;mi
 footer{background:var(--ink);color:#d1d5db;padding:34px 0}footer a{color:#fff}
 @media(max-width:860px){.hero,.formgrid,.bigfree{grid-template-columns:1fr}.hero{padding-top:38px}.heroimg{height:380px}.grid,.proof{grid-template-columns:1fr}.navlinks a:not(.cta){display:none}.bigfree{padding:28px}}
 </style>
-<script type="application/ld+json">{"@context":"https://schema.org","@type":"WebPage","name":"OM HOME per strutture ricettive","url":"https://omhome.it/strutture","inLanguage":"it","description":"Pubblicazione gratuita per strutture ricettive su OM HOME, zero esclusiva e richieste dirette."}</script>
+<script type="application/ld+json">{"@context":"https://schema.org","@graph":[{"@type":"WebPage","name":"OM HOME per strutture ricettive","url":"https://omhome.it/strutture","inLanguage":"it","description":"Pubblicazione gratuita per strutture ricettive su OM HOME, zero esclusiva e richieste dirette.","isPartOf":{"@type":"WebSite","name":"OM — si pronuncia home","url":"https://omhome.it/"}},{"@type":"BreadcrumbList","itemListElement":[{"@type":"ListItem","position":1,"name":"OM home","item":"https://omhome.it/"},{"@type":"ListItem","position":2,"name":"Strutture ricettive","item":"https://omhome.it/strutture"}]},{"@type":"FAQPage","mainEntity":[{"@type":"Question","name":"Pubblicare la mia struttura costa?","acceptedAnswer":{"@type":"Answer","text":"No: la pubblicazione iniziale su OM HOME è gratuita (0 €) e senza esclusiva. Eventuali servizi futuri a pagamento saranno dichiarati prima, mai attivati a sorpresa."}},{"@type":"Question","name":"Devo lasciare gli altri portali?","acceptedAnswer":{"@type":"Answer","text":"No: OM HOME si aggiunge ai canali che già usi. Continui a gestire prezzi, disponibilità e regole come preferisci."}},{"@type":"Question","name":"Le richieste sono prenotazioni confermate?","acceptedAnswer":{"@type":"Answer","text":"No: le richieste arrivano nella tua area OM e le valuti tu. Pagamenti e prenotazioni confermate online non sono attivi in questa fase."}},{"@type":"Question","name":"Cosa succede dopo l’iscrizione?","acceptedAnswer":{"@type":"Answer","text":"Ti ricontattiamo per aiutarti a pubblicare gratis. Il consenso marketing è separato, non preselezionato e revocabile in qualsiasi momento."}}]}]}</script>
 </head>
 <body>
 <header><div class="wrap nav"><a class="logo" href="/">OM <b>HOME</b></a><nav class="navlinks" aria-label="Navigazione"><a href="#vantaggi">Vantaggi</a><a href="#guadagni">Guadagni possibili</a><a href="/brochure-strutture.pdf">Brochure</a><a class="cta" href="#optin">Iscriviti gratis</a></nav></div></header>
@@ -70,7 +78,7 @@ footer{background:var(--ink);color:#d1d5db;padding:34px 0}footer a{color:#fff}
 <div class="actions"><a class="cta" href="#optin">Voglio essere ricontattato gratis</a><a class="cta secondary" href="/brochure-strutture.pdf">Scarica la brochure</a></div>
 <div class="proof"><div><strong>0 €</strong>pubblicazione iniziale</div><div><strong>0</strong>esclusiva richiesta</div><div><strong>100%</strong>controllo a te</div></div>
 </div>
-<img class="heroimg" src="/service-villa.jpg" width="900" height="620" alt="Struttura ricettiva accogliente con piscina" fetchpriority="high">
+<img class="heroimg" src="/service-villa.jpg" width="900" height="620" alt="Struttura ricettiva accogliente con piscina" fetchpriority="high" decoding="async">
 </div>
 
 <section id="vantaggi" class="soft"><div class="wrap">
@@ -100,6 +108,13 @@ footer{background:var(--ink);color:#d1d5db;padding:34px 0}footer a{color:#fff}
 <p class="note">Formula: prezzo a notte × notti extra al mese × 12. Esempi illustrativi di ricavo lordo, prima di costi, tasse e commissioni di eventuali altri canali. Pagamenti e prenotazioni confermate online non sono attivi in questa fase.</p>
 </div></section>
 
+<section id="faq"><div class="wrap"><h2>Domande frequenti delle strutture</h2><div class="grid">
+<article class="card"><h3>Pubblicare la mia struttura costa?</h3><p>No: la pubblicazione iniziale su OM HOME è gratuita (0 €) e senza esclusiva. Eventuali servizi futuri a pagamento saranno dichiarati prima, mai attivati a sorpresa.</p></article>
+<article class="card"><h3>Devo lasciare gli altri portali?</h3><p>No: OM HOME si aggiunge ai canali che già usi. Continui a gestire prezzi, disponibilità e regole come preferisci.</p></article>
+<article class="card"><h3>Le richieste sono prenotazioni confermate?</h3><p>No: le richieste arrivano nella tua area OM e le valuti tu. Pagamenti e prenotazioni confermate online non sono attivi in questa fase.</p></article>
+<article class="card"><h3>Cosa succede dopo l’iscrizione?</h3><p>Ti ricontattiamo per aiutarti a pubblicare gratis. Il consenso marketing è separato, non preselezionato e revocabile in qualsiasi momento.</p></article>
+</div><p class="note">Approfondisci: <a href="/bb-partner">OM B&amp;B PARTNER</a> · <a href="/bb-business">OM B&amp;B BUSINESS</a> · <a href="/stay">OM STAY</a> · <a href="/blog/pubblicare-bnb-italia-cin">Come pubblicare un B&amp;B in Italia: il CIN</a> · <a href="/faq">Domande frequenti OM</a></p></div></section>
+
 <section id="optin"><div class="wrap formgrid">
 <div><h2>Lascia i dati della tua struttura.</h2><p class="sub">Ti ricontattiamo per aiutarti a pubblicare gratis su OM HOME e ricevere novità dedicate alle strutture ricettive.</p>
 <p><strong>Come funziona il consenso:</strong> ${esc(emailNote)}</p>
@@ -127,7 +142,7 @@ footer{background:var(--ink);color:#d1d5db;padding:34px 0}footer a{color:#fff}
 </form>
 </div></section>
 </main>
-<footer><div class="wrap"><strong>OM HOME</strong> · <a href="/">omhome.it</a> · <a href="mailto:info@omhome.it">info@omhome.it</a> · <a href="/privacy">Privacy</a> · <a href="/termini">Termini</a> · <a href="/cookie">Cookie</a></div></footer>
+<footer><div class="wrap"><strong>OM HOME</strong> · <a href="/">omhome.it</a> · <a href="/stay">OM STAY</a> · <a href="/bb-partner">OM B&amp;B PARTNER</a> · <a href="/bb-business">OM B&amp;B BUSINESS</a> · <a href="/onboarding">Pubblica su OM</a> · <a href="/faq">FAQ</a> · <a href="mailto:info@omhome.it">info@omhome.it</a> · <a href="/privacy">Privacy</a> · <a href="/termini">Termini</a> · <a href="/cookie">Cookie</a></div></footer>
 <script nonce="${esc(nonce)}">
 (function(){
 var form=document.getElementById('structureOptIn'),status=document.getElementById('formStatus');
