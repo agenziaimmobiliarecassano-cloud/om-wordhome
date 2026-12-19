@@ -1279,6 +1279,9 @@ async function createStructureOptIn(b, req) {
     const sent=await sendEmail(email,'Conferma iscrizione OM HOME strutture',
       'Ciao '+structureName+',\n\nconferma il consenso a ricevere email OM HOME dedicate alle strutture ricettive aprendo questo link (valido 72 ore):\n'+confirmUrl+'\n\nSe non hai chiesto tu questa iscrizione, ignora questa email: nessun consenso verrà attivato.\nPer revocare in futuro: '+unsubUrl+'\n\nOM HOME — omhome.it');
     delivery=sent.sent?'sent':'failed';
+    const manager=await sendEmail(EMAIL_FROM,'OM Home nuova adesione strutture da confermare',
+      'Nuova registrazione OM Home (double opt-in in attesa)\nStruttura: '+structureName+'\nTipo: '+structureType+'\nCittà: '+city+'\nEmail: '+email+(phone?'\nTelefono: '+phone:'')+'\nData/ora richiesta: '+rec.marketingConsentAt+'\nConsenso marketing separato: sì, versione '+STRUCTURE_CONSENT_VERSION+'\nStato: pending, nessun consenso marketing attivo finché non conferma dal link.');
+    rec.managerNotificationDelivery=manager.sent?'sent':'failed'; if(manager.sent) rec.managerNotifiedAt=now();
   }
   rec.emailDelivery=delivery; rec.confirmationEmailConfigured=cfg.configured; if(delivery==='sent') rec.confirmationSentAt=now(); save();
   return { ok:true, status:'pending', emailConfigured:cfg.configured, emailDelivery:delivery,
@@ -1286,11 +1289,17 @@ async function createStructureOptIn(b, req) {
       ? 'Richiesta registrata: apri l’email di conferma e completa il double opt-in. Fino alla conferma nessun consenso marketing è attivo.'
       : 'Richiesta registrata come in attesa. L’email automatica di conferma non è ancora attiva o non è stata inviata: nessun consenso marketing è attivo finché la conferma non sarà completata.' };
 }
-function confirmStructureOptIn(token) {
+async function confirmStructureOptIn(token) {
   const raw=String(token||''); if (raw.length<32) return { error:'Link di conferma non valido o scaduto.' };
   const h=tokenHash(raw), rec=(store.structureOptIns||[]).find(x=>safeTokenEq(x.confirmTokenHash,h));
   if (!rec || !rec.confirmTokenExp || rec.confirmTokenExp<Date.now()) return { error:'Link di conferma non valido o scaduto. Iscriviti di nuovo dalla pagina strutture.' };
-  rec.status='confirmed'; rec.confirmedAt=now(); rec.updatedAt=now(); delete rec.confirmTokenHash; delete rec.confirmTokenExp; save();
+  rec.status='confirmed'; rec.confirmedAt=now(); rec.updatedAt=now(); delete rec.confirmTokenHash; delete rec.confirmTokenExp;
+  if (emailConfig().configured) {
+    const manager=await sendEmail(EMAIL_FROM,'OM Home adesione strutture confermata',
+      'Adesione OM Home confermata (double opt-in completato)\nStruttura: '+rec.structureName+'\nTipo: '+rec.structureType+'\nCittà: '+rec.city+'\nEmail: '+rec.email+(rec.phone?'\nTelefono: '+rec.phone:'')+'\nConsenso registrato: '+rec.marketingConsentAt+'\nConferma: '+rec.confirmedAt+'\nVersione consenso: '+rec.marketingConsentVersion);
+    rec.managerConfirmationNotificationDelivery=manager.sent?'sent':'failed'; if(manager.sent) rec.managerConfirmationNotifiedAt=now();
+  }
+  save();
   return { ok:true, status:'confirmed', message:'Consenso confermato: grazie, la tua struttura è iscritta alle comunicazioni OM HOME.' };
 }
 function unsubscribeStructureOptIn(token) {
@@ -1822,7 +1831,7 @@ async function handle(req, res, u) {
     }
     if (p === '/api/strutture/confirm' && req.method === 'POST') {
       if (rateLimited(req, 'structure-confirm', 20)) { json(429, { error: 'Troppi tentativi, riprova più tardi.' }); return true; }
-      const r = confirmStructureOptIn((await readBody(req)).token);
+      const r = await confirmStructureOptIn((await readBody(req)).token);
       json(r.error ? 400 : 200, r); return true;
     }
     if (p === '/api/strutture/unsubscribe' && req.method === 'POST') {

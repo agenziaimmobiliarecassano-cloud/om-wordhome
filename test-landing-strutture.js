@@ -25,7 +25,7 @@ async function wait(base){for(let i=0;i<80;i++){try{const r=await fetch(base+'/a
   // header name may differ; fallback inspected below if needed
   if(r.status!==200){r=await req(base,'GET','/api/admin/strutture/opt-in',null,{authorization:'Bearer admin-test-strutture'})}
   ok('admin vede un solo pending senza token hash',r.status===200&&r.j.count===1&&r.j.pending===1&&!JSON.stringify(r.j).includes('TokenHash'));
-  for(let i=0;i<40&&!fs.existsSync(data);i++)await new Promise(r=>setTimeout(r,100));const stored=JSON.parse(fs.readFileSync(data,'utf8'));ok('store pending con consenso versionato e token solo hash',stored.structureOptIns.length===1&&stored.structureOptIns[0].status==='pending'&&stored.structureOptIns[0].marketingConsentVersion&&stored.structureOptIns[0].confirmTokenHash.length===64);
+  for(let i=0;i<200&&!fs.existsSync(data);i++)await new Promise(r=>setTimeout(r,100));const stored=JSON.parse(fs.readFileSync(data,'utf8'));ok('store pending con consenso versionato e token solo hash',stored.structureOptIns.length===1&&stored.structureOptIns[0].status==='pending'&&stored.structureOptIns[0].marketingConsentVersion&&stored.structureOptIns[0].confirmTokenHash.length===64);
   r=await req(base,'POST','/api/strutture/confirm',{token:'x'.repeat(64)});ok('token conferma invalido respinto',r.status===400);
   r=await req(base,'GET','/strutture/conferma?token='+'a'.repeat(64));ok('pagina conferma noindex',r.status===200&&r.tx.includes('noindex'));
   console.log('LANDING STRUTTURE PASS',pass);
@@ -33,8 +33,8 @@ async function wait(base){for(let i=0;i<80;i++){try{const r=await fetch(base+'/a
 })().catch(e=>{console.error(e);process.exit(1)});
 // Double opt-in con email configurata: fake server locale, nessuna email reale.
 (async()=>{
- const http=require('http');let mail=null;
- const fake=http.createServer((req,res)=>{let b='';req.on('data',c=>b+=c);req.on('end',()=>{mail=JSON.parse(b);res.writeHead(200,{'content-type':'application/json'});res.end('{}')})});
+ const http=require('http');let mail=null,mails=[];
+ const fake=http.createServer((req,res)=>{let b='';req.on('data',c=>b+=c);req.on('end',()=>{mail=JSON.parse(b);mails.push(mail);res.writeHead(200,{'content-type':'application/json'});res.end('{}')})});
  await new Promise(r=>fake.listen(3399,'127.0.0.1',r));
  const dir=fs.mkdtempSync(path.join(os.tmpdir(),'om-strutture-mail-')),data=path.join(dir,'data.json'),port=3398,base='http://127.0.0.1:'+port;
  const env={...process.env,PORT:String(port),OM_DATA_FILE:data,SUPABASE_URL:'',SUPABASE_SERVICE_KEY:'',OM_EMAIL_PROVIDER:'generic',OM_EMAIL_API_URL:'http://127.0.0.1:3399/email',OM_EMAIL_API_KEY:'test-locale',OM_EMAIL_FROM:'info@omhome.it',OM_PUBLIC_URL:base,BRAVE_API_KEY:'',TAVILY_API_KEY:'',EXA_API_KEY:''};
@@ -42,11 +42,11 @@ async function wait(base){for(let i=0;i<80;i++){try{const r=await fetch(base+'/a
  try{
   await wait(base);
   let r=await req(base,'POST','/api/strutture/opt-in',{structureName:'Hotel Test',structureType:'hotel',city:'Milano',email:'hotel.test@example.it',privacyAck:true,marketingConsent:true});
-  ok('email configurata invia conferma',r.status===201&&r.j.emailDelivery==='sent'&&mail&&mail.to==='hotel.test@example.it');
-  const confirm=(mail.text.match(/\/strutture\/conferma\?token=([a-f0-9]{64})/)||[])[1];
+  ok('email configurata invia conferma',r.status===201&&r.j.emailDelivery==='sent'&&mails.some(m=>m.to==='hotel.test@example.it')&&mails.some(m=>m.to==='info@omhome.it'));
+  mail=mails.find(m=>m.to==='hotel.test@example.it');const confirm=(mail.text.match(/\/strutture\/conferma\?token=([a-f0-9]{64})/)||[])[1];
   const unsub=(mail.text.match(/\/strutture\/disiscrizione\?token=([a-f0-9]{64})/)||[])[1];
   ok('link conferma e disiscrizione presenti',!!confirm&&!!unsub);
-  r=await req(base,'POST','/api/strutture/confirm',{token:confirm});ok('double opt-in conferma',r.status===200&&r.j.status==='confirmed');
+  r=await req(base,'POST','/api/strutture/confirm',{token:confirm});ok('double opt-in conferma e notifica gestore',r.status===200&&r.j.status==='confirmed'&&mails.filter(m=>m.to==='info@omhome.it').length>=2);
   r=await req(base,'POST','/api/strutture/unsubscribe',{token:unsub});ok('revoca consenso',r.status===200&&r.j.status==='unsubscribed');
   console.log('DOUBLE OPT-IN PASS');
  }finally{child.kill('SIGTERM');fake.close();fs.rmSync(dir,{recursive:true,force:true})}

@@ -108,7 +108,7 @@ function assertSenderMail(label, mail, toEmail) {
     eq('opt-in strutture creato pending', r.status, 201);
     eq('opt-in emailConfigured Sender', r.j.emailConfigured, true);
     eq('opt-in conferma inviata via Sender fake', r.j.emailDelivery, 'sent');
-    eq('una email Sender catturata', mails.length, 1);
+    eq('conferma utente e notifica gestore Sender catturate', mails.length, 2);
     eq('POST al path Sender', mails[0].method + ' ' + mails[0].url, 'POST /v2/message/send');
     assertSenderMail('conferma strutture', mails[0], 'hotel.sender@example.it');
     ok('link conferma in text', /\/strutture\/conferma\?token=[a-f0-9]{64}/.test(mails[0].body.text));
