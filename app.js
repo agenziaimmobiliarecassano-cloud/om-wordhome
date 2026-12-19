@@ -6,6 +6,8 @@
 // utile per test locali ma NON per utenti reali: Render gratuito azzera memoria e disco.
 const crypto = require('crypto');
 const fs = require('fs');
+const net = require('net');
+const tls = require('tls');
 const M14 = require('./macro14-core');
 const MASTER = require('./master-assoluto-core'); // Master Assoluto staging: filtri/geografia dichiarati
 const GEO = require('./geo'); // Geolocalizzazione B&B: Photon/OpenStreetMap, budget zero
@@ -265,6 +267,11 @@ const EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/;
 // - Brevo (OM_EMAIL_PROVIDER=brevo oppure OM_EMAIL_API_URL su brevo.com):
 //   POST https://api.brevo.com/v3/smtp/email, header api-key, body
 //   {sender:{email},to:[{email}],subject,textContent}.
+// - Register.it SMTP autenticato (OM_EMAIL_PROVIDER=register|register-smtp|smtp):
+//   authsmtp.securemail.pro:465 SSL, AUTH LOGIN con OM_SMTP_USER (casella
+//   completa) e OM_SMTP_PASSWORD, entrambi solo da env Render. Host/porta
+//   sovrascrivibili con OM_SMTP_HOST/OM_SMTP_PORT; OM_SMTP_SECURE=false è
+//   accettato solo verso 127.0.0.1 per i test locali, mai in produzione.
 // - Fallback generico esistente: OM_EMAIL_API_URL endpoint POST JSON
 //   {from,to,subject,text} con Authorization Bearer + x-api-key.
 // OM_EMAIL_API_KEY, OM_EMAIL_FROM (per Sender obbligatoria e uguale
@@ -283,17 +290,28 @@ function emailConfig() {
   const providerEnv = norm(process.env.OM_EMAIL_PROVIDER || '');
   const localUrl = /^http:\/\/127\.0\.0\.1:\d+\/[^\s]*$/.test(url);
   const urlOk = /^https:\/\/[^\s]+$/.test(url) || localUrl;
-  const sender = providerEnv === 'sender' || /^api\.sender\.net([/?#]|$)/i.test(url.replace(/^https?:\/\//i, ''));
-  const brevo = !sender && (providerEnv === 'brevo' || /(^|\.)brevo\.com([/?#]|$)/i.test(url.replace(/^https?:\/\//i, '')));
+  const register = ['register','register-smtp','smtp'].includes(providerEnv);
+  const sender = !register && (providerEnv === 'sender' || /^api\.sender\.net([/?#]|$)/i.test(url.replace(/^https?:\/\//i, '')));
+  const brevo = !register && !sender && (providerEnv === 'brevo' || /(^|\.)brevo\.com([/?#]|$)/i.test(url.replace(/^https?:\/\//i, '')));
   // Sender/Brevo: endpoint canonico; l'URL locale resta solo per i test con
   // finto server su 127.0.0.1. Provider senza URL usa l'endpoint canonico.
   const endpoint = sender ? (localUrl ? url : SENDER_API_URL) : brevo ? (localUrl ? url : BREVO_API_URL) : url;
   const endpointOk = sender || brevo ? true : urlOk;
-  const fromOk = sender ? fromEnv === EMAIL_FROM : (!fromEnv || fromEnv === EMAIL_FROM);
+  const fromOk = (sender || register) ? fromEnv === EMAIL_FROM : (!fromEnv || fromEnv === EMAIL_FROM);
+  const smtpHost = (process.env.OM_SMTP_HOST || 'authsmtp.securemail.pro').trim();
+  const smtpPort = parseInt(process.env.OM_SMTP_PORT || '465', 10);
+  const smtpUser = norm(process.env.OM_SMTP_USER || '');
+  const smtpPassword = process.env.OM_SMTP_PASSWORD || '';
+  const smtpLocal = smtpHost === '127.0.0.1';
+  const smtpSecure = smtpLocal && norm(process.env.OM_SMTP_SECURE || '') === 'false' ? false : true;
+  const smtpOk = register && fromOk && smtpUser === EMAIL_FROM && !!smtpPassword &&
+    /^[a-z0-9.-]+$/i.test(smtpHost) && Number.isInteger(smtpPort) && smtpPort > 0 && smtpPort < 65536 &&
+    (smtpSecure || smtpLocal);
   return {
-    configured: !!(endpointOk && key && fromOk),
-    provider: sender ? 'sender' : brevo ? 'brevo' : 'generic',
+    configured: register ? !!smtpOk : !!(endpointOk && key && fromOk),
+    provider: register ? 'register-smtp' : sender ? 'sender' : brevo ? 'brevo' : 'generic',
     from: EMAIL_FROM, fromName: EMAIL_FROM_NAME, url: endpoint, key,
+    smtp: { host: smtpHost, port: smtpPort, secure: smtpSecure, user: smtpUser, password: smtpPassword },
   };
 }
 const emailHtml = text => '<!doctype html><html lang="it"><body><p>' +
@@ -304,10 +322,80 @@ const publicBase = () => {
   const b = (process.env.OM_PUBLIC_URL || '').trim().replace(/\/+$/, '');
   return /^https:\/\/[^\s]+$/.test(b) || /^http:\/\/127\.0\.0\.1:\d+$/.test(b) ? b : 'https://omhome.it';
 };
+
+// Client SMTP minimale (nessuna dipendenza): TLS implicito porta 465,
+// AUTH LOGIN, un solo destinatario, MIME text+html. Mai loggare credenziali.
+function smtpSend(cfg, to, subject, text) {
+  return new Promise((resolve, reject) => {
+    if (!EMAIL_RE.test(to) || /[\r\n]/.test(to + subject)) return reject(new Error('smtp destinatario/oggetto non validi'));
+    const boundary = 'om-' + crypto.randomBytes(12).toString('hex');
+    const enc = v => '=?UTF-8?B?' + Buffer.from(String(v), 'utf8').toString('base64') + '?=';
+    const b64 = v => Buffer.from(String(v), 'utf8').toString('base64').replace(/(.{76})/g, '$1\r\n');
+    const message = [
+      'From: ' + enc(cfg.fromName) + ' <' + cfg.from + '>',
+      'To: <' + to + '>',
+      'Subject: ' + enc(subject),
+      'Date: ' + new Date().toUTCString(),
+      'Message-ID: <' + crypto.randomBytes(16).toString('hex') + '@omhome.it>',
+      'MIME-Version: 1.0',
+      'Content-Type: multipart/alternative; boundary="' + boundary + '"',
+      '',
+      '--' + boundary,
+      'Content-Type: text/plain; charset=UTF-8',
+      'Content-Transfer-Encoding: base64',
+      '',
+      b64(text),
+      '--' + boundary,
+      'Content-Type: text/html; charset=UTF-8',
+      'Content-Transfer-Encoding: base64',
+      '',
+      b64(emailHtml(text)),
+      '--' + boundary + '--',
+      '',
+    ].join('\r\n').replace(/\r\n\./g, '\r\n..');
+    const steps = [
+      { expect: 220, send: 'EHLO omhome.it' },
+      { expect: 250, send: 'AUTH LOGIN' },
+      { expect: 334, send: Buffer.from(cfg.smtp.user).toString('base64') },
+      { expect: 334, send: Buffer.from(cfg.smtp.password).toString('base64') },
+      { expect: 235, send: 'MAIL FROM:<' + cfg.from + '>' },
+      { expect: 250, send: 'RCPT TO:<' + to + '>' },
+      { expect: 250, send: 'DATA' },
+      { expect: 354, send: message + '\r\n.' },
+      { expect: 250, send: 'QUIT' },
+      { expect: 221, send: null },
+    ];
+    let i = 0, buffer = '', done = false;
+    const socket = cfg.smtp.secure
+      ? tls.connect({ host: cfg.smtp.host, port: cfg.smtp.port, servername: cfg.smtp.host, timeout: 15000 })
+      : net.connect({ host: cfg.smtp.host, port: cfg.smtp.port, timeout: 15000 });
+    const fail = e => { if (!done) { done = true; socket.destroy(); reject(e); } };
+    socket.setEncoding('utf8');
+    socket.on('timeout', () => fail(new Error('smtp timeout')));
+    socket.on('error', fail);
+    socket.on('data', chunk => {
+      buffer += chunk;
+      let m;
+      while ((m = buffer.match(/^(\d{3})([ -])([^\r\n]*)\r\n/))) {
+        buffer = buffer.slice(m[0].length);
+        if (m[2] === '-') continue; // risposta multilinea
+        const code = parseInt(m[1], 10), step = steps[i];
+        if (!step || code !== step.expect) return fail(new Error('smtp risposta ' + code));
+        i++;
+        if (step.send == null) { done = true; socket.end(); return resolve(true); }
+        socket.write(step.send + '\r\n');
+      }
+    });
+  });
+}
 async function sendEmail(to, subject, text) {
   const cfg = emailConfig();
   if (!cfg.configured) return { sent: false, configured: false, from: cfg.from, message: 'La comunicazione via email sarà disponibile quando il servizio sarà attivato.' };
   try {
+    if (cfg.provider === 'register-smtp') {
+      await smtpSend(cfg, to, subject, text);
+      return { sent: true, configured: true, from: cfg.from, message: 'Email inviata da ' + cfg.from + '.' };
+    }
     const sender = cfg.provider === 'sender';
     const brevo = cfg.provider === 'brevo';
     const r = await fetch(cfg.url, {
