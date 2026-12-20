@@ -7,7 +7,7 @@ ok(home.includes('<title>OMHOME — Case in vendita e affitto nel mondo</title>'
 ok(home.includes('"name":"OMHOME"')&&!/OM (Home|Word|World)/.test(home),'schema name OMHOME only');
 ok(home.includes('rel="canonical" href="https://omhome.it/"'),'home canonical');
 ok(!home.includes('noindex'),'home no noindex');
-ok(server.includes("STATIC_LASTMOD='2026-12-19'"),'sitemap static lastmod');
+ok(server.includes("STATIC_LASTMOD='2026-12-20'"),'sitemap static lastmod');
 ok(server.includes("reqHost.endsWith('.onrender.com')"),'onrender canonical redirect');
 ok(server.includes("u.pathname.replace(/\\/+$/,'')"),'trailing slash redirect');
 const {sitemapXml}=require('./server.js');
