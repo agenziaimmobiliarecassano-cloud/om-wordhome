@@ -171,8 +171,10 @@
     if ($(prefix + 'Auth')) $(prefix + 'Auth').onclick = modalAuthToggle;
   }
   const AUTH_SUB = 'Crea il tuo account gratis o accedi: pubblichi annunci, salvi la scheda di ricerca e ricevi avvisi sugli immobili adatti a te.';
+  let omSavedScrollY=null;
   function openAuth(mode, opts) {
     const ov = $('authOverlay'); if (!ov) return;
+    if(!ov.classList.contains('open')) omSavedScrollY=window.scrollY;
     const reg = mode !== 'login';
     // Un'apertura generica (tasti in testata) non cancella un Vendi in corso:
     // dopo la registrazione si va comunque alla scheda. Chiude = abbandona.
@@ -202,15 +204,16 @@
     if (abandon !== false) pendingSell = false; // chiusura volontaria: niente riapertura a sorpresa
     saveSellFlow();
     if (wasOpen && abandon !== false) popModalHistory(fromPop);
+    if (wasOpen && omSavedScrollY!=null && abandon!==false) { const y=omSavedScrollY; omSavedScrollY=null; requestAnimationFrame(()=>window.scrollTo(0,y)); }
   }
   function closeAuthHome() { closeAuth(); goHome(); }
   function initAuthModal() {
     if (!$('authOverlay')) return;
-    $('authClose').onclick = closeAuthHome;
+    $('authClose').onclick = function(){closeAuth()};
     if ($('authHome')) $('authHome').onclick = closeAuthHome;
     initModalNav('auth'); renderHeaderAuth();
-    $('authOverlay').addEventListener('click', e => { if (e.target === $('authOverlay')) closeAuthHome(); });
-    document.addEventListener('keydown', e => { if (e.key === 'Escape' && $('authOverlay').classList.contains('open') && !($('publishOverlay') && $('publishOverlay').classList.contains('open'))) closeAuthHome(); });
+    $('authOverlay').addEventListener('click', e => { if (e.target === $('authOverlay')) closeAuth(); });
+    document.addEventListener('keydown', e => { if (e.key === 'Escape' && $('authOverlay').classList.contains('open') && !($('publishOverlay') && $('publishOverlay').classList.contains('open'))) closeAuth(); });
     $('tabCrea').onclick = () => openAuth('register', { forSell: pendingSell });
     $('tabAccedi').onclick = () => openAuth('login', { forSell: pendingSell });
     document.querySelectorAll('[data-auth-switch]').forEach(b => b.onclick = () => openAuth(b.dataset.authSwitch, { forSell: pendingSell }));
@@ -277,7 +280,7 @@
   function openPublish(operation, opts) {
     opts = opts || {};
     const op = operation || sellFlow.publishOp || 'vendita';
-    const role = opts.role || sellFlow.publishRole || (op === 'soggiorno' ? 'host' : 'privato');
+    const role = opts.role || (operation ? (op === 'soggiorno' ? 'host' : 'privato') : (sellFlow.publishRole || (op === 'soggiorno' ? 'host' : 'privato')));
     sellFlow.publishOp = op; sellFlow.publishRole = role;
     if (!token) { pendingSell = true; saveSellFlow(); openAuth('register', { forSell: true }); return false; }
     if (!user) { // token presente ma profilo non ancora caricato (ricarica)
@@ -1444,7 +1447,7 @@
     else if(action==='clear-services'){document.querySelectorAll('#stAmenities input:checked').forEach(x=>x.checked=false);}
     loadStays();
   }
-  async function loadStays() {
+  async function loadStays(opts) { const omScroll=!!(opts&&opts.scroll);
     const box = $('omStays'), head = $('omStaysHead'); if (!box) return;
     const city = $('stCity').value.trim();
     const adults = parseInt(($('stAdults') || {}).value) || 2, children = parseInt(($('stChildren') || {}).value) || 0;
@@ -1470,7 +1473,7 @@
     if (checkIn && checkOut) { q.set('checkIn', checkIn); q.set('checkOut', checkOut); }
     if (head) head.innerHTML = '<div class="load"><i></i></div><p class="lead">OM confronta soggiorni OM, Airbnb, Booking, Vrbo e altri portali' +
       (city ? ' a <b>' + esc(city) + '</b>' : '') + '…</p>';
-    box.innerHTML = ''; if (head) head.scrollIntoView({ behavior: 'smooth', block: 'start' });
+    box.innerHTML = ''; if (omScroll && head) head.scrollIntoView({ behavior: 'smooth', block: 'start' });
     try {
       const d = await api('/api/stays?' + q, { signal: AbortSignal.timeout ? AbortSignal.timeout(60000) : undefined });
       const nights = d.nights || 0;
@@ -1494,7 +1497,7 @@
       box.querySelectorAll('[data-stay-alt]').forEach(b=>b.onclick=()=>applyStayAlternative(b.dataset.stayAlt));
       bindCards(box);
     } catch (e) {
-      if (head) { head.innerHTML = '<p class="lead"><b>Ricerca soggiorni non riuscita:</b> ' + esc(e.message) + ' Riprova tra poco.</p>'; head.scrollIntoView({ behavior: 'smooth', block: 'start' }); }
+      if (head) { head.innerHTML = '<p class="lead"><b>Ricerca soggiorni non riuscita:</b> ' + esc(e.message) + ' Riprova tra poco.</p>'; if (omScroll) head.scrollIntoView({ behavior: 'smooth', block: 'start' }); }
       box.innerHTML = '<p class="lead"><b>Ricerca soggiorni non riuscita:</b> ' + esc(e.message) + ' Riprova tra poco.</p>';
     }
   }
@@ -1522,7 +1525,7 @@
   }
   function runStaySearch() {
     if (!validateStaySearch()) return false;
-    loadStays(); // loadStays scorre ai risultati, mai indietro al pannello
+    loadStays({scroll:true}); // scroll solo su azione utente
     return true;
   }
   const sf = $('omStayForm');
@@ -1605,7 +1608,7 @@
     try { const r = await api('/api/team/accept', { method: 'POST', body: { token: t } }); alert(r.note); history.replaceState(null, '', location.pathname); }
     catch (e) { alert(e.message); }
   })();
-  renderAccount(); loadListings(); loadStays(); loadAgencies();
+  renderAccount(); (function(){var done=false;function go(){if(done)return;done=true;loadListings();loadStays();loadAgencies();} if('requestIdleCallback' in window)requestIdleCallback(go,{timeout:2500});else setTimeout(go,600);})();
   (async () => {
     localStorage.removeItem('omToken'); // Bearer legacy rimosso: solo cookie HttpOnly
     try {
