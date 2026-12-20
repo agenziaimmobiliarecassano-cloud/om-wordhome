@@ -2095,7 +2095,7 @@ $('b').onclick=load;if($('t').value)load();
   fs.createReadStream(path.join(__dirname,'icon-192.png')).pipe(res);return;
  }
 
- if(['host','co-host','experiences','luxury','fonti','bb-partner','bb-business','come-funziona','faq','contatti','segnala-annuncio','chi-siamo','blog','blog/prezzi-case-molfetta-come-leggerli','blog/pubblicare-bnb-italia-cin','stato','host','co-host','experiences','luxury','fonti','bb-partner','bb-business','case-in-affitto'].includes(u.pathname.slice(1))){
+ if(['host','co-host','experiences','luxury','fonti','bb-partner','bb-business','come-funziona','faq','contatti','segnala-annuncio','chi-siamo','blog','blog/prezzi-case-molfetta-come-leggerli','blog/pubblicare-bnb-italia-cin','stato','host','co-host','experiences','luxury','fonti','bb-partner','bb-business','case-in-vendita','case-in-affitto','appartamenti-in-vendita','ville-in-vendita','immobili-commerciali','terreni-in-vendita','investimenti-immobiliari','bnb-e-soggiorni','case-vacanza','pubblica-annuncio-immobiliare','agenzie-immobiliari','valutazione-immobile'].includes(u.pathname.slice(1))){
   const slug=u.pathname.slice(1);
   // Conteggi fonti SEMPRE dal registro (mai hardcoded): /fonti, /stato e
   // /come-funziona non devono mostrare totali vecchi dopo un'espansione.
