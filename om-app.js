@@ -194,7 +194,7 @@
     $('tabCrea').setAttribute('aria-selected', String(reg && !forgot && !reset)); $('tabAccedi').setAttribute('aria-selected', String(!reg && !forgot && !reset));
     $('authTitle').textContent = reset ? 'Nuova password OM' : forgot ? 'Password dimenticata' : reg ? 'Crea il tuo account OM' : 'Accedi a OM';
     ov.classList.add('open'); document.body.style.overflow = 'hidden'; pushModalHistory('auth'); renderHeaderAuth();
-    setTimeout(() => { const f = $(reset ? 'mRsPw' : forgot ? 'mFgEmail' : reg ? 'mRgName' : 'mLiEmail'); if (f) f.focus(); }, 50);
+    setTimeout(() => { const f = $(reset ? 'mRsPw' : forgot ? 'mFgEmail' : reg ? 'mRgName' : 'mLiEmail'); if (f) f.focus({preventScroll:true}); window.scrollTo(0,omSavedScrollY||0); }, 50);
   }
   function closeAuth(abandon, fromPop) {
     const ov = $('authOverlay'); const wasOpen = !!(ov && ov.classList.contains('open'));
@@ -204,7 +204,7 @@
     if (abandon !== false) pendingSell = false; // chiusura volontaria: niente riapertura a sorpresa
     saveSellFlow();
     if (wasOpen && abandon !== false) popModalHistory(fromPop);
-    if (wasOpen && omSavedScrollY!=null && abandon!==false) { const y=omSavedScrollY; omSavedScrollY=null; requestAnimationFrame(()=>window.scrollTo(0,y)); }
+    if (wasOpen && omSavedScrollY!=null && abandon!==false) { const y=omSavedScrollY; omSavedScrollY=null; requestAnimationFrame(()=>{document.documentElement.scrollLeft=0;document.body.scrollLeft=0;window.scrollTo(0,y)}); }
   }
   function closeAuthHome() { closeAuth(); goHome(); }
   function initAuthModal() {

@@ -172,3 +172,13 @@ footer{background:var(--v6-graphite);color:#d7dae0}
   .hero{border-left-width:4px}
   .division,.card,.tile,.destCard,.city{border-radius:120px 120px 20px 20px}
 }
+
+/* PATCH definitiva mobile 2026-12-20 */
+@media(max-width:700px){
+ body::before{display:none}
+ .topbar .logo{padding:12px 14px 4px;line-height:1.05;overflow:visible}
+ .division,.card,.tile,.destCard,.city{border-radius:56px 56px 20px 20px}
+ .division{padding:42px 18px 20px}
+ .division h3{overflow-wrap:anywhere}
+ .hero{border-left-width:0}
+}

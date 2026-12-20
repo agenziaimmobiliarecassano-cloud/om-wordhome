@@ -260,6 +260,26 @@ section[id],article[id],form[id],#ricerca{scroll-margin-top:96px}
  .divisions{grid-template-columns:1fr}
  .division{padding:20px 16px}
 }
+
+/* PATCH definitiva mobile 2026-12-20: FAIL collaudo */
+.authOverlay{z-index:150!important;width:100dvw;max-width:100dvw;box-sizing:border-box}
+.authCard{min-width:0;max-width:100%}
+#cookieClose{z-index:2}
+@media(max-width:700px){
+ html,body{overflow-x:clip!important;width:100%;max-width:100%}
+ .authOverlay{left:0;right:0;padding:6px!important;align-items:flex-start!important;justify-content:center!important}
+ .authCard{width:calc(100dvw - 12px)!important;max-width:calc(100dvw - 12px)!important;margin:0 auto;overflow-x:hidden!important}
+ .modalTop{margin:-18px -14px 14px!important;top:-18px!important}
+ .cookieBanner{max-height:52dvh!important;padding:14px!important}
+ #cookieClose{position:sticky!important;float:right;top:0;margin:-4px -4px 6px 10px}
+ .cookieBanner .acts{clear:both}
+ #omAssistant{left:auto!important;right:10px!important;bottom:calc(10px + env(safe-area-inset-bottom))!important;width:auto!important;align-items:flex-end!important}
+ #omAssistant #asstBtn{width:52px;height:52px;min-height:52px;padding:0!important;border-radius:50%!important;font-size:22px!important;line-height:1;overflow:hidden;white-space:nowrap}
+ #omAssistant.omAsstOpen{left:10px!important;right:10px!important;width:auto!important;align-items:stretch!important}
+ #omAssistant.omAsstOpen #asstPanel{width:auto!important;max-width:none!important;max-height:62dvh!important}
+ #omAssistant.omAsstOpen #asstBtn{align-self:flex-end}
+ body:has(.authOverlay.open) #omAssistant,body:has(.authOverlay.open) .cookieBanner{display:none!important}
+}
 </style><link rel="stylesheet" href="/master-assoluto.css?v=20261217-v6-filo-rosso"></head><body><a class="skipLink" href="#main" data-i18n="skip">Salta al contenuto</a>
 <header class="topbar"><div class="bar">
 <a class="logo" href="#ricerca" aria-label="OM — Torna alla home">O<b>M</b><small>si pronuncia home</small></a><button class="menuBtn" id="menuBtn" type="button" aria-expanded="false">☰ Menu</button>
@@ -886,7 +906,7 @@ document.getElementById('oppBtn').onclick=async()=>{const o=document.getElementB
   o.innerHTML='<b>Base:</b> '+esc(d.basis.basisText)+'<br>Mediana prezzo '+fmtE(d.basis.medianPrice)+' · mediana €/mq '+fmtNum(d.basis.medianEurMq)+'<ol>'+d.opportunities.slice(0,5).map(x=>'<li><b>'+x.score+'/100</b> <a href="'+esc(x.url)+'" target="_blank" rel="noopener">'+esc(x.title)+'</a> · '+fmtE(x.price)+(x.eurMq?' · '+fmtNum(x.eurMq)+' €/mq':'')+' · prezzo '+x.priceDiscountVsMedianPct+'% vs mediana'+(x.eurMqDiscountVsMedianPct!=null?' · €/mq '+x.eurMqDiscountVsMedianPct+'% vs mediana':'')+'</li>').join('')+'</ol>';}
  catch(err){o.textContent='Analisi non riuscita, riprova.'}};
 const asstPanel=document.getElementById('asstPanel'),asstBtn=document.getElementById('asstBtn');
-function omSetAssistant(open,focusBack=true){asstPanel.hidden=!open;asstBtn.setAttribute('aria-expanded',String(open));if(open)document.getElementById('asstQ').focus();else if(focusBack)asstBtn.focus()}
+function omSetAssistant(open,focusBack=true){asstPanel.hidden=!open;asstBtn.setAttribute('aria-expanded',String(open));document.getElementById('omAssistant').classList.toggle('omAsstOpen',open);if(open)document.getElementById('asstQ').focus({preventScroll:true});else if(focusBack)asstBtn.focus({preventScroll:true})}
 asstBtn.onclick=()=>omSetAssistant(asstPanel.hidden);
 document.getElementById('asstClose').onclick=()=>omSetAssistant(false);
 document.addEventListener('keydown',e=>{if(e.key==='Escape'&&!asstPanel.hidden)omSetAssistant(false)});
@@ -1108,7 +1128,8 @@ document.querySelectorAll('.pwToggle').forEach(function(b){b.addEventListener('c
  const COOKIE_MSGS={analytics:'✅ Scelta salvata: Google Analytics 4 attivo per misurare visite e interazioni.',technical:'✅ Scelta salvata: accetti solo cookie/memoria tecnici necessari. Nessuna profilazione attivata.', 'reject-non-technical':'🚫 Scelta salvata: rifiuti i cookie non tecnici. OM continua a funzionare con la sola memoria tecnica necessaria.'};
  function showChoice(){let v='';try{v=localStorage.getItem('omCookieChoice')||''}catch(e){} if(banner)banner.hidden=!!v; if(out)out.textContent=v?COOKIE_MSGS[v]||'':'';}
  function choose(v){try{localStorage.setItem('omCookieChoice',v)}catch(e){} if(v==='analytics'&&window.omLoadGA4)window.omLoadGA4(); const msg=document.getElementById('cookieChoiceMsg');if(msg)msg.textContent=COOKIE_MSGS[v]||'';if(out)out.textContent=COOKIE_MSGS[v]||'';if(banner)banner.hidden=true;}
- const bt=document.getElementById('cookieTechnical'),br=document.getElementById('cookieReject'),ro=document.getElementById('cookieReopen'),ba=document.getElementById('cookieAnalytics');
+ const bt=document.getElementById('cookieTechnical'),br=document.getElementById('cookieReject'),ro=document.getElementById('cookieReopen'),ba=document.getElementById('cookieAnalytics'),bc=document.getElementById('cookieClose');
+ if(bc)bc.onclick=()=>choose('technical'); document.addEventListener('keydown',e=>{if(e.key==='Escape'&&banner&&!banner.hidden)choose('technical')});
  if(ba)ba.onclick=()=>choose('analytics'); if(bt)bt.onclick=()=>choose('technical'); if(br)br.onclick=()=>choose('reject-non-technical');
  if(ro)ro.onclick=()=>{try{localStorage.removeItem('omCookieChoice')}catch(e){} const bt2=document.getElementById('cookieTechnical'),br2=document.getElementById('cookieReject'),ba2=document.getElementById('cookieAnalytics');if(ba2){ba2.hidden=false;ba2.onclick=()=>choose('analytics')}if(bt2){bt2.hidden=false;bt2.textContent='Accetto solo tecnici';bt2.onclick=()=>choose('technical')}if(br2){br2.hidden=false;br2.onclick=()=>choose('reject-non-technical')} showChoice(); if(banner)banner.scrollIntoView({behavior:'smooth',block:'end'});};
  showChoice();
