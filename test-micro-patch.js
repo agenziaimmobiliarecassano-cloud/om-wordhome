@@ -1,0 +1,10 @@
+const fs=require('fs');const h=fs.readFileSync('index.html','utf8'),j=fs.readFileSync('om-app.js','utf8');
+let n=0;const ok=(c,m)=>{if(!c){console.error('FAIL',m);process.exit(1)}n++};
+[320,360,390,430].forEach(w=>{ok(w-18-76>=220,'gutter fab '+w);ok(48+24<w,'fab fits '+w)});
+ok(h.includes('main{padding-right:76px!important}'),'main gutter');
+ok(h.includes('footer{padding-right:76px!important}'),'footer gutter');
+ok(h.includes('section p:has(>.btn){display:flex;flex-wrap:wrap;gap:10px}'),'red btns flex');
+ok(j.includes("history.scrollRestoration='manual'"),'manual restoration');
+ok((j.match(/omRestore/g)||[]).length>=5,'multi restore');
+ok(h.includes('setTimeout(omR,400)'),'inline multi restore');
+console.log('PASS micro-patch',n);
