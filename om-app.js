@@ -174,7 +174,7 @@
   let omSavedScrollY=null;
   function openAuth(mode, opts) {
     const ov = $('authOverlay'); if (!ov) return;
-    if(!ov.classList.contains('open')) omSavedScrollY=window.scrollY;
+    if(!ov.classList.contains('open')) omSavedScrollY=(window.__omSavedScrollY!=null?window.__omSavedScrollY:window.scrollY);
     const reg = mode !== 'login';
     // Un'apertura generica (tasti in testata) non cancella un Vendi in corso:
     // dopo la registrazione si va comunque alla scheda. Chiude = abbandona.
@@ -194,9 +194,9 @@
     $('tabCrea').setAttribute('aria-selected', String(reg && !forgot && !reset)); $('tabAccedi').setAttribute('aria-selected', String(!reg && !forgot && !reset));
     $('authTitle').textContent = reset ? 'Nuova password OM' : forgot ? 'Password dimenticata' : reg ? 'Crea il tuo account OM' : 'Accedi a OM';
     ov.classList.add('open'); document.body.style.overflow = 'hidden'; pushModalHistory('auth'); renderHeaderAuth();
-    setTimeout(() => { const f = $(reset ? 'mRsPw' : forgot ? 'mFgEmail' : reg ? 'mRgName' : 'mLiEmail'); if (f) f.focus({preventScroll:true}); window.scrollTo(0,omSavedScrollY||0); }, 50);
+    setTimeout(() => { const f = $(reset ? 'mRsPw' : forgot ? 'mFgEmail' : reg ? 'mRgName' : 'mLiEmail'); if (f) f.focus({preventScroll:true}); }, 50);
   }
-  function closeAuth(abandon, fromPop) {
+  function closeAuth(abandon, fromPop, skipRestore) {
     const ov = $('authOverlay'); const wasOpen = !!(ov && ov.classList.contains('open'));
     if (ov) ov.classList.remove('open'); document.body.style.overflow = '';
     if (abandon !== false) saveAuthDraft();
@@ -204,9 +204,9 @@
     if (abandon !== false) pendingSell = false; // chiusura volontaria: niente riapertura a sorpresa
     saveSellFlow();
     if (wasOpen && abandon !== false) popModalHistory(fromPop);
-    if (wasOpen && omSavedScrollY!=null && abandon!==false) { const y=omSavedScrollY; omSavedScrollY=null; requestAnimationFrame(()=>{document.documentElement.scrollLeft=0;document.body.scrollLeft=0;window.scrollTo(0,y)}); }
+    const savedY=(omSavedScrollY!=null?omSavedScrollY:window.__omSavedScrollY); if (!skipRestore && savedY!=null && abandon!==false) { omSavedScrollY=null; window.__omSavedScrollY=null; requestAnimationFrame(()=>{document.documentElement.scrollLeft=0;document.body.scrollLeft=0;window.scrollTo(0,savedY)}); } else if (skipRestore) { omSavedScrollY=null; window.__omSavedScrollY=null; }
   }
-  function closeAuthHome() { closeAuth(); goHome(); }
+  function closeAuthHome() { closeAuth(undefined,false,true); goHome(); }
   function initAuthModal() {
     if (!$('authOverlay')) return;
     $('authClose').onclick = function(){closeAuth()};
@@ -373,7 +373,7 @@
     if ($('pbCountry')) $('pbCountry').addEventListener('input', syncPublishOp);
     watchDraft(SELL_FIELDS, saveSellDraft);
   }
-  window.omOpenAuth = openAuth;
+  window.omOpenAuth = openAuth; window.omCloseAuth = closeAuth; window.__omAppReady = true;
   window.omOpenSell = openSell;
   window.omOpenPublish = openPublish;
   window.omSaveSellDraft = saveSellDraft;

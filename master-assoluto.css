@@ -182,3 +182,18 @@ footer{background:var(--v6-graphite);color:#d7dae0}
  .division h3{overflow-wrap:anywhere}
  .hero{border-left-width:0}
 }
+
+/* PATCH mobile finale 2026-12-20: logo/card no clipping */
+.topbar .logo{border-radius:24px 24px 0 0;padding:10px 16px 4px;line-height:1.08;overflow:visible;box-sizing:border-box}
+.division,.card,.tile,.destCard,.city{border-radius:28px}
+.division{padding:30px 22px 22px}
+.division h3{overflow-wrap:anywhere}
+.tile img,.card img,.omcard img.ph,.city img,.destCard img{object-fit:cover;object-position:center}
+@media(max-width:700px){
+ body::before{display:none!important}
+ .hero{border-left:0!important}
+ .topbar .logo{padding:10px 14px 4px!important;border-radius:20px 20px 0 0}
+ .division,.card,.tile,.destCard,.city{border-radius:24px!important}
+ .division{padding:28px 18px 20px!important}
+ .tile img,.card img{width:100%;height:auto;aspect-ratio:3/2}
+}
