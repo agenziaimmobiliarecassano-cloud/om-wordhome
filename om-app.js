@@ -204,7 +204,7 @@
     if (abandon !== false) pendingSell = false; // chiusura volontaria: niente riapertura a sorpresa
     saveSellFlow();
     if (wasOpen && abandon !== false) popModalHistory(fromPop);
-    const savedY=(omSavedScrollY!=null?omSavedScrollY:window.__omSavedScrollY); if (!skipRestore && savedY!=null && abandon!==false) { omSavedScrollY=null; window.__omSavedScrollY=null; try{history.scrollRestoration='manual'}catch(e){} const omRestore=()=>{document.documentElement.scrollLeft=0;document.body.scrollLeft=0;window.scrollTo(0,savedY)}; omRestore(); requestAnimationFrame(omRestore); setTimeout(omRestore,60); setTimeout(omRestore,180); setTimeout(omRestore,400); } else if (skipRestore) { omSavedScrollY=null; window.__omSavedScrollY=null; }
+    const savedY=(omSavedScrollY!=null?omSavedScrollY:window.__omSavedScrollY); if (!skipRestore && savedY!=null && abandon!==false) { omSavedScrollY=null; window.__omSavedScrollY=null; try{history.scrollRestoration='manual'}catch(e){} const omRestore=()=>{document.documentElement.scrollLeft=0;document.body.scrollLeft=0;window.scrollTo({top:savedY,left:0,behavior:'instant'})}; omRestore(); requestAnimationFrame(omRestore); setTimeout(omRestore,60); setTimeout(omRestore,180); setTimeout(omRestore,400); } else if (skipRestore) { omSavedScrollY=null; window.__omSavedScrollY=null; }
   }
   function closeAuthHome() { closeAuth(undefined,false,true); goHome(); }
   function initAuthModal() {
