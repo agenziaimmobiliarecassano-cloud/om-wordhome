@@ -174,7 +174,7 @@
   let omSavedScrollY=null;
   function openAuth(mode, opts) {
     const ov = $('authOverlay'); if (!ov) return;
-    if(!ov.classList.contains('open')) omSavedScrollY=(window.__omSavedScrollY!=null?window.__omSavedScrollY:window.scrollY);
+    if(!ov.classList.contains('open')) omSavedScrollY=(window.__omPreAuthScrollY!=null?window.__omPreAuthScrollY:(window.__omSavedScrollY!=null?window.__omSavedScrollY:window.scrollY)); window.__omPreAuthScrollY=null;
     const reg = mode !== 'login';
     // Un'apertura generica (tasti in testata) non cancella un Vendi in corso:
     // dopo la registrazione si va comunque alla scheda. Chiude = abbandona.
