@@ -3,7 +3,7 @@ const html=fs.readFileSync('index.html','utf8'),css=fs.readFileSync('master-asso
 // causa B/C: regole devono stare in CSS esterno, non solo style inline senza nonce
 for(const r of ['main{padding-right:76px!important}','.hero .in{padding-right:76px!important}','#primi-operatori-home>p:last-child{display:flex!important;flex-direction:column!important','.topbar{position:sticky!important;top:0'])
   assert(css.includes(r),'manca in CSS esterno: '+r);
-assert(html.includes('master-assoluto.css?v=20261220-definitivo'),'cache-bust CSS');
+assert(html.includes('master-assoluto.css?v=20261220-rifiniture'),'cache-bust CSS');
 // geometria assistente: pulsante 48 + right 12 = zona 60 < gutter 76 a ogni larghezza
 for(const w of [320,360,390,430,540]) assert(w-76 < w-60 && 76>60,'overlap '+w);
 // causa A: cattura pre-click + uso in openAuth inline e om-app
