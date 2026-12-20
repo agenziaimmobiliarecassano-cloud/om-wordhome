@@ -108,7 +108,7 @@ function mergeIntoRegistry(existing, incoming) {
 async function sparql(query) {
   const url = 'https://query.wikidata.org/sparql?' + new URLSearchParams({ query, format: 'json' });
   const res = await fetch(url, {
-    headers: { 'user-agent': 'OM-WorldHome-source-catalog/1.0 (info@omhome.it)', accept: 'application/sparql-results+json' },
+    headers: { 'user-agent': 'OMHOME-source-catalog/1.0 (info@omhome.it)', accept: 'application/sparql-results+json' },
     signal: AbortSignal.timeout(90000)
   });
   if (!res.ok) throw new Error('Wikidata SPARQL HTTP ' + res.status);

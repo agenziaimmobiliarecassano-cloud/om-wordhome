@@ -58,7 +58,7 @@ async function providerGet(path) {
     try {
       let r;
       for (let attempt = 0; attempt < 2; attempt++) {
-        try { r = await doFetch(PROVIDER + path, { headers: { accept: 'application/json', 'user-agent': 'OM-WorldHome/1.0 (omhome.it)' }, signal: ctrl ? ctrl.signal : undefined }); break; }
+        try { r = await doFetch(PROVIDER + path, { headers: { accept: 'application/json', 'user-agent': 'OMHOME/1.0 (omhome.it)' }, signal: ctrl ? ctrl.signal : undefined }); break; }
         catch (e) { if (attempt === 1) throw e; await new Promise(res => setTimeout(res, 600)); }
       }
       if (!r || !r.ok) throw new Error('provider HTTP ' + (r && r.status));

@@ -1,4 +1,4 @@
-# OM WordHome — Master Audit
+# OMHOME — Master Audit
 
 Data: 2026-12-17 · Baseline live: `ccff94b` · Ambiente audit: locale, nessun push/deploy/pagamento/email.
 Checkpoint pre-modifiche: `~/workspace/om/checkpoints/checkpoint-pre-master-audit-20261217-0857.tgz`
