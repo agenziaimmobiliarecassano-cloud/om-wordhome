@@ -867,13 +867,17 @@ function sourceStateFor(http){return (http===401||http===403)?'auth':(http===402
 function fetchErrorState(e){return (e&&(e.name==='TimeoutError'||e.name==='AbortError'||/timeout|timed out|aborted/i.test(e.message||'')))?'timeout':'error'}
 async function fetchExternalItems(queries,opts){
  opts=opts||{};const maxQueries=Math.max(1,Math.min(12,opts.maxQueries||4)),numResults=opts.numResults||10;
+ const targetUsable=Math.max(0,Math.min(90,opts.targetUsable||0)),batchSize=Math.max(1,Math.min(maxQueries,opts.batchSize||maxQueries));
+ queries=[...new Map((queries||[]).map(x=>[norm(x),x])).values()].slice(0,maxQueries);
  const startedAt=Date.now(),deadlineMs=Math.max(1000,Math.min(30000,opts.deadlineMs||25000));let providerCalls=0;
  const remainingMs=()=>Math.max(250,deadlineMs-(Date.now()-startedAt));
  const providerTimeout=ms=>AbortSignal.timeout(Math.max(250,Math.min(ms,remainingMs())));
  const validator=typeof opts.validator==='function'?opts.validator:null;
  const doFetch=opts.fetchImpl||globalThis.fetch;
  const usable=items=>validator?items.filter(it=>{try{return !!validator(it)}catch(e){return false}}).length:items.length;
- const diag={sources:{},rawCount:0,keptCount:0,budget:{maxQueries,deadlineMs,providerCalls:0,elapsedMs:0}};
+ const diag={sources:{},rawCount:0,keptCount:0,budget:{maxQueries,deadlineMs,providerCalls:0,elapsedMs:0,targetUsable,batchSize,queriesUsed:0,stoppedEarly:false}};
+ const uniqueUsable=items=>{const seen=new Set();for(const it of items||[]){if(validator&&!usable([it]))continue;let k=it.url;try{const u=new URL(it.url);k=u.hostname+u.pathname}catch(e){}seen.add(k)}return seen.size};
+ const runBatches=async(runOne,itemsSoFar)=>{for(let i=0;i<queries.length;i+=batchSize){const batch=queries.slice(i,i+batchSize);diag.budget.queriesUsed=Math.max(diag.budget.queriesUsed,i+batch.length);await Promise.all(batch.map(runOne));if(targetUsable&&uniqueUsable(itemsSoFar())>=targetUsable&&i+batchSize<queries.length){diag.budget.stoppedEarly=true;break}}};
  const finishDiag=()=>{diag.budget.providerCalls=providerCalls;diag.budget.elapsedMs=Date.now()-startedAt;return diag};
  const all=[];
  const record=(name,state,raw,http)=>{const kept=usable(raw);
@@ -886,7 +890,7 @@ async function fetchExternalItems(queries,opts){
  if(!process.env.EXA_API_KEY){diag.sources.exa={state:'missing',rawCount:0,keptCount:0,http:0};setStatus('exa');}
  else{
   const items=[];let answered=false,http=0,errState='';
-  await Promise.all(queries.slice(0,maxQueries).map(async x=>{
+  await runBatches(async x=>{
    let q=x,domains=null;
    if(opts.includeDomains){domains=[...x.matchAll(/site:([a-z0-9.-]+)/gi)].map(m=>m[1].replace(/\/$/,''));if(domains.length)q=x.replace(/\s*\bOR\b\s*site:[a-z0-9.-]+/gi,'').replace(/\s*site:[a-z0-9.-]+/gi,'').replace(/\s+/g,' ').trim();else domains=null}
    // REGRESSIONE Master360: contents.summary NON è supportato da type:'lite'
@@ -904,7 +908,7 @@ async function fetchExternalItems(queries,opts){
     if(r.ok){answered=true;http=r.status;items.push(...parseExaResults(j))}
     else{http=r.status;errState=sourceStateFor(r.status)}
    }catch(e){errState=errState||fetchErrorState(e)}
-  }));
+  },()=>items);
   const kept=record('exa',answered?'answered':(errState||'error'),items,http);setStatus('exa');
   if(kept>0){finishDiag();lastExternalDiagnostics=diag;all.diagnostics=diag;return all}
  }
@@ -912,20 +916,20 @@ async function fetchExternalItems(queries,opts){
  if(!process.env.BRAVE_API_KEY){diag.sources.brave={state:'missing',rawCount:0,keptCount:0,http:0};setStatus('brave');}
  else{
   const items=[];let answered=false,http=0,errState='';
-  await Promise.all(queries.slice(0,maxQueries).map(async x=>{
+  await runBatches(async x=>{
    try{providerCalls++;const r=await doFetch('https://api.search.brave.com/res/v1/web/search?q='+encodeURIComponent(x)+'&count=20&extra_snippets=true',
      {headers:{accept:'application/json','x-subscription-token':process.env.BRAVE_API_KEY},signal:providerTimeout(10000)});
     const j=await r.json().catch(()=>({}));
     if(r.ok){answered=true;http=r.status;items.push(...parseBraveResults(j))}
     else{http=r.status;errState=sourceStateFor(r.status)}
    }catch(e){errState=errState||fetchErrorState(e)}
-  }));
+  },()=>items);
   const kept=record('brave',answered?'answered':(errState||'error'),items,http);setStatus('brave');
   if(kept>0){finishDiag();lastExternalDiagnostics=diag;all.diagnostics=diag;return all}
  }
  // 3) Bing RSS + Tavily insieme
  const bingItems=[],tavilyItems=[];let bingAnswered=false,bingHttp=0,bingErr='',tavilyAnswered=false,tavilyHttp=0,tavilyErr='';
- await Promise.all(queries.map(async(x,qi)=>{
+ await runBatches(async x=>{const qi=queries.indexOf(x);
   try{providerCalls++;const r=await doFetch('https://www.bing.com/search?format=rss&count=20&q='+encodeURIComponent(x),{headers:{'user-agent':'Mozilla/5.0'},signal:providerTimeout(8000)});
    bingHttp=r.status;const xml=await r.text();if(r.ok)bingAnswered=true;
    for(const m of xml.matchAll(/<item>([\s\S]*?)<\/item>/g)){const b=m[1],g=t=>dec((b.match(new RegExp('<'+t+'[^>]*>([\\s\\S]*?)</'+t+'>'))||[])[1]||'');bingItems.push({title:g('title'),url:g('link'),description:g('description')})}
@@ -935,7 +939,7 @@ async function fetchExternalItems(queries,opts){
    if(r.ok){tavilyAnswered=true;(j.results||[]).forEach(it=>tavilyItems.push({title:it.title,url:it.url,description:dec(it.content||'')}))}
    else tavilyErr=sourceStateFor(r.status);
   }catch(e){tavilyErr=tavilyErr||fetchErrorState(e)}}
- }));
+ },()=>[...new Map(bingItems.map(it=>[it.url+'|'+norm(it.title),it])).values(),...tavilyItems]);
  // Bing RSS restituisce spesso gli stessi 10 risultati generici per ogni
  // query (verificato live): dedupe grezzi per URL+titolo prima della
  // diagnostica, così rawCount non gonfia a 80 copie identiche.
@@ -1187,13 +1191,13 @@ async function search(q){
     &&/casa|immobil|appart|villa|property|home|house|apartment|vendita|affitto|sale|rent|prezzo|price|venta|alquiler|venda|asta|auction/i.test(it.title+' '+(it.description||''))
     &&isListing(it,city,country,{rent});
  }catch(e){return false}};
- let items=await fetchExternalItems(queries,{maxQueries:8,numResults:12,includeDomains:true,validator:usableListing,deadlineMs:25000});
+ let items=await fetchExternalItems(queries,{maxQueries:8,batchSize:2,targetUsable:30,numResults:12,includeDomains:true,validator:usableListing,deadlineMs:25000});
  let diag=items.diagnostics||externalDiagnostics();
  let fallbackUsed=false;
  const usableUniqueCount=list=>new Set((list||[]).filter(usableListing).map(it=>{try{const u=new URL(it.url);return u.hostname+u.pathname}catch(e){return it.url}})).size;
  if(usableUniqueCount(items)===0&&fallbackDomains.length){
   const fallbackQueries=fallbackDomains.map(queryForDomain);
-  const extra=await fetchExternalItems(fallbackQueries,{maxQueries:6,numResults:12,includeDomains:true,validator:usableListing,deadlineMs:18000});
+  const extra=await fetchExternalItems(fallbackQueries,{maxQueries:6,batchSize:2,targetUsable:20,numResults:12,includeDomains:true,validator:usableListing,deadlineMs:18000});
   if(extra.length){fallbackUsed=true;items=[...items,...extra];
    const extraDiag=extra.diagnostics||{};
    diag={...diag,rawCount:(diag.rawCount||0)+(extraDiag.rawCount||extra.length),keptCount:(diag.keptCount||0)+(extraDiag.keptCount||0),
@@ -1616,7 +1620,7 @@ function withStayParams(url,checkIn,checkOut,guests,party){
   return u.toString();
  }catch(e){return url}
 }
-const fetchStayItems=(queries,city,country)=>fetchExternalItems(queries,{includeDomains:true,maxQueries:5,numResults:10,deadlineMs:22000,validator:it=>isStayListing(it,city,country)});
+const fetchStayItems=(queries,city,country)=>fetchExternalItems(queries,{includeDomains:true,maxQueries:5,batchSize:2,targetUsable:12,numResults:10,deadlineMs:22000,validator:it=>isStayListing(it,city,country)});
 const stayCache=new Map();
 const AMENITY_SYN={'wifi':/wi-?fi|internet/i,'aria condizionata':/aria condizionata|air conditioning|climatizz/i,'piscina':/piscina|pool/i,'vista mare':/vista mare|sea view|ocean view/i,'parcheggio':/parcheggio|parking/i,'self check-in':/self check|check-in autonomo/i,'animali':/animali|pets? (allowed|welcome)|pet friendly/i,'cancellazione gratuita':/cancellazione gratuita|free cancellation/i,'accessibilita':/accessibil|senza barriere|wheelchair|step-free|ascensore/i,'animali ammessi':/animali ammessi|pets? (allowed|welcome)|pet friendly/i};
 function amenityState(text,a){const t=norm(text);const re=AMENITY_SYN[norm(a)];
@@ -2047,7 +2051,7 @@ $('b').onclick=load;if($('t').value)load();
     +(med?' Prezzo mediano vendita OM: <b>€ '+Math.round(med).toLocaleString('it-IT')+'</b> su '+prices.length+' annunci OM (base dichiarata, non dati OMI).':'')+'</p>')
     :'<p>Nessun annuncio OM diretto attivo a '+hesc2(city)+' in questo momento: la ricerca OM qui sotto confronta comunque annunci reali di portali e agenzie. OM non inventa conteggi.</p>';
   const listingLinks=c.listings.slice(0,24).map(L=>'<li><a href="'+listingPath(L)+'">'+hesc2(L.title)+'</a> · '+hesc2(L.currency)+' '+Number(L.price).toLocaleString('it-IT')+' · '+hesc2(L.operation)+(L.zone?' · '+hesc2(L.zone):'')+'</li>').join('');
-  const otherCities=inv.filter(x=>x.slug!==slug).slice(0,12).map(x=>'<a href="/citta/'+x.slug+'">'+hesc2(x.city)+(x.total?' ('+x.total+')':'')+'</a>').join(' · ');
+  const otherCities=[...inv.filter(x=>['milano','roma','londra','dubai'].includes(x.slug)&&x.slug!==slug),...inv.filter(x=>x.slug!==slug&&!['milano','roma','londra','dubai'].includes(x.slug))].slice(0,12).map(x=>'<a href="/citta/'+x.slug+'">'+hesc2(x.city)+(x.total?' ('+x.total+')':'')+'</a>').join(' · ');
 
   const CITY_GUIDES={molfetta:'Centro storico e porto, lungomare, quartieri residenziali verso Bisceglie e aree interne collegate ai servizi cittadini',milano:'Centro, Porta Venezia, Isola, Navigli, Città Studi, Lambrate, Bovisa e quartieri residenziali serviti da metro e ferrovia',roma:'Centro storico, Prati, Trastevere, EUR, Monteverde, San Giovanni, Montesacro e quartieri collegati da metro e ferrovia urbana',napoli:'Centro storico, Chiaia, Vomero, Posillipo, Fuorigrotta, Arenella e aree collinari o costiere con caratteristiche molto diverse',torino:'Centro, Crocetta, San Salvario, Vanchiglia, Borgo Po, Santa Rita e quartieri residenziali collegati da metro e tram',londra:'Zone centrali, quartieri lungo Tamigi, aree servite da Tube e Overground e sobborghi residenziali con tempi di spostamento differenti',dubai:'Downtown, Marina, Jumeirah, Business Bay, Deira, Bur Dubai e comunità residenziali con servizi e collegamenti differenti'};
   const zones=CITY_GUIDES[slug]||'centro, quartieri residenziali e aree collegate ai principali servizi e trasporti';

@@ -30,7 +30,7 @@ eq('pickLang fallback', APP.pickLang('xx'), 'it');
 
 // Legali / chi siamo / titolare / contatti
 ['chi-siamo','il-titolare','privacy','termini','regole-clienti','cookie','contatti','omContactForm','cookieBanner','cookieTechnical','cookieReject','cookieReopen'].forEach(id => has('sezione ' + id, index, 'id="' + id + '"'));
-eq('foto Paolo una volta', (index.match(/paolo\.jpg/g) || []).length, 1);
+eq('foto Paolo una volta in chi-siamo, mai home', [(index.match(/paolo\.jpg/g) || []).length, (server.match(/\/paolo\.jpg/g) || []).length], [0, 1]);
 has('email OM contatti', index, 'info@omhome.it');
 ok('legali senza placeholder data', !index.includes('[data]'));
 has('regole senza limiti nascosti', index, 'senza limiti nascosti');

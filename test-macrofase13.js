@@ -142,7 +142,7 @@ async function req(base, method, p, body, token, headers) {
     const home = await (await fetch(base + '/')).text();
     ok('home professional+market+ruoli', home.includes('id="professional"') && home.includes('id="market"') && home.includes('value="professionista"') && home.includes('value="venditore"'));
     ok('home terreno+scroll margin', home.includes('<option>Terreno</option>') && home.includes('scroll-margin-top'));
-    const js = await fetch(base + '/macro13.js?v=20261217-uifix1'); ok('macro13.js servito no-cache', js.status === 200 && /no-cache/.test(js.headers.get('cache-control') || ''), js.headers.get('cache-control'));
+    const js = await fetch(base + '/macro13.js?v=20261217-uifix1'); ok('macro13.js versionato immutable', js.status === 200 && /immutable/.test(js.headers.get('cache-control') || ''), js.headers.get('cache-control'));
     const nf = await fetch(base + '/pagina-inesistente'); ok('404 brandizzata', nf.status === 404 && (await nf.text()).includes('Pagina non trovata'));
 
     let r = await req(base, 'GET', '/api/professionals'); ok('directory vuota onesta', r.status === 200 && r.j.professionals.length === 0);

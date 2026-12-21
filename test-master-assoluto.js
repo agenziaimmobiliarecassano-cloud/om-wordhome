@@ -116,7 +116,7 @@ const index = rd('index.html'), server = rd('server.js'), app = rd('app.js'),
   omApp = rd('om-app.js'), macro13 = rd('macro13.js'), css = rd('master-assoluto.css'),
   client = rd('master-assoluto.js');
 ok(index.includes('data-search-mode="auction"') && index.includes('🔨 Aste'), 'tab Aste in homepage');
-ok(index.includes('Trova casa.') && index.includes('master-assoluto.css?v=20261217-v6-filo-rosso'), 'hero + CSS v6 filo rosso collegato');
+ok(index.includes('Trova casa.') && index.includes('master-assoluto.css?v=20261220-rifiniture'), 'hero + CSS v6 filo rosso collegato');
 ok(index.includes('master-assoluto-core.js') && index.includes('master-assoluto.js'), 'script Master collegati');
 ok(index.includes('id="omSourceSel"') && index.includes('Solo preferiti') && index.includes('completeness'), 'toolbar fonte/preferiti/sort');
 ok(index.includes('id="proSort"') && index.includes('id="marketSort"'), 'sort Professional/Market in UI');
