@@ -14,11 +14,11 @@ const manifest = JSON.parse(rd('manifest.webmanifest'));
 // Homepage SEO
 ok(index.includes('rel="canonical" href="https://omhome.it/"'), 'canonical home');
 ok(index.includes('hreflang="it"') && index.includes('hreflang="x-default"'), 'hreflang it+x-default');
-ok(!/hreflang="(en|es|fr|de|pt)"/.test(index), 'niente hreflang senza URL localizzate reali');
+ok(['en','fr','de','es'].every(l=>index.includes('hreflang="'+l+'" href="https://omhome.it/'+l+'"')), 'hreflang solo route lingua reali');
 ok(index.includes('summary_large_image'), 'twitter large');
 ok(index.includes('og:image:alt') && index.includes('twitter:image:alt'), 'alt social');
 ok(index.includes('max-image-preview:large'), 'robots meta');
-ok(index.includes('"sameAs"') && index.includes('instagram.com/om.wordhome'), 'schema sameAs');
+ok(index.includes('"sameAs"') && index.includes('instagram.com/omhome.official'), 'schema sameAs');
 // Link crawlabili (prima: 0)
 for (const u of ['/estate', '/stay', '/professional', '/market', '/onboarding', '/primi-operatori',
   '/citta/milano', '/citta/roma', '/citta/londra', '/citta/dubai', '/citta/napoli', '/citta/torino'])

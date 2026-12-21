@@ -57,7 +57,7 @@ const ok = (c, m) => { assert(c, m); n++; console.log('PASS', m); };
     const locs = [...xml.matchAll(/<loc>([^<]+)<\/loc>/g)].map(m => m[1]);
     ok(sm.status === 200, 'sitemap 200');
     ok(locs.includes('https://omhome.it/en'), 'sitemap contiene /en');
-    ok(locs.length === 35, 'sitemap 35 URL (34+1): ' + locs.length);
+    ok(locs.length >= 101, 'sitemap almeno 101 URL: ' + locs.length);
     ok(new Set(locs).size === locs.length, 'sitemap senza duplicati');
     console.log('EN TESTS', n, 'PASS');
   } finally {

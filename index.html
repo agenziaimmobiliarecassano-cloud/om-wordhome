@@ -992,7 +992,7 @@ document.getElementById('invForm').addEventListener('submit',async e=>{e.prevent
   document.querySelectorAll('nav a,.tabs button,.authBtn,.pub,.go').forEach(el=>{if(!el.dataset.it)el.dataset.it=el.textContent.trim();const orig=el.dataset.it;let txt=orig;if(lang!=='it'&&dict[lang]&&dict[lang][orig])txt=dict[lang][orig];if(el.children.length===0)el.textContent=txt;});
   document.querySelectorAll('[data-i18n]').forEach(el=>{const k=el.dataset.i18n;const txt=(uiDict[lang]&&uiDict[lang][k])||uiDict.it[k];if(txt)el.innerHTML=txt;});
   const fb=document.getElementById('langFallback');if(fb){const msg=(uiDict[lang]&&uiDict[lang].fallback)||'';fb.textContent=msg;fb.hidden=!msg;fb.title=msg;}
-  try{localStorage.setItem('omLang',lang)}catch(e){} const c=document.querySelector('link[rel=canonical]');if(c)c.href='https://omhome.it/'+(lang==='it'?'':'?lang='+lang);}
+  try{localStorage.setItem('omLang',lang)}catch(e){} const c=document.querySelector('link[rel=canonical]');if(c)c.href='https://omhome.it/'+(['en','fr','de','es'].includes(lang)?lang:'');}
  function fitLangLabels(){if(!sel)return;const short=window.matchMedia('(max-width:700px)').matches;sel.querySelectorAll('option').forEach(o=>{o.textContent=short?o.dataset.short:o.dataset.full});sel.title=sel.selectedOptions[0]?sel.selectedOptions[0].dataset.full:''}
  if(sel){sel.value=new URLSearchParams(location.search).get('lang')||localStorage.getItem('omLang')||'it';fitLangLabels();applyLang(sel.value);sel.addEventListener('change',()=>{fitLangLabels();applyLang(sel.value)});window.addEventListener('resize',fitLangLabels);}
  window.OMCOMPARE=[];
