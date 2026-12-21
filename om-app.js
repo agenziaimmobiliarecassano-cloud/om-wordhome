@@ -949,27 +949,35 @@
   // ---------- media: compressione foto, file -> dataURL ----------
   function fileData(file) { return new Promise((res, rej) => { const r = new FileReader(); r.onload = () => res(r.result); r.onerror = rej; r.readAsDataURL(file); }); }
   function compressPhoto(file) {
-    return new Promise((res, rej) => {
+    // Niente URL.createObjectURL (blob:): la CSP OM img-src consente
+    // 'self' data: https: ma non blob:, quindi Image(blob:) veniva
+    // bloccata e risultava sempre "0 foto pronte". FileReader -> data:
+    // e' gia' consentito dalla CSP, senza allargarla.
+    return fileData(file).then(dataUrl => new Promise((res, rej) => {
       const img = new Image();
       img.onload = () => {
-        const scale = Math.min(1, 1400 / Math.max(img.width, img.height));
-        const c = document.createElement('canvas');
-        c.width = Math.round(img.width * scale); c.height = Math.round(img.height * scale);
-        c.getContext('2d').drawImage(img, 0, 0, c.width, c.height);
-        URL.revokeObjectURL(img.src);
-        res(c.toDataURL('image/jpeg', 0.82));
+        try {
+          const scale = Math.min(1, 1400 / Math.max(img.width, img.height));
+          const c = document.createElement('canvas');
+          c.width = Math.round(img.width * scale); c.height = Math.round(img.height * scale);
+          c.getContext('2d').drawImage(img, 0, 0, c.width, c.height);
+          res(c.toDataURL('image/jpeg', 0.82));
+        } catch (e) { rej(new Error('Foto non leggibile: ' + (file.name || 'file') + '. Usa JPEG, PNG o WebP.')); }
       };
-      img.onerror = rej;
-      img.src = URL.createObjectURL(file);
-    });
+      img.onerror = () => rej(new Error('Foto non leggibile: ' + (file.name || 'file') + '. Usa JPEG, PNG o WebP.'));
+      img.src = dataUrl;
+    }));
   }
   const photoInput = $('pbPhotos');
   if (photoInput) photoInput.onchange = async () => {
     const files = [...photoInput.files].slice(0, 30);
     $('pbPhotoPreview').innerHTML = 'Preparo le foto…';
-    const urls = await Promise.all(files.map(f => compressPhoto(f).catch(() => '')));
-    $('pbPhotoPreview').innerHTML = urls.filter(Boolean).map(u => '<img src="' + u + '" alt="">').join('') +
-      '<span class="badge">' + urls.filter(Boolean).length + ' foto pronte (max 30)' + (photoInput.files.length > 30 ? ': usate solo le prime 30' : '') + '</span>';
+    const results = await Promise.all(files.map(f => compressPhoto(f).then(u => ({ u })).catch(e => ({ err: e.message }))));
+    const urls = results.map(r => r.u).filter(Boolean);
+    const failed = results.filter(r => r.err);
+    $('pbPhotoPreview').innerHTML = urls.map(u => '<img src="' + u + '" alt="">').join('') +
+      '<span class="badge">' + urls.length + ' foto pronte (max 30)' + (photoInput.files.length > 30 ? ': usate solo le prime 30' : '') + '</span>' +
+      (failed.length ? '<span class="badge">' + failed.length + ' foto non accettate: ' + esc(failed[0].err) + '</span>' : '');
   };
   const geo = $('pbGeo');
   if (geo) geo.onclick = () => {
