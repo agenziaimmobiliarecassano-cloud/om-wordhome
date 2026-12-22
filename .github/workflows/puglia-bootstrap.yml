@@ -12,11 +12,11 @@ jobs:
     steps:
       - uses: actions/checkout@v4
         with: {ref: seo/puglia-hub}
-      - name: Implementa hub Puglia in server.js, test e CI
+      - name: Implementa hub Puglia in app.js, test e CI
         run: |
           python3 - <<'PY'
           import re
-          s=open('server.js').read()
+          s=open('app.js').read()
           assert 'puglia/vendita' not in s, 'gia presente'
           for m in re.finditer('investire-in-puglia',s): print('CTX',repr(s[max(0,m.start()-40):m.start()+60]))
           entries='''\'puglia\':[`Puglia: case in vendita, B&B e case vacanza | OMHOME`,`Hub OMHOME sulla Puglia: scegli se comprare casa in Puglia o soggiornare in B&B e case vacanza, con percorsi separati per vendita e ospitalita.`,`<h1>Puglia: comprare casa o soggiornare</h1><p>La Puglia si vive in due modi diversi: acquistando una casa o trascorrendo un soggiorno. Per evitare confusione, OMHOME separa i due percorsi.</p><h2>Comprare casa in Puglia</h2><p>Trulli, masserie, case nei centri storici e immobili da ristrutturare: informazioni e annunci per chi vuole acquistare.</p><p><a href="/puglia/vendita">Case in vendita in Puglia</a></p><h2>Soggiornare in Puglia</h2><p>B&amp;B e case vacanza per le tue vacanze in Puglia, con disponibilita e prenotazione del soggiorno.</p><p><a href="/puglia/bb-case-vacanza">B&amp;B e case vacanza in Puglia</a></p>`],
@@ -29,14 +29,12 @@ jobs:
           s,n=re.subn(r"(['\"]investire-in-puglia['\"])\]\.includes\(slug\)",r"\1,'puglia','puglia/vendita','puglia/bb-case-vacanza'].includes(slug)",s)
           print('slug lists',n);assert n>=1
           s,n2=re.subn(r"\[\s*(['\"])en\1\s*,\s*(['\"])fr\2\s*,","['puglia','puglia/vendita','puglia/bb-case-vacanza','en','fr',",s,count=1)
-          print('sitemap server patch',n2)
-          if not n2:
-            [print('SM',l[:400]) for l in s.splitlines() if 'sitemapXml' in l]
-          open('server.js','w').write(s)
-          a=open('app.js').read();old2="const staticUrls=['/','/estate','/stay',"
-          if '/puglia' not in a and old2 in a:
-            a=a.replace(old2,"const staticUrls=['/','/estate','/stay','/puglia','/puglia/vendita','/puglia/bb-case-vacanza',",1);open('app.js','w').write(a);print('sitemap app patch ok')
-          else: print('app patch skipped')
+          print('sitemap patch',n2)
+          old2="const staticUrls=['/','/estate','/stay',"
+          if old2 in s:
+            s=s.replace(old2,"const staticUrls=['/','/estate','/stay','/puglia','/puglia/vendita','/puglia/bb-case-vacanza',",1);print('staticUrls patch ok')
+          else: print('staticUrls anchor diverso')
+          open('app.js','w').write(s)
           test='''const {spawn}=require("child_process");const assert=require("assert");
           (async()=>{const srv=spawn("node",["server.js"],{env:{...process.env,PORT:"3221"},stdio:"pipe"});
           try{for(let i=0;i<40;i++){try{await fetch("http://127.0.0.1:3221/puglia");break;}catch(e){await new Promise(r=>setTimeout(r,500));}}
