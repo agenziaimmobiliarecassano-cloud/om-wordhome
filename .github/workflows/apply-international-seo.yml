@@ -22,7 +22,7 @@ jobs:
           git apply --stat omhome-international-seo.patch
           git apply --check omhome-international-seo.patch
           git apply omhome-international-seo.patch
-          rm omhome-international-seo.patch .github/workflows/apply-international-seo.yml
+          rm omhome-international-seo.patch
           node --check server.js
           node test-international-seo.js
           git status --short
