@@ -1,0 +1,38 @@
+name: OM social ufficiali fix
+on:
+  push:
+    branches: ['main']
+    paths: ['.github/workflows/om-social-fix.yml']
+permissions:
+  contents: write
+jobs:
+  fix:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Allinea social a quelli ufficiali live
+        run: |
+          python3 - <<'PY'
+          import pathlib,re
+          for p in pathlib.Path('.').rglob('*'):
+              if p.is_file() and p.suffix in {'.html','.js','.py','.md'} and '.github' not in p.parts:
+                  s=p.read_text(errors='ignore'); o=s
+                  s=s.replace('omhome.italia','omhome.official')
+                  s=s.replace('61588499578435','61597810350794')
+                  s=re.sub(r'\s*<a href="https://www\.tiktok\.com/@omhome\.official">TikTok</a>','',s)
+                  if s!=o: p.write_text(s); print('social fixed',p)
+          t=pathlib.Path('tests/test_brand_planimetria_seo.py'); s=t.read_text()
+          s=s.replace('assert "instagram.com/omhome.official" in IDX and "tiktok.com/@omhome.official" in IDX and "61597810350794" in IDX','assert "instagram.com/omhome.official" in IDX and "61597810350794" in IDX and "omhome.italia" not in IDX')
+          t.write_text(s)
+          idx=pathlib.Path('index.html'); s=idx.read_text(); assert 'omhome.italia' not in s and '61597810350794' in s; idx.write_text(s.replace('20261222seo2','20261222seo3'))
+          PY
+          node --check om-app.js && node --check server.js
+          PYTHONDONTWRITEBYTECODE=1 python3 -c "import tests.test_brand_planimetria_seo as t; t.test_no_brand_typo(); t.test_floorplan_overlay(); t.test_social_officiali(); t.test_seo_internazionale(); print('ok')"
+      - name: Commit main
+        run: |
+          git config user.name 'OMHOME release bot'
+          git config user.email 'actions@github.com'
+          rm .github/workflows/om-social-fix.yml
+          git add -A && git diff --cached --stat
+          git commit -m 'fix: social ufficiali omhome.official/Facebook live (deploy autorizzato Paolo)'
+          git push
