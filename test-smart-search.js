@@ -8,6 +8,6 @@ t('active',h.includes('id="activeFilters"')&&h.includes('Azzera filtri'));
 t('validation',h.includes('Prezzo minimo maggiore del massimo'));
 t('stay fields',h.includes('id="stCity"')&&h.includes('id="stType"')&&h.includes('id="stIn"'));
 t('invest/valuta/mutuo',h.includes('id="investPanel"')&&h.includes('id="valutaPanel"')&&h.includes('id="mutuoPanel"'));
-t('order city before country',h.indexOf('id="sDove"')<h.indexOf('id="sPaese"'));
+t('order country before city (Nazione primo filtro)',h.indexOf('id="sPaese"')<h.indexOf('id="sDove"'));
 t('adv after main',h.indexOf('id="sMqMax"')<h.indexOf('id="smartAdv"'));
 console.log('smart-search',p,'PASS',f,'FAIL');process.exit(f?1:0);
