@@ -1,0 +1,13 @@
+const fs=require('fs');const h=fs.readFileSync('index.html','utf8');let p=0,f=0;
+const t=(n,c)=>{c?p++:(f++,console.log('FAIL',n))};
+['Compra','Affitta','Aste','Pubblica','Prenota B','Investi','Valutazione OMHOME.IT','Mutuo'].forEach(m=>t('mode '+m,h.includes(m)));
+['sDove','sPaese','sTipo','sBudgetMin','sBudget','sMq','sMqMax'].forEach(id=>t(id,h.includes('id="'+id+'"')));
+t('CERCA',h.includes('>CERCA</button>'));
+t('advanced',h.includes('id="smartAdv"')&&h.includes('Filtri avanzati'));
+t('active',h.includes('id="activeFilters"')&&h.includes('Azzera filtri'));
+t('validation',h.includes('Prezzo minimo maggiore del massimo'));
+t('stay fields',h.includes('id="stCity"')&&h.includes('id="stType"')&&h.includes('id="stIn"'));
+t('invest/valuta/mutuo',h.includes('id="investPanel"')&&h.includes('id="valutaPanel"')&&h.includes('id="mutuoPanel"'));
+t('order city before country',h.indexOf('id="sDove"')<h.indexOf('id="sPaese"'));
+t('adv after main',h.indexOf('id="sMqMax"')<h.indexOf('id="smartAdv"'));
+console.log('smart-search',p,'PASS',f,'FAIL');process.exit(f?1:0);
