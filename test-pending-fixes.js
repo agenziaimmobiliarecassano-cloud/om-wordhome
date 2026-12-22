@@ -1,0 +1,2 @@
+const fs=require('fs');const s=fs.readFileSync('server.js','utf8'),h=fs.readFileSync('index.html','utf8');let p=0,f=0;const t=(n,c)=>c?p++:(f++,console.log('FAIL',n));
+t('privacy title single',s.includes("privacy:['Privacy'"));t('termini title single',s.includes("termini:['Termini d’uso'"));t('instagram wordhome',h.includes('instagram.com/om.wordhome'));t('privacy avvisi align',h.includes('avvisi email automatici non sono ancora attivi'));t('fonti brand',s.includes('Fonti e copertura OMHOME.IT'));console.log('pending',p,'PASS',f,'FAIL');process.exit(f?1:0)
