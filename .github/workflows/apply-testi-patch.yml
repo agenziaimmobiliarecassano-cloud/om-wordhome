@@ -1,0 +1,26 @@
+name: Applica patch testi OMHOME
+on:
+  push:
+    branches: [testi-home-omhome-it]
+permissions:
+  contents: write
+jobs:
+  apply:
+    if: "!contains(github.event.head_commit.message, 'Correzioni testi home OMHOME.IT')"
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: testi-home-omhome-it
+          fetch-depth: 0
+      - name: Applica patch e rimuovi file temporanei
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git apply --check omhome-testi-home-9507cef.patch
+          git apply omhome-testi-home-9507cef.patch
+          rm omhome-testi-home-9507cef.patch .github/workflows/apply-testi-patch.yml
+          git add -A
+          git status --short
+          git commit -m "Correzioni testi home OMHOME.IT (9507cef)"
+          git push origin HEAD:testi-home-omhome-it
