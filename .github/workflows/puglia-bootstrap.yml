@@ -11,12 +11,48 @@ jobs:
     steps:
       - uses: actions/checkout@v4
         with: {ref: seo/puglia-hub}
-      - name: Diagnostica
+      - name: Implementa hub Puglia in server.js, test e CI
         run: |
-          ls -1 *.js *.html 2>/dev/null | head -n 80
-          echo ---KEYWORDS---
-          grep -nE "sitemap|canonical|pathname|slug|staticUrls|seoIntent|investire|case-in-vendita|trulli" *.js | head -n 200
-          echo ---SERVER-HEAD---
-          head -n 60 server.js
-          echo ---APP-HEAD---
-          head -n 60 app.js
+          python3 - <<'PY'
+          import re
+          s=open('server.js').read()
+          assert 'puglia/vendita' not in s
+          entries='''\'puglia\':[`Puglia: case in vendita, B&B e case vacanza | OMHOME`,`Hub OMHOME sulla Puglia: scegli se comprare casa in Puglia o soggiornare in B&B e case vacanza, con percorsi separati per vendita e ospitalita.`,`<p>La Puglia si vive in due modi diversi: acquistando una casa o trascorrendo un soggiorno. Per evitare confusione, OMHOME separa i due percorsi.</p><h2>Comprare casa in Puglia</h2><p>Trulli, masserie, case nei centri storici e immobili da ristrutturare: informazioni e annunci per chi vuole acquistare.</p><p><a href="/puglia/vendita">Case in vendita in Puglia</a></p><h2>Soggiornare in Puglia</h2><p>B&amp;B e case vacanza per le tue vacanze in Puglia, con disponibilita e prenotazione del soggiorno.</p><p><a href="/puglia/bb-case-vacanza">B&amp;B e case vacanza in Puglia</a></p>`],
+          \'puglia/vendita\':[`Case in vendita in Puglia: trulli, masserie e immobili | OMHOME`,`Case in vendita in Puglia: trulli, masserie, case nei borghi e immobili da ristrutturare. Guida all acquisto per comprare casa in Puglia con OMHOME.`,`<p>Vuoi comprare casa in Puglia? Questo e il percorso dedicato all acquisto: tipologie, zone e verifiche prima di acquistare.</p><h2>Cosa puoi acquistare</h2><ul><li>Trulli e lamie in Valle d Itria</li><li>Masserie e case di campagna</li><li>Case nei centri storici e nei borghi</li><li>Immobili da ristrutturare</li></ul><h2>Prima di acquistare</h2><p>Verifica conformita urbanistica e catastale, accesso, utenze e vincoli paesaggistici. OMHOME ti accompagna nella valutazione dell immobile e nella trattativa di acquisto.</p><p><a href="/estate">Vedi gli immobili in vendita</a> - <a href="/puglia">Hub Puglia</a></p>`],
+          \'puglia/bb-case-vacanza\':[`B&B e case vacanza in Puglia: soggiorni e prenotazioni | OMHOME`,`B&B e case vacanza in Puglia per il tuo soggiorno: alloggi nei borghi, in campagna e vicino al mare. Scopri dove dormire in Puglia e prenota le vacanze.`,`<p>Vuoi soggiornare in Puglia? Questo e il percorso dedicato all ospitalita: B&amp;B e case vacanza per le vacanze.</p><h2>Dove dormire</h2><ul><li>B&amp;B nei centri storici</li><li>Case vacanza in campagna e tra gli ulivi</li><li>Alloggi vicino al mare</li><li>Trulli per un soggiorno in Valle d Itria</li></ul><h2>Prenotare il soggiorno</h2><p>Controlla disponibilita, servizi inclusi, regole di check-in e cancellazione prima di prenotare.</p><p><a href="/stay">Vedi i soggiorni disponibili</a> - <a href="/puglia">Hub Puglia</a></p>`],
+          '''
+          anchor="'case-in-vendita':["
+          assert anchor in s, 'anchor P'
+          s=s.replace(anchor,entries+anchor,1)
+          n=s.count("'case-in-vendita',")
+          print('slug lists',n);assert n>=1
+          s=s.replace("'case-in-vendita',","'case-in-vendita','puglia','puglia/vendita','puglia/bb-case-vacanza',")
+          s,n2=re.subn(r"\[\s*'en'\s*,\s*'fr'", "['puglia','puglia/vendita','puglia/bb-case-vacanza','en','fr'", s, count=1)
+          print('sitemap patch',n2)
+          open('server.js','w').write(s)
+          test='''const {spawn}=require("child_process");const assert=require("assert");
+          (async()=>{const srv=spawn("node",["server.js"],{env:{...process.env,PORT:"3221"},stdio:"pipe"});
+          try{for(let i=0;i<40;i++){try{await fetch("http://127.0.0.1:3221/puglia");break;}catch(e){await new Promise(r=>setTimeout(r,500));}}
+          const urls=["/puglia","/puglia/vendita","/puglia/bb-case-vacanza"];const html=[];
+          for(const u of urls){const r=await fetch("http://127.0.0.1:3221"+u);const t=await r.text();assert.equal(r.status,200,u);assert(t.includes("<h1"),u+" h1");assert(t.includes("canonical")&&t.includes(u),u+" canonical");html.push(t);console.log("OK",u,r.status);}
+          const titles=html.map(h=>(h.match(/<title>([^<]+)/)||[])[1]);assert.equal(new Set(titles).size,3,"title unici "+titles);
+          assert(html[0].includes('/puglia/vendita')&&html[0].includes('/puglia/bb-case-vacanza'),"hub collega entrambe");
+          assert(html[1].includes('Vedi gli immobili in vendita')&&!html[1].includes('Vedi i soggiorni disponibili'),"vendita intent acquisto");
+          assert(html[2].includes('Vedi i soggiorni disponibili')&&!html[2].includes('Vedi gli immobili in vendita'),"bb intent soggiorno");
+          const sm=await (await fetch("http://127.0.0.1:3221/sitemap.xml")).text();for(const u of urls)assert(sm.includes(u),"sitemap "+u);
+          const red=await fetch("http://127.0.0.1:3221/puglia/",{redirect:"manual"});assert([301,302,308].includes(red.status),"redirect slash "+red.status);
+          console.log("test-puglia-seo: PASS");}finally{srv.kill();}})().catch(e=>{console.error(e);process.exit(1);});
+          '''
+          open('test-puglia-seo.js','w').write(test)
+          open('.github/workflows/puglia-seo.yml','w').write('name: puglia-seo\non:\n  pull_request:\n  push:\n    branches: [seo/puglia-hub]\njobs:\n  test:\n    runs-on: ubuntu-latest\n    steps:\n      - uses: actions/checkout@v4\n      - run: node --check server.js && node test-puglia-seo.js\n')
+          PY
+      - name: Test
+        run: node --check server.js && node test-puglia-seo.js
+      - name: Commit sul branch
+        run: |
+          rm .github/workflows/puglia-bootstrap.yml
+          git config user.name github-actions[bot]
+          git config user.email github-actions[bot]@users.noreply.github.com
+          git add -A
+          git commit -m "feat(seo): hub Puglia con vendita e B&B/case vacanza differenziati"
+          git push origin HEAD:seo/puglia-hub
