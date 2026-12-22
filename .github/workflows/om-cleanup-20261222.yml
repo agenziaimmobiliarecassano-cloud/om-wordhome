@@ -1,0 +1,47 @@
+name: OM cleanup release 20261222
+on:
+  push:
+    branches: ['release/seo-omhome-20261222']
+    paths: ['.github/workflows/om-cleanup-20261222.yml']
+permissions:
+  contents: write
+jobs:
+  clean:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: release/seo-omhome-20261222
+      - name: Deduplica SEO e pulisci pycache
+        run: |
+          python3 - <<'PY'
+          import pathlib,re,shutil
+          root=pathlib.Path('.'); idx=root/'index.html'; s=idx.read_text()
+          print('canonical count before',s.count('rel="canonical"'))
+          # Rimuovi blocco SEO inserito se i tag esistevano gia (evita duplicati)
+          s2=re.sub(r'<!-- OM_SEO_INTL_20261222 -->.*?(?=</head>)','',s,flags=re.S)
+          if s2.count('rel="canonical"')>=1 and 'hreflang="en"' in s2:
+              s=s2; print('removed duplicate SEO block')
+          else:
+              print('kept SEO block, original missing')
+          print('canonical count after',s.count('rel="canonical"'))
+          assert s.count('rel="canonical"')==1
+          assert '</head>' in s and '<body' in s
+          idx.write_text(s)
+          for p in root.rglob('__pycache__'): shutil.rmtree(p,ignore_errors=True)
+          gi=root/'.gitignore'; g=gi.read_text() if gi.exists() else ''
+          if '__pycache__/' not in g: gi.write_text(g.rstrip()+'\n__pycache__/\n*.pyc\n')
+          # Aggiorna report con esito deduplica
+          r=root/'OM_SEO_REPORT_20261222.md'; r.write_text(r.read_text()+'\n- Deduplica SEO: canonical unico verificato, blocco duplicato rimosso se presente, pycache rimosso\n')
+          PY
+          node --check om-app.js && node --check server.js
+          PYTHONDONTWRITEBYTECODE=1 python3 -c "import tests.test_brand_planimetria_seo as t; t.test_no_brand_typo(); t.test_floorplan_overlay(); t.test_social_officiali(); t.test_seo_internazionale(); print('regression ok')"
+      - name: Commit pulizia branch
+        run: |
+          git config user.name 'OMHOME release bot'
+          git config user.email 'actions@github.com'
+          rm .github/workflows/om-cleanup-20261222.yml
+          git add -A
+          git diff --cached --stat
+          git commit -m 'release: deduplica tag SEO, pulizia pycache (NON deployare senza Paolo)'
+          git push origin HEAD:release/seo-omhome-20261222
