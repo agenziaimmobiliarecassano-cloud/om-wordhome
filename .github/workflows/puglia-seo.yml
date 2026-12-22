@@ -1,0 +1,11 @@
+name: puglia-seo
+on:
+  pull_request:
+  push:
+    branches: [seo/puglia-hub]
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - run: node --check server.js && node test-puglia-seo.js
