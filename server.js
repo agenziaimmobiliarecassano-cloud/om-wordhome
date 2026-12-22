@@ -1850,12 +1850,12 @@ function cityInventory(){
 }
 function sitemapXml(){
   const escX=v=>String(v).replace(/&/g,'&amp;').replace(/</g,'&lt;');
-  const STATIC_LASTMOD='2026-12-22';const urls=[{loc:BASE_URL+'/',lastmod:STATIC_LASTMOD},...['puglia','puglia/vendita','puglia/bb-case-vacanza','en','fr','de','es','estate','stay','professional','market','onboarding','primi-operatori','privacy','termini','regole-clienti','cookie','come-funziona','faq','contatti','segnala-annuncio','chi-siamo','blog','blog/pubblicare-bnb-italia-cin','stato','host','co-host','experiences','luxury','fonti','bb-partner','bb-business','strutture','case-in-vendita','puglia','puglia/vendita','puglia/bb-case-vacanza','case-in-affitto','appartamenti-in-vendita','ville-in-vendita','immobili-commerciali','terreni-in-vendita','investimenti-immobiliari','bnb-e-soggiorni','case-vacanza','pubblica-annuncio-immobiliare','agenzie-immobiliari','valutazione-immobile'].map(x=>({loc:BASE_URL+'/'+x,lastmod:STATIC_LASTMOD}))];
-  for(const c of cityInventory())urls.push({loc:BASE_URL+'/citta/'+c.slug,lastmod:c.lastmod});
+  const STATIC_LASTMOD='2026-12-22';const urls=[{loc:BASE_URL+'/',lastmod:STATIC_LASTMOD},...['puglia','puglia/vendita','puglia/bb-case-vacanza','en','fr','de','es','estate','stay','professional','market','onboarding','primi-operatori','privacy','termini','regole-clienti','cookie','come-funziona','faq','contatti','segnala-annuncio','chi-siamo','blog','blog/pubblicare-bnb-italia-cin','stato','host','co-host','experiences','luxury','fonti','bb-partner','bb-business','strutture','case-in-vendita','case-in-affitto','appartamenti-in-vendita','ville-in-vendita','immobili-commerciali','terreni-in-vendita','investimenti-immobiliari','bnb-e-soggiorni','case-vacanza','pubblica-annuncio-immobiliare','agenzie-immobiliari','valutazione-immobile'].map(x=>({loc:BASE_URL+'/'+x,lastmod:STATIC_LASTMOD}))];
+  for(const c of cityInventory())urls.push({loc:BASE_URL+'/citta/'+c.slug,lastmod:c.lastmod||STATIC_LASTMOD});
   for(const L of (APP._store().listings||[]).filter(isRealLiveListing).slice(0,5000))
-    urls.push({loc:BASE_URL+listingPath(L),lastmod:L.updatedAt||L.publishedAt||L.createdAt||null});
+    urls.push({loc:BASE_URL+listingPath(L),lastmod:L.updatedAt||L.publishedAt||L.createdAt||null});const seen=new Set();const uniq=urls.filter(x=>!seen.has(x.loc)&&seen.add(x.loc));
   return '<?xml version="1.0" encoding="UTF-8"?>\n<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">\n'
-    +urls.map(x=>'<url><loc>'+escX(x.loc)+'</loc>'+(x.lastmod?'<lastmod>'+escX(String(x.lastmod).slice(0,10))+'</lastmod>':'')+'</url>').join('\n')
+    +uniq.map(x=>'<url><loc>'+escX(x.loc)+'</loc>'+(x.lastmod?'<lastmod>'+escX(String(x.lastmod).slice(0,10))+'</lastmod>':'')+'</url>').join('\n')
     +'\n</urlset>';
 }
 const breadcrumbLd=items=>JSON.stringify({'@context':'https://schema.org','@type':'BreadcrumbList',
