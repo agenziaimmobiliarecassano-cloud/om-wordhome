@@ -1124,7 +1124,7 @@
   }
   async function submitPublish(status) {
     status = status === 'bozza' ? 'bozza' : 'pubblicato';
-    const out = $('omPublishOut'); saveSellDraft(); if (status === 'pubblicato' && opSel && opSel.value === 'soggiorno' && ['italia', 'italy', 'it', ''].includes(($('pbCountry') ? $('pbCountry').value : '').trim().toLowerCase()) && !($('pbCin') && $('pbCin').value.trim())) { out.innerHTML = '<b>CIN obbligatorio</b>: inserisci il Codice Identificativo Nazionale della struttura per pubblicare.'; if ($('pbCin')) $('pbCin').focus(); return; }
+    const out = $('omPublishOut'); saveSellDraft(); if (status === 'pubblicato' && $('pbOp') && $('pbOp').value === 'soggiorno' && ['italia', 'italy', 'it', ''].includes(($('pbCountry') ? $('pbCountry').value : '').trim().toLowerCase()) && !($('pbCin') && $('pbCin').value.trim())) { out.innerHTML = '<b>CIN obbligatorio</b>: inserisci il Codice Identificativo Nazionale della struttura per pubblicare.'; if ($('pbCin')) $('pbCin').focus(); return; }
     if (!token || !user) {
       out.innerHTML = '<b>Prima registrati o accedi</b>: per pubblicare su OM la registrazione è obbligatoria, così l’annuncio è tuo e puoi gestirlo. I dati compilati restano salvati.';
       pendingSell = true; sellFlow.publishOp = opSel.value;
