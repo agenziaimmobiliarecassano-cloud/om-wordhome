@@ -1,0 +1,34 @@
+name: Guardia OMHOME
+on:
+  schedule:
+    - cron: "17 * * * *"   # ogni ora
+  workflow_dispatch:
+permissions:
+  issues: write
+jobs:
+  controllo:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    env:
+      GH_TOKEN: ${{ github.token }}
+      GH_REPO: ${{ github.repository }}
+    steps:
+      - name: Controlla il sito
+        run: |
+          errori=""
+          for p in / /en /estate /stay /professional /market /sitemap.xml /robots.txt /api/health; do
+            codice=$(curl -s -o /dev/null -w '%{http_code}' --max-time 90 --retry 2 --retry-delay 20 "https://omhome.it$p" || true)
+            [ "$codice" = "200" ] || errori="$errori- $p risponde $codice"$'\n'
+          done
+          curl -s --max-time 90 https://omhome.it/api/health | jq -e '.ok == true' >/dev/null \
+            || errori="$errori- /api/health non risulta ok"$'\n'
+
+          titolo="OMHOME: problema sul sito"
+          aperta=$(gh issue list --state open --search "\"$titolo\" in:title" --json number --jq '.[0].number // empty')
+          if [ -n "$errori" ]; then
+            echo "$errori"
+            [ -n "$aperta" ] || gh issue create --title "$titolo" --body "$errori"
+            exit 1
+          fi
+          [ -z "$aperta" ] || gh issue close "$aperta" --comment "Il sito è tornato a rispondere."
+          echo "Tutto a posto"

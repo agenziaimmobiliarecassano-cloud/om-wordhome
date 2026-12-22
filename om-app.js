@@ -106,7 +106,7 @@
     if ($('pbTypeWrap')) $('pbTypeWrap').hidden = stay;
     // CIN solo per strutture in Italia.
     const country = ($('pbCountry') && $('pbCountry').value || 'Italia').trim().toLowerCase();
-    if ($('pbCinWrap')) $('pbCinWrap').hidden = !stay || !['italia', 'italy', 'it', ''].includes(country);
+    const cinRequired = stay && ['italia', 'italy', 'it', ''].includes(country);     if ($('pbCinWrap')) $('pbCinWrap').hidden = !cinRequired;     if ($('pbCin')) { $('pbCin').required = cinRequired; $('pbCin').setAttribute('aria-required', cinRequired ? 'true' : 'false'); }
     if ($('pbPriceLabel')) $('pbPriceLabel').textContent = stay ? 'Prezzo a notte €' : (sel.value === 'affitto' ? 'Canone mensile €' : 'Prezzo €');
   }
   if (typeof window !== 'undefined' && window.addEventListener) {
@@ -1111,7 +1111,7 @@
       (v('pbOp') === 'soggiorno' ? ' / notte' : v('pbOp') === 'affitto' ? ' / mese' : '') + '</div>' +
       '<h3>' + esc(v('pbTitle') || 'Titolo da inserire') + '</h3>' +
       '<p>📍 ' + esc([v('pbZone'), v('pbCity'), v('pbCountry')].filter(Boolean).join(', ')) + '</p>' +
-      '<p>' + esc(v('pbDesc')) + '</p><p>' +
+      '<p>' + esc(v('pbDesc')) + '</p>' + (v('pbOp') === 'soggiorno' && v('pbCin') ? '<p class="src">CIN: ' + esc(v('pbCin')) + '</p>' : '') + '<p>' +
       (v('pbSqm') ? '<span class="badge">📐 ' + esc(v('pbSqm')) + ' mq</span> ' : '') +
       (v('pbRooms') ? '<span class="badge">🚪 ' + esc(v('pbRooms')) + ' vani</span> ' : '') +
       (v('pbBathrooms') ? '<span class="badge">🛁 ' + esc(v('pbBathrooms')) + ' bagni</span> ' : '') +
@@ -1124,8 +1124,7 @@
   }
   async function submitPublish(status) {
     status = status === 'bozza' ? 'bozza' : 'pubblicato';
-    const out = $('omPublishOut');
-    saveSellDraft();
+    const out = $('omPublishOut'); saveSellDraft(); if (status === 'pubblicato' && $('pbOp') && $('pbOp').value === 'soggiorno' && ['italia', 'italy', 'it', ''].includes(($('pbCountry') ? $('pbCountry').value : '').trim().toLowerCase()) && !($('pbCin') && $('pbCin').value.trim())) { out.innerHTML = '<b>CIN obbligatorio</b>: inserisci il Codice Identificativo Nazionale della struttura per pubblicare.'; if ($('pbCin')) $('pbCin').focus(); return; }
     if (!token || !user) {
       out.innerHTML = '<b>Prima registrati o accedi</b>: per pubblicare su OM la registrazione è obbligatoria, così l’annuncio è tuo e puoi gestirlo. I dati compilati restano salvati.';
       pendingSell = true; sellFlow.publishOp = opSel.value;
