@@ -2,7 +2,7 @@ name: Apply restyling patch
 on:
   push:
     branches: [restyling-finale]
-    paths: [omhome-restyling-finale.patch]
+    paths: [omhome-restyling-finale.patch, .github/workflows/apply-restyling.yml]
 permissions:
   contents: write
 jobs:
@@ -18,9 +18,12 @@ jobs:
           if [ ! -f omhome-restyling-finale.patch ]; then echo "no patch"; exit 0; fi
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
-          git apply --whitespace=nowarn omhome-restyling-finale.patch || git apply --3way --whitespace=nowarn omhome-restyling-finale.patch
+          git apply --reject --whitespace=nowarn omhome-restyling-finale.patch || true
+          echo "=== REJECTS ==="
+          ls -la *.rej 2>/dev/null || echo "none"
+          for f in *.rej; do [ -f "$f" ] && echo "--- $f" && cat "$f"; done
           rm omhome-restyling-finale.patch
           git add -A
           git status --short
-          git commit -m "Applica restyling finale approvato"
+          git commit -m "Applica restyling finale approvato (conflitti da risolvere)"
           git push origin HEAD:restyling-finale
