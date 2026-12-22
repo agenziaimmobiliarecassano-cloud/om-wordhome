@@ -8,3 +8,10 @@ FR: immobilier à vendre, location immobilière, annonces immobilières, agence 
 DE: Immobilien kaufen, Wohnung mieten, Immobilienangebote, Immobilienmakler, Immobilieninvestition, Ferienwohnungen
 ES: casas en venta, alquiler de viviendas, anuncios inmobiliarios, agencias inmobiliarias, inversión inmobiliaria, alojamientos vacacionales
 Intent mapping: /case-in-vendita /case-in-affitto /estate /stay /professional /market /en /fr /de /es /citta/*
+
+## International identity 2026-12-22
+- EN: international real estate portal, global property portal, properties for sale worldwide, houses for sale abroad, properties for rent worldwide, overseas property, real estate investment worldwide, international holiday rentals
+- IT: portale immobiliare internazionale, case in vendita nel mondo, immobili in vendita all'estero, case in affitto nel mondo, investimenti immobiliari internazionali
+- FR: portail immobilier international, maisons à vendre dans le monde, immobilier à l'étranger, location immobilière internationale
+- DE: internationales Immobilienportal, Immobilien weltweit kaufen, Häuser weltweit kaufen, Immobilien im Ausland
+- ES: portal inmobiliario internacional, casas en venta en el mundo, propiedades en el extranjero, alquiler de viviendas internacionales
