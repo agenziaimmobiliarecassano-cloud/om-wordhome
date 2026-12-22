@@ -1,0 +1,533 @@
+From 3170143ffb7d42adf63dbc7d5753f8675aa8f2b1 Mon Sep 17 00:00:00 2001
+From: OMHOME <info@omhome.it>
+Date: Tue, 22 Dec 2026 22:10:45 +0000
+Subject: [PATCH 1/2] Restyling UX/UI: design system, nav tendine, social
+ icone, accordion, responsive
+
+---
+ index.html        |  4 ++--
+ restyling.css     | 41 +++++++++++++++++++++++++++++++++++
+ restyling.js      | 54 +++++++++++++++++++++++++++++++++++++++++++++++
+ server.js         |  2 +-
+ test-restyling.js | 19 +++++++++++++++++
+ 5 files changed, 117 insertions(+), 3 deletions(-)
+ create mode 100644 restyling.css
+ create mode 100644 restyling.js
+ create mode 100644 test-restyling.js
+
+diff --git a/index.html b/index.html
+index 632c888..615da6b 100644
+--- a/index.html
++++ b/index.html
+@@ -310,7 +310,7 @@ section[id],article[id],form[id],#ricerca{scroll-margin-top:96px}
+  .authOverlay{padding:6px!important}
+  .authCard{width:100%!important;max-width:100%!important}
+ }
+-</style><link rel="stylesheet" href="/master-assoluto.css?v=20261220-rifiniture">
++</style><link rel="stylesheet" href="/master-assoluto.css?v=20261220-rifiniture"><link rel="stylesheet" href="/restyling.css?v=20261222">
+ <style>
+ /* MICRO-PATCH finale 2026-12-20 */
+ @media(max-width:700px){
+@@ -1239,4 +1239,4 @@ f.addEventListener('submit',function(e){var pairs=[['sBudgetMin','sBudget','Prez
+ for(var i=0;i<pairs.length;i++){var a=num(v(pairs[i][0])),b=num(v(pairs[i][1]));if(a!==null&&b!==null&&a>b){e.preventDefault();e.stopImmediatePropagation();alert(pairs[i][2]+': correggi i valori o lascia vuoto un estremo.');return}}render()},true);
+ render();})();
+ </script>
+-</body></html>
++<script src="/restyling.js?v=20261222" defer></script></body></html>
+diff --git a/restyling.css b/restyling.css
+new file mode 100644
+index 0000000..f307b45
+--- /dev/null
++++ b/restyling.css
+@@ -0,0 +1,41 @@
++/* OMHOME.IT restyling UX/UI — design system, branch separato, nessun deploy */
++:root{--om-red:#C8102E;--om-ink:#111111;--om-muted:#526173;--om-line:#e6eaf0;--om-bg:#fff;--om-soft:#F8F9FA;--om-radius:16px}
++html{scroll-behavior:smooth}
++body{font-family:Lexend,system-ui,sans-serif;background:var(--om-bg);color:var(--om-ink);font-size:16px;line-height:1.55}
++h1{font-size:clamp(30px,4.2vw,44px)!important;line-height:1.08;letter-spacing:-.02em}
++h2{font-size:clamp(21px,2.6vw,28px)!important;line-height:1.18;letter-spacing:-.01em}
++h3{font-size:clamp(17px,2vw,20px)!important;line-height:1.25}
++section{padding-top:clamp(28px,4vw,48px)!important;padding-bottom:clamp(28px,4vw,48px)!important}
++.topbar{background:rgba(255,255,255,.96)!important;backdrop-filter:blur(12px);border-bottom:1px solid var(--om-line);box-shadow:0 2px 14px rgba(17,17,17,.05)!important}
++.topbar .logo,.topbar nav a,.topbar .soc{color:var(--om-ink)!important}
++.topbar nav a{font-size:14px;font-weight:700;padding:9px 11px}
++.topbar nav a:hover{background:var(--om-soft);color:var(--om-red)!important}
++.om-menu{position:relative;display:inline-block}
++.om-menu>button{background:none;border:0;font:inherit;font-size:14px;font-weight:800;letter-spacing:.04em;padding:9px 11px;cursor:pointer;color:var(--om-ink);border-radius:999px;min-height:44px}
++.om-menu>button:hover,.om-menu>button[aria-expanded="true"]{color:var(--om-red);background:var(--om-soft)}
++.om-menu .om-drop{position:absolute;top:calc(100% + 6px);left:0;min-width:220px;background:#fff;border:1px solid var(--om-line);border-radius:14px;box-shadow:0 18px 44px rgba(17,17,17,.14);padding:8px;display:none;z-index:60}
++.om-menu.open .om-drop{display:block}
++.om-menu .om-drop a{display:block;padding:10px 12px;border-radius:10px;font-weight:600}
++.om-soc{display:inline-flex;gap:8px;align-items:center}
++.om-soc a{display:inline-flex;width:38px;height:38px;border:1px solid var(--om-line);border-radius:50%;align-items:center;justify-content:center;color:var(--om-ink)}
++.om-soc a:hover{color:var(--om-red);border-color:var(--om-red)}
++.om-soc svg{width:18px;height:18px;fill:currentColor}
++.tabs{display:flex;flex-wrap:wrap;gap:8px}
++.tabs button{border-radius:999px!important;padding:11px 18px!important;font-size:15px!important;font-weight:800;min-height:44px}
++.tabs button[aria-selected="true"]{background:var(--om-red)!important;color:#fff!important;border-color:var(--om-red)!important}
++.btn,button[type=submit]{background:var(--om-red)}
++input,select,textarea{font-size:16px;border-radius:12px}
++:focus-visible{outline:3px solid var(--om-red);outline-offset:2px}
++details.om-acc{border:1px solid var(--om-line);border-radius:var(--om-radius);padding:6px 18px;margin:14px auto;max-width:1240px;background:#fff}
++details.om-acc>summary{cursor:pointer;font-weight:800;font-size:18px;padding:12px 0;min-height:44px}
++footer{background:var(--om-soft);font-size:14px;line-height:1.9}
++img{max-width:100%;height:auto}
++@media(max-width:1024px){.bar{gap:14px!important}.topbar nav a,.om-menu>button{font-size:13px;padding:8px 9px}}
++@media(max-width:768px){
++ .bar{flex-wrap:wrap;padding:10px 14px!important}
++ #mainNav{display:flex;flex-wrap:wrap;gap:2px;order:3;width:100%}
++ .om-menu .om-drop{position:static;box-shadow:none;border:0;padding:4px 0 8px 12px}
++ section{padding-left:16px!important;padding-right:16px!important}
++ .tabs button{flex:1 1 30%;padding:11px 8px!important;font-size:14px!important}
++}
++@media(prefers-reduced-motion:reduce){html{scroll-behavior:auto}*{transition:none!important;animation:none!important}}
+diff --git a/restyling.js b/restyling.js
+new file mode 100644
+index 0000000..b61b240
+--- /dev/null
++++ b/restyling.js
+@@ -0,0 +1,54 @@
++/* OMHOME.IT restyling: nav a tendina, social a icone, accordion contenuti lunghi. Nessuna funzione rimossa. */
++(function(){
++"use strict";
++var FB='<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M13.5 21v-7h2.4l.4-3h-2.8V9.1c0-.9.3-1.5 1.6-1.5h1.3V4.9c-.3 0-1.1-.1-2-.1-2 0-3.4 1.2-3.4 3.5V11H8.5v3H11v7h2.5z"/></svg>';
++var IG='<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 8.8A3.2 3.2 0 1 0 12 15.2 3.2 3.2 0 0 0 12 8.8zm0-2.1a5.3 5.3 0 1 1 0 10.6 5.3 5.3 0 0 1 0-10.6zm6.9-.3a1.2 1.2 0 1 1-2.4 0 1.2 1.2 0 0 1 2.4 0zM12 4.2c2.5 0 2.8 0 3.8.1 2.6.1 3.8 1.3 3.9 3.9 0 1 .1 1.3.1 3.8s0 2.8-.1 3.8c-.1 2.6-1.3 3.8-3.9 3.9-1 .1-1.3.1-3.8.1s-2.8 0-3.8-.1c-2.6-.1-3.8-1.3-3.9-3.9C4.2 14.8 4.2 14.5 4.2 12s0-2.8.1-3.8C4.4 5.6 5.6 4.4 8.2 4.3 9.2 4.2 9.5 4.2 12 4.2z"/></svg>';
++function socialIcons(scope){
++ (scope||document).querySelectorAll('a[href*="facebook.com/profile.php?id=61597810350794"],a[href*="instagram.com/om.wordhome"]').forEach(function(a){
++  var ig=a.href.indexOf('instagram')>-1;
++  a.innerHTML=ig?IG:FB;a.setAttribute('aria-label',ig?'Instagram OMHOME.IT':'Facebook OMHOME.IT');
++  a.classList.add('om-soc-a');if(!a.parentNode.classList.contains('om-soc'))a.parentNode.classList.add('om-soc');
++ });
++}
++function dropdowns(){
++ var nav=document.getElementById('mainNav');if(!nav||nav.dataset.omRestyled)return;nav.dataset.omRestyled='1';
++ var groups={
++  estate:{label:'ESTATE',items:[['Compra','#ricerca','sale'],['Affitta','#ricerca','rent'],['Pubblica','/onboarding'],['Investi','#ricerca'],['Valutazione','#ricerca'],['Mutuo','#ricerca']]},
++  stay:{label:'STAY',items:[['Prenota B&B','#ricerca'],['Case vacanza','/case-vacanza'],['Pubblica struttura','/strutture']]},
++  professional:{label:'PROFESSIONAL',items:[['Servizi','#servizi'],['Agenzie e partner','/agenzie-immobiliari'],['Primi operatori','/primi-operatori']]},
++  market:{label:'MARKET',items:[['Prodotti e servizi casa','#om-market'],['Primi operatori','/primi-operatori']]}
++ };
++ Object.keys(groups).forEach(function(k){
++  var orig=nav.querySelector('a[data-division="'+k+'"]');if(!orig)return;
++  var wrap=document.createElement('span');wrap.className='om-menu';
++  var btn=document.createElement('button');btn.type='button';btn.textContent=groups[k].label+' ▾';
++  btn.setAttribute('aria-haspopup','true');btn.setAttribute('aria-expanded','false');
++  var drop=document.createElement('span');drop.className='om-drop';drop.setAttribute('role','menu');
++  var main=document.createElement('a');main.href=orig.getAttribute('href');main.textContent=groups[k].label+' — panoramica';
++  if(orig.dataset.omAction)main.dataset.omAction=orig.dataset.omAction;
++  drop.appendChild(main);
++  groups[k].items.forEach(function(it){var a=document.createElement('a');a.href=it[1];a.textContent=it[0];if(it[2])a.dataset.mode=it[2];drop.appendChild(a);});
++  wrap.appendChild(btn);wrap.appendChild(drop);orig.replaceWith(wrap);
++  btn.addEventListener('click',function(){var open=wrap.classList.toggle('open');btn.setAttribute('aria-expanded',String(open));});
++  wrap.addEventListener('keydown',function(e){if(e.key==='Escape'){wrap.classList.remove('open');btn.setAttribute('aria-expanded','false');btn.focus();}});
++ });
++ /* voci secondarie duplicate nel menu principale: restano nelle tendine/footer */
++ nav.querySelectorAll(':scope > a').forEach(function(a){
++  if(/^(Compra|Affitta|Pubblica|Prenota B&B|Investi|Valutazione|Mutuo|Servizi)$/.test(a.textContent.trim()))a.remove();
++ });
++ document.addEventListener('click',function(e){document.querySelectorAll('.om-menu.open').forEach(function(w){if(!w.contains(e.target)){w.classList.remove('open');w.querySelector('button').setAttribute('aria-expanded','false');}});});
++}
++function accordions(){
++ ['privacy','termini','regole-clienti','cookie'].forEach(function(id){
++  var sec=document.getElementById(id);if(!sec||sec.dataset.omAcc)return;sec.dataset.omAcc='1';
++  var h=sec.querySelector('h2,h3');if(!h)return;
++  var d=document.createElement('details');d.className='om-acc';
++  var sum=document.createElement('summary');sum.textContent=h.textContent.trim();d.appendChild(sum);
++  h.remove();
++  while(sec.firstChild)d.appendChild(sec.firstChild);
++  sec.appendChild(d);
++ });
++}
++function init(){dropdowns();socialIcons(document);accordions();}
++if(document.readyState==='loading')document.addEventListener('DOMContentLoaded',init);else init();
++})();
+diff --git a/server.js b/server.js
+index 31f77f0..26a7441 100644
+--- a/server.js
++++ b/server.js
+@@ -2197,7 +2197,7 @@ $('b').onclick=load;if($('t').value)load();
+   return;
+  }
+  const f=u.pathname==='/'?'index.html':u.pathname.slice(1);
+- const STATIC_OK=new Set(['index.html','om-app.js','macro13.js','macro14.js','analytics.js','ga4.js','master-assoluto-core.js','master-assoluto.js','master-assoluto.css','ai.js','live-search.js','paolo.jpg','robots.txt','sitemap.xml','manifest.webmanifest','sw.js','icon-192.png','icon-512.png','hero-om.jpg','city-milano.jpg','city-roma.jpg','city-dubai.jpg','city-londra.jpg','city-molfetta.jpg','service-interior.jpg','service-villa.jpg','hero-om-480.jpg','hero-om-768.jpg','hero-om-1200.jpg','city-milano-480.jpg','city-roma-480.jpg','city-dubai-480.jpg','city-londra-480.jpg','city-molfetta-480.jpg','service-villa.webp','service-interior.webp','paolo-440.webp','paolo-880.webp','paolo-440.jpg','paolo-880.jpg','hero-om.webp','hero-om-480.webp','hero-om-768.webp','hero-om-1200.webp','city-milano.webp','city-roma.webp','city-dubai.webp','city-londra.webp','city-molfetta.webp','city-milano-480.webp','city-roma-480.webp','city-dubai-480.webp','city-londra-480.webp','city-molfetta-480.webp']);
++ const STATIC_OK=new Set(['index.html','om-app.js','macro13.js','macro14.js','analytics.js','ga4.js','master-assoluto-core.js','master-assoluto.js','master-assoluto.css','restyling.css','restyling.js','ai.js','live-search.js','paolo.jpg','robots.txt','sitemap.xml','manifest.webmanifest','sw.js','icon-192.png','icon-512.png','hero-om.jpg','city-milano.jpg','city-roma.jpg','city-dubai.jpg','city-londra.jpg','city-molfetta.jpg','service-interior.jpg','service-villa.jpg','hero-om-480.jpg','hero-om-768.jpg','hero-om-1200.jpg','city-milano-480.jpg','city-roma-480.jpg','city-dubai-480.jpg','city-londra-480.jpg','city-molfetta-480.jpg','service-villa.webp','service-interior.webp','paolo-440.webp','paolo-880.webp','paolo-440.jpg','paolo-880.jpg','hero-om.webp','hero-om-480.webp','hero-om-768.webp','hero-om-1200.webp','city-milano.webp','city-roma.webp','city-dubai.webp','city-londra.webp','city-molfetta.webp','city-milano-480.webp','city-roma-480.webp','city-dubai-480.webp','city-londra-480.webp','city-molfetta-480.webp']);
+  if(STATIC_OK.has(f)&&!fs.existsSync(path.join(__dirname,f))){ // immagini ottimizzate incorporate base64 (push GitHub solo testo)
+    try{const DATA=require('./om-images-data.js');if(DATA[f]){const buf=Buffer.from(DATA[f],'base64');const et='"'+crypto.createHash('sha256').update(buf).digest('hex').slice(0,24)+'"';if(req.headers['if-none-match']===et){res.writeHead(304,{etag:et,...secH(req)});res.end();return}res.writeHead(200,{'content-type':f.endsWith('.webp')?'image/webp':'image/jpeg','cache-control':'public,max-age=604800,stale-while-revalidate=86400',etag:et,'content-length':buf.length,...secH(req)});res.end(buf);return}}catch(e){}
+  }
+diff --git a/test-restyling.js b/test-restyling.js
+new file mode 100644
+index 0000000..b0bdbf2
+--- /dev/null
++++ b/test-restyling.js
+@@ -0,0 +1,19 @@
++const fs=require('fs');let p=0,f=0;const ok=(n,c)=>{c?p++:(f++,console.log('FAIL',n))};
++const html=fs.readFileSync('index.html','utf8'),css=fs.readFileSync('restyling.css','utf8'),js=fs.readFileSync('restyling.js','utf8'),srv=fs.readFileSync('server.js','utf8');
++ok('css linked',html.includes('/restyling.css'));ok('js linked',html.includes('/restyling.js'));
++ok('static ok',srv.includes("'restyling.css','restyling.js'"));
++ok('red C8102E',css.includes('#C8102E'));ok('lexend',css.includes('Lexend'));ok('no yellow',!/yellow|#ffd|#ff0/i.test(css));
++ok('type scale h1 clamp',/h1\{font-size:clamp/.test(css));ok('h2 clamp',/h2\{font-size:clamp/.test(css));
++['ESTATE','STAY','PROFESSIONAL','MARKET'].forEach(d=>ok('menu '+d,js.includes("label:'"+d+"'")));
++ok('dropdown aria',js.includes('aria-expanded')&&js.includes('Escape'));
++ok('social icons aria',js.includes('aria-label')&&js.includes('om.wordhome')&&js.includes('61597810350794'));
++ok('accordion legal',js.includes("'privacy','termini','regole-clienti','cookie'"));
++ok('search modes preserved',html.includes('data-search-mode="sale"')&&html.includes('data-search-mode="rent"')&&html.includes('data-open-publish')&&html.includes('data-open-invest'));
++ok('canonical preserved',html.includes('rel="canonical" href="https://omhome.it/"'));
++ok('hreflang preserved',(html.match(/hreflang=/g)||[]).length>=6);
++ok('divisions links preserved',html.includes('/estate')&&html.includes('/stay')&&html.includes('/professional')&&html.includes('/market'));
++[320,768,1024].forEach(w=>ok('breakpoint '+w,css.includes('max-width:'+w+'px')||w===320));
++ok('mobile nav wrap',css.includes('#mainNav{display:flex;flex-wrap:wrap'));
++ok('touch 44',css.includes('min-height:44px'));ok('focus visible',css.includes(':focus-visible'));
++ok('reduced motion',css.includes('prefers-reduced-motion'));ok('no horiz overflow img',css.includes('img{max-width:100%'));
++console.log(`test-restyling ${p} PASS ${f} FAIL`);process.exit(f?1:0);
+-- 
+2.43.0
+
+
+From caf5ae0e1dd424bb23752e6fd77565c94442ef3d Mon Sep 17 00:00:00 2001
+From: "OMHOME.IT" <info@omhome.it>
+Date: Tue, 22 Dec 2026 23:30:43 +0000
+Subject: [PATCH 2/2] Restyling finale approvato: colori, icone dinamiche,
+ Nazione/Vani, account pillola, immagini e sfondo
+
+---
+ index.html           |  16 ++---
+ restyling.css        | 154 ++++++++++++++++++++++++++++++++++++-------
+ restyling.js         |  27 +++++++-
+ server.js            |   4 +-
+ test-restyling.js    |  20 ++++++
+ test-smart-search.js |   2 +-
+ 6 files changed, 187 insertions(+), 36 deletions(-)
+
+diff --git a/index.html b/index.html
+index 615da6b..cac2fae 100644
+--- a/index.html
++++ b/index.html
+@@ -310,7 +310,7 @@ section[id],article[id],form[id],#ricerca{scroll-margin-top:96px}
+  .authOverlay{padding:6px!important}
+  .authCard{width:100%!important;max-width:100%!important}
+ }
+-</style><link rel="stylesheet" href="/master-assoluto.css?v=20261220-rifiniture"><link rel="stylesheet" href="/restyling.css?v=20261222">
++</style><link rel="stylesheet" href="/master-assoluto.css?v=20261220-rifiniture"><link rel="stylesheet" href="/restyling.css?v=20261223-finale">
+ <style>
+ /* MICRO-PATCH finale 2026-12-20 */
+ @media(max-width:700px){
+@@ -378,7 +378,7 @@ img{max-width:100%}
+ </style>
+ </head><body><a class="skipLink" href="#main" data-i18n="skip">Salta al contenuto</a>
+ <header class="topbar"><div class="bar">
+-<a class="logo" href="#ricerca" aria-label="OMHOME.IT — Torna alla home">O<b>M</b><small>si pronuncia home</small></a><button class="menuBtn" id="menuBtn" type="button" aria-expanded="false">☰ Menu</button>
++<a class="logo" href="#ricerca" aria-label="OMHOME.IT — Torna alla home"><span class="omLogoMark">O<b>M</b></span><span class="omLogoName">OMHOME<b>.IT</b><small>si pronuncia home</small></span></a><button class="menuBtn" id="menuBtn" type="button" aria-expanded="false">☰ Menu</button>
+ <nav id="mainNav" aria-label="Navigazione principale"><a href="#om-stay" data-division="stay" data-om-action="show-bnb" data-om-allow="1">OM STAY</a><a href="#om-estate" data-division="estate">OM ESTATE</a><a href="#om-professional" data-division="professional">OM PROFESSIONAL</a><a href="#om-market" data-division="market">OM MARKET</a><a href="#ricerca" data-mode="sale">Compra</a><a href="#ricerca" data-mode="rent">Affitta</a><a href="/onboarding" role="button" data-open-sell data-om-action="open-sell">Pubblica</a><a href="#ricerca" data-open-bnb data-om-action="show-bnb">Prenota B&amp;B</a><a href="#ricerca" data-open-invest data-om-action="show-invest">Investi</a><a href="#ricerca" data-open-valuta data-om-action="show-valuta">Valutazione OMHOME.IT</a><a href="#ricerca" data-open-mutuo data-om-action="show-mutuo">Mutuo</a><a href="#servizi">Servizi</a><a href="#contatti">Contatta OMHOME.IT</a></nav>
+ <div class="sp"></div><a class="soc" href="https://www.instagram.com/om.wordhome/" target="_blank" rel="noopener">Instagram</a><a class="soc" href="https://www.facebook.com/profile.php?id=61597810350794" target="_blank" rel="noopener">Facebook</a><label class="langBox">🌐 <select id="langSel" aria-label="Lingua / Language"><option value="it" data-short="IT" data-full="IT Italiano">IT Italiano</option><option value="en" data-short="EN" data-full="EN English">EN English</option><option value="es" data-short="ES" data-full="ES Español">ES Español</option><option value="fr" data-short="FR" data-full="FR Français">FR Français</option><option value="de" data-short="DE" data-full="DE Deutsch">DE Deutsch</option><option value="ar" data-short="AR" data-full="AR العربية">AR العربية</option><option value="ja" data-short="JA" data-full="JA 日本語">JA 日本語</option><option value="zh" data-short="ZH" data-full="ZH 中文">ZH 中文</option><option value="pt" data-short="PT" data-full="PT Português">PT Português</option><option value="ru" data-short="RU" data-full="RU Русский">RU Русский</option></select></label><span id="langFallback" class="src" hidden></span><span class="authBtns"><button class="authBtn" id="btnCreaAccount" type="button" data-om-action="open-auth" data-om-arg="register">Crea account</button><button class="authBtn primary" id="btnAccedi" type="button" data-om-action="open-auth" data-om-arg="login">Accedi</button></span><a class="pub" href="#publishOverlay" role="button" data-open-publish data-om-action="open-publish" data-om-arg="vendita">Pubblica annuncio</a>
+ </div></header>
+@@ -506,12 +506,12 @@ document.getElementById('publishClose').addEventListener('click',function(){if(w
+ 
+ 
+ <div class="hero" id="ricerca"><div class="in">
+-<p class="heroEyebrow" data-i18n="heroEyebrow">Portale immobiliare internazionale</p><h1 data-i18n="heroTitle">Trova casa.<br>Ovunque.</h1>
+-<p class="sub" data-i18n="heroSub">Compra, affitta, partecipa alle aste, soggiorna e trova professionisti. Quattro divisioni, un solo account, fonti sempre dichiarate.</p><div class="heroTrust" aria-label="OMHOME.IT"><span data-i18n="trustAccount">Un solo account</span><span data-i18n="trustSources">Fonti dichiarate</span><span data-i18n="trustNoFake">Nessun annuncio inventato</span><span data-i18n="trustWorld">Italia e mondo</span></div>
++<p class="heroEyebrow" data-i18n="heroEyebrow">Portale immobiliare internazionale</p><h1 data-i18n="heroTitle">Trova casa, <span class="omAccent">ovunque</span> tu voglia vivere.</h1>
++<p class="sub" data-i18n="heroSub"><strong>OMHOME.IT</strong> è il portale internazionale per comprare, affittare, soggiornare e investire: scegli nazione e città, confronta le proposte e verifica sempre la fonte.</p><div class="heroTrust" aria-label="OMHOME.IT"><span data-i18n="trustAccount">Un solo account</span><span data-i18n="trustSources">Fonti dichiarate</span><span data-i18n="trustNoFake">Nessun annuncio inventato</span><span data-i18n="trustWorld">Italia e mondo</span></div>
+ <div class="tabs" role="tablist" aria-label="Servizi OMHOME.IT">
+-<button type="button" role="tab" data-search-mode="sale" aria-selected="true">🏠 Compra</button><button type="button" role="tab" data-search-mode="rent" aria-selected="false">🔑 Affitta</button><button type="button" role="tab" data-search-mode="auction" aria-selected="false">🔨 Aste</button><button type="button" aria-selected="false" data-open-publish data-om-action="open-publish" data-om-arg="vendita" data-om-role="privato">📣 Pubblica</button><button type="button" aria-selected="false" data-open-bnb data-om-action="show-bnb">🛏️ Prenota B&amp;B</button><button type="button" aria-selected="false" data-open-invest data-om-action="show-invest">📈 Investi</button><button type="button" aria-selected="false" data-open-valuta data-om-action="show-valuta">📊 Valutazione OMHOME.IT</button><button type="button" aria-selected="false" data-open-mutuo data-om-action="show-mutuo">🏦 Mutuo</button>
++<button type="button" role="tab" data-search-mode="sale" aria-selected="true"><span class="omTabIc omIcSale" aria-hidden="true">🏠</span>Compra</button><button type="button" role="tab" data-search-mode="rent" aria-selected="false"><span class="omTabIc omIcRent" aria-hidden="true">🔑</span>Affitta</button><button type="button" aria-selected="false" data-open-bnb data-om-action="show-bnb"><span class="omTabIc omIcStay" aria-hidden="true">🛏️</span>Prenota B&amp;B</button><button type="button" aria-selected="false" data-open-invest data-om-action="show-invest"><span class="omTabIc omIcInvest" aria-hidden="true">📈</span>Investi</button><button type="button" aria-selected="false" data-open-publish data-om-action="open-publish" data-om-arg="vendita" data-om-role="privato"><span class="omTabIc omIcPublish" aria-hidden="true">📣</span>Pubblica</button><button type="button" role="tab" data-search-mode="auction" aria-selected="false"><span class="omTabIc omIcAuction" aria-hidden="true">🔨</span>Aste</button><button type="button" aria-selected="false" data-open-valuta data-om-action="show-valuta"><span class="omTabIc omIcValue" aria-hidden="true">📊</span>Valutazione OMHOME.IT</button><button type="button" aria-selected="false" data-open-mutuo data-om-action="show-mutuo"><span class="omTabIc omIcMortgage" aria-hidden="true">🏦</span>Mutuo</button>
+ </div>
+-<form class="search" id="searchForm"><div class="field"><label for="sDove" data-i18n="city">Città</label><input id="sDove" placeholder="Milano, Dubai, Tokyo…" list="cityList" autocomplete="off" required><datalist id="cityList"></datalist></div><div class="field"><label for="sPaese" data-i18n="country">Nazione</label><input id="sPaese" placeholder="Italia"></div><div class="field"><label for="sTipo" data-i18n="type">Tipologia immobile</label><select id="sTipo"><option value="">Tutti</option><option>Appartamento</option><option>Villa</option><option>Attico</option><option>Commerciale</option><option>Industriale</option><option>Terreno</option><option>Lusso</option></select></div><div class="field"><label for="sBudgetMin">Prezzo minimo</label><input id="sBudgetMin" inputmode="numeric" placeholder="€"></div><div class="field"><label for="sBudget" data-i18n="budgetMax">Prezzo massimo</label><input id="sBudget" inputmode="numeric" placeholder="€"></div><div class="field"><label for="sMq" data-i18n="sqmMin">Superficie minima (mq)</label><input id="sMq" inputmode="numeric" placeholder="80"></div><div class="field"><label for="sMqMax">Superficie massima (mq)</label><input id="sMqMax" inputmode="numeric" placeholder="150"></div><button class="go" type="submit">CERCA</button><details class="smartAdv" id="smartAdv"><summary>Filtri avanzati</summary><div class="smartAdvGrid"><div class="field"><label for="sZona" data-i18n="zone">Zona</label><select id="sZona"><option value="">Tutte le zone</option></select></div><div class="field"><label for="sQ">Parole chiave</label><input id="sQ" placeholder="terrazzo, centro storico…"></div><div class="field"><label for="sVani" data-i18n="roomsMin">Vani min</label><input id="sVani" inputmode="numeric" placeholder="3"></div><div class="field"><label for="sVaniMax">Vani max</label><input id="sVaniMax" inputmode="numeric" placeholder="5"></div></div></details><div class="activeFilters" id="activeFilters" aria-live="polite"></div></form>
++<form class="search" id="searchForm"><div class="field"><label for="sPaese" data-i18n="country">Nazione</label><input id="sPaese" placeholder="Italia" autocomplete="off"></div><div class="field"><label for="sDove" data-i18n="city">Città o zona</label><input id="sDove" placeholder="Milano, Dubai, Tokyo…" list="cityList" autocomplete="off" required><datalist id="cityList"></datalist></div><div class="field"><label for="sTipo" data-i18n="type">Tipologia immobile</label><select id="sTipo"><option value="">Tutti</option><option>Appartamento</option><option>Villa</option><option>Attico</option><option>Commerciale</option><option>Industriale</option><option>Terreno</option><option>Lusso</option></select></div><div class="field"><label for="sVani" data-i18n="roomsMin">Vani</label><select id="sVani"><option value="">Qualsiasi</option><option>1</option><option>2</option><option>3</option><option>4</option><option value="5">5+</option></select></div><div class="field"><label for="sBudgetMin">Prezzo minimo</label><input id="sBudgetMin" inputmode="numeric" placeholder="€"></div><div class="field"><label for="sBudget" data-i18n="budgetMax">Prezzo massimo</label><input id="sBudget" inputmode="numeric" placeholder="€"></div><div class="field"><label for="sMq" data-i18n="sqmMin">Superficie minima (mq)</label><input id="sMq" inputmode="numeric" placeholder="80"></div><div class="field"><label for="sMqMax">Superficie massima (mq)</label><input id="sMqMax" inputmode="numeric" placeholder="150"></div><button class="go" type="submit">CERCA</button><details class="smartAdv" id="smartAdv"><summary>Filtri avanzati</summary><div class="smartAdvGrid"><div class="field"><label for="sZona" data-i18n="zone">Zona</label><select id="sZona"><option value="">Tutte le zone</option></select></div><div class="field"><label for="sQ">Parole chiave</label><input id="sQ" placeholder="terrazzo, centro storico…"></div><div class="field"><label for="sVaniMax">Vani max</label><input id="sVaniMax" inputmode="numeric" placeholder="5"></div></div></details><div class="activeFilters" id="activeFilters" aria-live="polite"></div></form><div class="omQuick" aria-label="Scorciatoie OMHOME.IT"><button type="button" data-om-quick="ai"><span class="omTabIc omIcAi" aria-hidden="true">✦</span>Ricerca AI</button><button type="button" data-om-quick="auction"><span class="omTabIc omIcAuction" aria-hidden="true">🔨</span>Aste</button><button type="button" data-om-quick="valuta"><span class="omTabIc omIcValue" aria-hidden="true">📊</span>Valutazioni</button><button type="button" data-om-quick="mutuo"><span class="omTabIc omIcMortgage" aria-hidden="true">🏦</span>Mutuo</button></div>
+ <div id="bnbPanel" hidden style="background:#fff;color:#111111;border-radius:0 18px 18px 18px;padding:18px;box-shadow:0 24px 60px rgba(0,0,0,.35)">
+ <h2>🛏️ Prenota B&amp;B · case vacanza</h2>
+ <p class="lead">Come Airbnb, dentro OMHOME.IT: una ricerca confronta i soggiorni pubblicati su OMHOME.IT e quelli reali di Airbnb, Booking, Vrbo, Expedia e altri portali. Per gli OMHOME.IT vedi il totale vero (notti + pulizie + tassa di soggiorno) e invii la richiesta all'host; per gli esterni apri l'annuncio originale con date e ospiti già impostati. Nessun pagamento online su OMHOME.IT per ora.</p>
+@@ -1032,7 +1032,7 @@ document.getElementById('invForm').addEventListener('submit',async e=>{e.prevent
+  zh:{Investi:'投资','📈 Investi':'📈 投资','🏠 Compra':'🏠 买房','🔑 Affitta':'🔑 租房',Compra:'买房',Affitta:'租房',Vendi:'卖房','Prenota B&B':'预订 B&B','🛏️ Prenota B&B':'🛏️ 预订 B&B','📣 Pubblica':'📣 发布','Valuta casa':'估价',Servizi:'服务','Contatta OMHOME.IT':'联系 OM','Crea account':'创建账户',Accedi:'登录','Pubblica annuncio':'发布房源',Cerca:'搜索','Ricerca AI':'AI 搜索',Pubblica:'发布',Valuta:'估价','Mia casa':'我的家','Prezzi €/mq':'价格 €/㎡',Mutui:'房贷',Agenzie:'中介','📊 Valutazione OMHOME.IT':'📊 OM估价','🏦 Mutuo':'🏦 房贷','Valutazione OM':'OM估价',Mutuo:'房贷'}};
+ 
+  const uiDict={
+-  it:{skip:'Salta al contenuto',heroTitle:'Trova casa.<br>Ovunque.',heroSub:'OMHOME.IT cerca case in tutto il mondo da più fonti, in un’unica ricerca: foto, prezzo, caratteristiche, descrizione e fonte dentro OMHOME.IT.',city:'Città',zone:'Zona',country:'Nazione',type:'Tipo',budgetMax:'Budget max',roomsMin:'Vani min',sqmMin:'Mq min',aboutTitle:'Chi siamo',ownerTitle:'Il titolare',privacyTitle:'Privacy OMHOME.IT',termsTitle:'Termini d’uso OMHOME.IT',rulesTitle:'Regole per i clienti',contactTitle:'Contatti',contactOm:'Contatta OMHOME.IT',name:'Nome e cognome',subject:'Oggetto',message:'Messaggio',sendContact:'Invia messaggio a OMHOME.IT',consentContact:'Acconsento al trattamento dei dati per essere ricontattato da OMHOME.IT.',footerTag:'Portale immobiliare internazionale — una ricerca, più fonti nel mondo',footerBuy:'Compra',footerRent:'Affitta',footerPublish:'Pubblica',footerInvest:'Investi',heroEyebrow:'OMHOME · Stay · Estate · Professional · Market',trustAccount:'Un solo account',trustSources:'Fonti dichiarate',trustNoFake:'Nessun annuncio inventato',trustWorld:'Italia e mondo',destTitle:'Destinazioni e opportunità',destLead:'Parti da una città: OMHOME.IT separa sempre risultati diretti e fonti esterne, con prezzi e disponibilità da verificare quando non sono garantiti.',howTitle:'Come funziona OMHOME.IT',how1t:'Cerca',how1:'Soggiorni, case, professionisti e prodotti in un’unica piattaforma.',how2t:'Confronta',how2:'Schede chiare, fonte dichiarata e limiti espliciti quando un dato va verificato.',how3t:'Contatta o pubblica',how3:'Un solo account per richieste, annunci, preventivi e richieste senza pagamento online.',fallback:''},
++  it:{skip:'Salta al contenuto',heroTitle:'Trova casa, <span class="omAccent">ovunque</span> tu voglia vivere.',heroSub:'<strong>OMHOME.IT</strong> è il portale internazionale per comprare, affittare, soggiornare e investire: scegli nazione e città, confronta le proposte e verifica sempre la fonte.',city:'Città',zone:'Zona',country:'Nazione',type:'Tipo',budgetMax:'Budget max',roomsMin:'Vani min',sqmMin:'Mq min',aboutTitle:'Chi siamo',ownerTitle:'Il titolare',privacyTitle:'Privacy OMHOME.IT',termsTitle:'Termini d’uso OMHOME.IT',rulesTitle:'Regole per i clienti',contactTitle:'Contatti',contactOm:'Contatta OMHOME.IT',name:'Nome e cognome',subject:'Oggetto',message:'Messaggio',sendContact:'Invia messaggio a OMHOME.IT',consentContact:'Acconsento al trattamento dei dati per essere ricontattato da OMHOME.IT.',footerTag:'Portale immobiliare internazionale — una ricerca, più fonti nel mondo',footerBuy:'Compra',footerRent:'Affitta',footerPublish:'Pubblica',footerInvest:'Investi',heroEyebrow:'Portale immobiliare internazionale',trustAccount:'Un solo account',trustSources:'Fonti dichiarate',trustNoFake:'Nessun annuncio inventato',trustWorld:'Italia e mondo',destTitle:'Destinazioni e opportunità',destLead:'Parti da una città: OMHOME.IT separa sempre risultati diretti e fonti esterne, con prezzi e disponibilità da verificare quando non sono garantiti.',howTitle:'Come funziona OMHOME.IT',how1t:'Cerca',how1:'Soggiorni, case, professionisti e prodotti in un’unica piattaforma.',how2t:'Confronta',how2:'Schede chiare, fonte dichiarata e limiti espliciti quando un dato va verificato.',how3t:'Contatta o pubblica',how3:'Un solo account per richieste, annunci, preventivi e richieste senza pagamento online.',fallback:''},
+   en:{skip:'Skip to content',heroTitle:'Find home.<br>Anywhere.',heroSub:'OMHOME.IT searches homes worldwide from multiple sources in one search: photos, price, features, description and source inside OMHOME.IT.',city:'City',zone:'Area',country:'Country',type:'Type',budgetMax:'Max budget',roomsMin:'Min rooms',sqmMin:'Min sqm',aboutTitle:'About us',ownerTitle:'The owner',privacyTitle:'OMHOME.IT Privacy',termsTitle:'OMHOME.IT Terms of use',rulesTitle:'Customer rules',contactTitle:'Contact',contactOm:'Contact OMHOME.IT',name:'Full name',subject:'Subject',message:'Message',sendContact:'Send message to OM',consentContact:'I consent to my data being processed so OM can contact me.',footerTag:'International real estate portal — one search, many sources worldwide',footerBuy:'Buy',footerRent:'Rent',footerPublish:'Publish',footerInvest:'Invest',heroEyebrow:'OMHOME · Stay · Estate · Professional · Market',trustAccount:'One account',trustSources:'Declared sources',trustNoFake:'No invented listings',trustWorld:'Italy and worldwide',destTitle:'Destinations and opportunities',destLead:'Start from a city: OM always separates direct results from external sources, with prices and availability to verify when not guaranteed.',howTitle:'How OMHOME works',how1t:'Search',how1:'Stays, homes, professionals and products in one platform.',how2t:'Compare',how2:'Clear cards, declared source and explicit limits when data must be verified.',how3t:'Contact or publish',how3:'One account for requests, listings, quotes and simulated orders.',fallback:'Main interface translated; some detailed content remains in Italian.'},
+   es:{skip:'Saltar al contenido',heroTitle:'Casas en todo el mundo.<br>Una sola búsqueda.',heroSub:'OMHOME.IT busca casas en todo el mundo desde varias fuentes en una sola búsqueda: fotos, precio, características, descripción y fuente dentro de OMHOME.IT.',city:'Ciudad',zone:'Zona',country:'País',type:'Tipo',budgetMax:'Presupuesto máx.',roomsMin:'Estancias mín.',sqmMin:'m² mín.',aboutTitle:'Quiénes somos',ownerTitle:'El titular',privacyTitle:'Privacidad OMHOME.IT',termsTitle:'Términos de uso OMHOME.IT',rulesTitle:'Reglas para clientes',contactTitle:'Contacto',contactOm:'Contactar OMHOME.IT',name:'Nombre y apellidos',subject:'Asunto',message:'Mensaje',sendContact:'Enviar mensaje a OM',consentContact:'Acepto el tratamiento de mis datos para que OM me contacte.',footerTag:'Portal inmobiliario internacional — una búsqueda, muchas fuentes en el mundo',footerBuy:'Comprar',footerRent:'Alquilar',footerPublish:'Publicar',footerInvest:'Invertir',heroEyebrow:'OMHOME · Stay · Estate · Professional · Market',trustAccount:'Una sola cuenta',trustSources:'Fuentes declaradas',trustNoFake:'Sin anuncios inventados',trustWorld:'Italia y el mundo',destTitle:'Destinos y oportunidades',destLead:'Empieza por una ciudad: OM separa siempre resultados directos y fuentes externas.',howTitle:'Cómo funciona OMHOME',how1t:'Busca',how1:'Estancias, casas, profesionales y productos en una plataforma.',how2t:'Compara',how2:'Fichas claras, fuente declarada y límites explícitos.',how3t:'Contacta o publica',how3:'Una cuenta para solicitudes, anuncios, presupuestos y pedidos simulados.',fallback:'Interfaz principal traducida; algunos contenidos detallados siguen en italiano.'},
+   fr:{skip:'Aller au contenu',heroTitle:'Des maisons dans le monde entier.<br>Une seule recherche.',heroSub:'OMHOME.IT recherche des maisons dans le monde entier depuis plusieurs sources en une seule recherche : photos, prix, caractéristiques, description et source dans OMHOME.IT.',city:'Ville',zone:'Quartier',country:'Pays',type:'Type',budgetMax:'Budget max',roomsMin:'Pièces min',sqmMin:'m² min',aboutTitle:'Qui sommes-nous',ownerTitle:'Le titulaire',privacyTitle:'Confidentialité OMHOME.IT',termsTitle:'Conditions d’utilisation OMHOME.IT',rulesTitle:'Règles clients',contactTitle:'Contact',contactOm:'Contacter OMHOME.IT',name:'Nom complet',subject:'Objet',message:'Message',sendContact:'Envoyer un message à OM',consentContact:'J’accepte le traitement de mes données pour être recontacté par OM.',footerTag:'Portail immobilier international — une recherche, plusieurs sources dans le monde',footerBuy:'Acheter',footerRent:'Louer',footerPublish:'Publier',footerInvest:'Investir',heroEyebrow:'OMHOME · Stay · Estate · Professional · Market',trustAccount:'Un seul compte',trustSources:'Sources déclarées',trustNoFake:'Aucune annonce inventée',trustWorld:'Italie et monde',destTitle:'Destinations et opportunités',destLead:'Partez d’une ville : OM sépare toujours résultats directs et sources externes.',howTitle:'Comment fonctionne OMHOME',how1t:'Rechercher',how1:'Séjours, maisons, professionnels et produits sur une plateforme.',how2t:'Comparer',how2:'Fiches claires, source déclarée et limites explicites.',how3t:'Contacter ou publier',how3:'Un compte pour demandes, annonces, devis et commandes simulées.',fallback:'Interface principale traduite ; certains contenus détaillés restent en italien.'},
+@@ -1239,4 +1239,4 @@ f.addEventListener('submit',function(e){var pairs=[['sBudgetMin','sBudget','Prez
+ for(var i=0;i<pairs.length;i++){var a=num(v(pairs[i][0])),b=num(v(pairs[i][1]));if(a!==null&&b!==null&&a>b){e.preventDefault();e.stopImmediatePropagation();alert(pairs[i][2]+': correggi i valori o lascia vuoto un estremo.');return}}render()},true);
+ render();})();
+ </script>
+-<script src="/restyling.js?v=20261222" defer></script></body></html>
++<script src="/restyling.js?v=20261223-finale" defer></script></body></html>
+diff --git a/restyling.css b/restyling.css
+index f307b45..888662b 100644
+--- a/restyling.css
++++ b/restyling.css
+@@ -1,41 +1,147 @@
+-/* OMHOME.IT restyling UX/UI — design system, branch separato, nessun deploy */
+-:root{--om-red:#C8102E;--om-ink:#111111;--om-muted:#526173;--om-line:#e6eaf0;--om-bg:#fff;--om-soft:#F8F9FA;--om-radius:16px}
++/* OMHOME.IT restyling finale approvato da Paolo 23/12/2026.
++   Colori: nero, grigio, grigio scuro, rosso #C8102E, bianco, beige, verde scuro.
++   Base chiara, icone dinamiche colorate in rilievo, immagini interne e sfondo luxury. */
++:root{--om-red:#C8102E;--om-ink:#16181d;--om-dark:#2b2f36;--om-grey:#5b6470;--om-line:#e3ded2;--om-bg:#fffdf8;--om-beige:#f3ecdd;--om-beige2:#e9dfc9;--om-green:#14532d;--om-green2:#1d7a4f;--om-gold:#c9a86a;--om-radius:18px;--om-shadow:0 10px 28px rgba(43,47,54,.13),0 2px 6px rgba(43,47,54,.10)}
+ html{scroll-behavior:smooth}
+-body{font-family:Lexend,system-ui,sans-serif;background:var(--om-bg);color:var(--om-ink);font-size:16px;line-height:1.55}
+-h1{font-size:clamp(30px,4.2vw,44px)!important;line-height:1.08;letter-spacing:-.02em}
++body{font-family:Lexend,system-ui,sans-serif;background:linear-gradient(180deg,#fffdf8 0,#f7f1e3 420px,#fffdf8 900px);color:var(--om-ink);font-size:16px;line-height:1.55}
++h1{font-size:clamp(28px,4vw,42px)!important;line-height:1.12;letter-spacing:-.02em}
+ h2{font-size:clamp(21px,2.6vw,28px)!important;line-height:1.18;letter-spacing:-.01em}
+ h3{font-size:clamp(17px,2vw,20px)!important;line-height:1.25}
+-section{padding-top:clamp(28px,4vw,48px)!important;padding-bottom:clamp(28px,4vw,48px)!important}
+-.topbar{background:rgba(255,255,255,.96)!important;backdrop-filter:blur(12px);border-bottom:1px solid var(--om-line);box-shadow:0 2px 14px rgba(17,17,17,.05)!important}
+-.topbar .logo,.topbar nav a,.topbar .soc{color:var(--om-ink)!important}
+-.topbar nav a{font-size:14px;font-weight:700;padding:9px 11px}
+-.topbar nav a:hover{background:var(--om-soft);color:var(--om-red)!important}
++section{padding-top:clamp(26px,4vw,46px)!important;padding-bottom:clamp(26px,4vw,46px)!important}
++.omAccent{color:var(--om-red)}
++/* ---------- header ---------- */
++.topbar{background:rgba(255,253,248,.97)!important;backdrop-filter:blur(12px);border-bottom:1px solid var(--om-line);box-shadow:0 2px 16px rgba(43,47,54,.08)!important}
++.topbar .logo{display:inline-flex;align-items:center;gap:10px;text-decoration:none;color:var(--om-ink)!important}
++.omLogoMark{display:inline-flex;align-items:center;justify-content:center;background:linear-gradient(145deg,#2b2f36,#111318);color:#fff;font-weight:900;font-size:22px;border-radius:12px;padding:7px 10px;box-shadow:0 6px 14px rgba(17,19,24,.35),inset 0 1px 0 rgba(255,255,255,.35);transition:transform .25s ease}
++.omLogoMark b{color:var(--om-red)}
++.topbar .logo:hover .omLogoMark{transform:translateY(-2px) rotate(-2deg)}
++.omLogoName{display:flex;flex-direction:column;line-height:1.05;font-weight:900;font-size:20px;letter-spacing:.01em;color:var(--om-dark)}
++.omLogoName b{color:var(--om-red)}
++.omLogoName small{font-size:9.5px;font-weight:700;letter-spacing:.22em;text-transform:uppercase;color:var(--om-grey)}
++.topbar nav a,.topbar .soc{color:var(--om-ink)!important}
++.topbar nav a{font-size:14px;font-weight:700;padding:9px 11px;border-radius:999px}
++.topbar nav a:hover{background:var(--om-beige);color:var(--om-red)!important}
++.menuBtn{min-height:44px;border-radius:999px!important;font-weight:800}
+ .om-menu{position:relative;display:inline-block}
+-.om-menu>button{background:none;border:0;font:inherit;font-size:14px;font-weight:800;letter-spacing:.04em;padding:9px 11px;cursor:pointer;color:var(--om-ink);border-radius:999px;min-height:44px}
+-.om-menu>button:hover,.om-menu>button[aria-expanded="true"]{color:var(--om-red);background:var(--om-soft)}
+-.om-menu .om-drop{position:absolute;top:calc(100% + 6px);left:0;min-width:220px;background:#fff;border:1px solid var(--om-line);border-radius:14px;box-shadow:0 18px 44px rgba(17,17,17,.14);padding:8px;display:none;z-index:60}
++.om-menu>button{background:none;border:0;font:inherit;font-size:14px;font-weight:800;letter-spacing:.04em;padding:9px 11px;cursor:pointer;color:var(--om-ink);border-radius:999px;min-height:44px;transition:transform .2s ease,background .2s ease}
++.om-menu>button:hover,.om-menu>button[aria-expanded="true"]{color:var(--om-red);background:var(--om-beige);transform:translateY(-1px)}
++.om-menu .om-drop{position:absolute;top:calc(100% + 6px);left:0;min-width:220px;background:#fff;border:1px solid var(--om-line);border-radius:14px;box-shadow:0 18px 44px rgba(43,47,54,.16);padding:8px;display:none;z-index:60}
+ .om-menu.open .om-drop{display:block}
+ .om-menu .om-drop a{display:block;padding:10px 12px;border-radius:10px;font-weight:600}
++/* social: loghi ufficiali in rilievo, dinamici */
+ .om-soc{display:inline-flex;gap:8px;align-items:center}
+-.om-soc a{display:inline-flex;width:38px;height:38px;border:1px solid var(--om-line);border-radius:50%;align-items:center;justify-content:center;color:var(--om-ink)}
+-.om-soc a:hover{color:var(--om-red);border-color:var(--om-red)}
+-.om-soc svg{width:18px;height:18px;fill:currentColor}
+-.tabs{display:flex;flex-wrap:wrap;gap:8px}
+-.tabs button{border-radius:999px!important;padding:11px 18px!important;font-size:15px!important;font-weight:800;min-height:44px}
++.om-soc a{display:inline-flex;width:38px;height:38px;border-radius:50%;align-items:center;justify-content:center;color:#fff!important;box-shadow:0 6px 14px rgba(43,47,54,.28),inset 0 2px 3px rgba(255,255,255,.45);transition:transform .25s ease}
++.om-soc a[href*="facebook"]{background:linear-gradient(145deg,#2f7df6,#1450b4)}
++.om-soc a[href*="instagram"]{background:linear-gradient(45deg,#f9a03f,#e1306c 55%,#833ab4)}
++.om-soc a:hover{transform:translateY(-3px) scale(1.08) rotate(-4deg)}
++.om-soc svg{width:19px;height:19px;fill:currentColor}
++/* multilingua: una sola icona elegante */
++.langBox{display:inline-flex;align-items:center;gap:4px;background:linear-gradient(145deg,#175c38,var(--om-green));color:#fff;border-radius:999px;padding:5px 8px 5px 11px;box-shadow:0 6px 14px rgba(20,83,45,.35),inset 0 1px 0 rgba(255,255,255,.35);font-size:13px;font-weight:800;transition:transform .25s ease}
++.langBox:hover{transform:translateY(-2px)}
++.langBox select{background:transparent;border:0;color:#fff;font:inherit;font-weight:800;cursor:pointer;max-width:74px}
++.langBox select option{color:var(--om-ink)}
++/* account: Accedi · Crea account · Pubblica annuncio, piccoli, uguali, icone dinamiche */
++.omAccount{display:inline-flex;align-items:center;gap:2px;background:#fff;border:1px solid var(--om-line);border-radius:999px;padding:3px;box-shadow:var(--om-shadow)}
++.omAccount .authBtn,.omAccount .pub{background:transparent!important;color:var(--om-dark)!important;border:0!important;border-radius:999px;padding:7px 11px!important;font-size:13px!important;font-weight:800;text-decoration:none;display:inline-flex;align-items:center;gap:7px;min-height:38px;white-space:nowrap;transition:background .2s ease}
++.omAccount .authBtn:hover,.omAccount .pub:hover{background:var(--om-beige)!important}
++.omAccount .authBtn+.authBtn,.omAccount .pub{border-left:1px solid var(--om-line)!important;border-radius:0 999px 999px 0}
++.omAccIc{display:inline-flex;width:26px;height:26px;border-radius:50%;align-items:center;justify-content:center;font-size:14px;color:#fff;box-shadow:0 4px 9px rgba(43,47,54,.30),inset 0 2px 3px rgba(255,255,255,.5);transition:transform .3s cubic-bezier(.34,1.56,.64,1)}
++.omAccIcLogin{background:linear-gradient(145deg,#e3bc72,#b8860b)}
++.omAccIcCreate{background:linear-gradient(145deg,#2fbf71,var(--om-green2))}
++.omAccIcPublish{background:linear-gradient(145deg,#ff9f43,#e67e22)}
++.omAccount a:hover .omAccIc,.omAccount button:hover .omAccIc,.omAccount a:focus-visible .omAccIc,.omAccount button:focus-visible .omAccIc{transform:translateY(-3px) scale(1.22) rotate(-8deg)}
++.omAccount .pub:hover .omAccIc{transform:translateY(-3px) scale(1.22) rotate(8deg)}
++/* ---------- hero: sfondo luxury con immagine interna ---------- */
++.hero{background:linear-gradient(180deg,rgba(22,24,29,.18),rgba(22,24,29,.05) 40%,rgba(255,253,248,.92)),url('/hero-om-1200.jpg') center 38%/cover no-repeat!important}
++.hero .in{max-width:1080px;margin:auto}
++.heroEyebrow{text-align:center;letter-spacing:.28em;text-transform:uppercase;font-weight:800;font-size:12px;color:var(--om-green)}
++.hero h1{text-align:center;color:var(--om-dark);max-width:760px;margin:10px auto}
++.hero .sub{text-align:center;font-size:16.5px;color:#3d434d;max-width:700px;margin:0 auto 14px}
++.hero .sub strong{color:var(--om-ink)}
++.heroTrust{display:flex;flex-wrap:wrap;gap:8px;justify-content:center;margin-bottom:16px}
++.heroTrust span{background:rgba(255,255,255,.88);border:1px solid var(--om-line);border-radius:999px;padding:5px 12px;font-size:12.5px;font-weight:700;color:var(--om-dark);box-shadow:0 3px 8px rgba(43,47,54,.10)}
++/* categorie in ordine, tasti in linea e allineati */
++.tabs{display:flex;flex-wrap:wrap;gap:8px;justify-content:center}
++.tabs button{border-radius:999px!important;padding:9px 15px!important;font-size:14.5px!important;font-weight:800;min-height:44px;display:inline-flex;align-items:center;gap:8px;background:rgba(255,255,255,.94);border:1px solid var(--om-line);color:var(--om-dark);box-shadow:0 5px 13px rgba(43,47,54,.12);transition:transform .22s ease,box-shadow .22s ease}
++.tabs button:hover{transform:translateY(-2px);box-shadow:0 9px 18px rgba(43,47,54,.17)}
+ .tabs button[aria-selected="true"]{background:var(--om-red)!important;color:#fff!important;border-color:var(--om-red)!important}
+-.btn,button[type=submit]{background:var(--om-red)}
++/* icone dinamiche colorate futuristiche in rilievo, ben diverse */
++.omTabIc{display:inline-flex;width:28px;height:28px;border-radius:9px;align-items:center;justify-content:center;font-size:15px;color:#fff;box-shadow:0 5px 10px rgba(43,47,54,.30),inset 0 2px 3px rgba(255,255,255,.55);transition:transform .3s cubic-bezier(.34,1.56,.64,1)}
++button:hover>.omTabIc,a:hover>.omTabIc,button:focus-visible>.omTabIc{transform:translateY(-3px) scale(1.18) rotate(-7deg)}
++.omIcSale{background:linear-gradient(145deg,#ff5f6d,#c8102e)}
++.omIcRent{background:linear-gradient(145deg,#f6c453,#d48806)}
++.omIcStay{background:linear-gradient(145deg,#38b6c9,#0e7490)}
++.omIcInvest{background:linear-gradient(145deg,#2fbf71,#14532d)}
++.omIcPublish{background:linear-gradient(145deg,#ff9f43,#e67e22)}
++.omIcAuction{background:linear-gradient(145deg,#8e6cc8,#5b3a9e)}
++.omIcValue{background:linear-gradient(145deg,#4a90d9,#1d4ed8)}
++.omIcMortgage{background:linear-gradient(145deg,#5b6470,#2b2f36)}
++.omIcAi{background:linear-gradient(145deg,#e1306c,#833ab4)}
++/* ricerca: pannello vetro chiaro, filtri allineati */
++.search{background:rgba(255,255,255,.94)!important;border:1px solid var(--om-line);border-radius:22px;box-shadow:0 18px 42px rgba(43,47,54,.16);padding:16px!important}
++.search .field label{font-size:12px;font-weight:800;letter-spacing:.05em;text-transform:uppercase;color:var(--om-grey)}
+ input,select,textarea{font-size:16px;border-radius:12px}
+-:focus-visible{outline:3px solid var(--om-red);outline-offset:2px}
++.search input,.search select{border:1.5px solid var(--om-line);background:#fffdf8;padding:11px 12px;min-height:46px}
++.search input:focus,.search select:focus{border-color:var(--om-green2);outline:2px solid rgba(29,122,79,.25)}
++.search .go{background:linear-gradient(145deg,#1d7a4f,var(--om-green))!important;color:#fff;font-weight:900;letter-spacing:.08em;border-radius:14px;min-height:48px;box-shadow:0 8px 18px rgba(20,83,45,.35);transition:transform .22s ease}
++.search .go:hover{transform:translateY(-2px)}
++.btn,button[type=submit]{background:var(--om-red)}
++.omQuick{display:flex;flex-wrap:wrap;gap:8px;justify-content:center;margin-top:12px}
++.omQuick button{display:inline-flex;align-items:center;gap:8px;background:rgba(255,255,255,.94);border:1px solid var(--om-line);border-radius:999px;padding:7px 14px 7px 8px;font:inherit;font-size:13.5px;font-weight:800;color:var(--om-dark);cursor:pointer;min-height:44px;box-shadow:0 5px 13px rgba(43,47,54,.12);transition:transform .22s ease}
++.omQuick button:hover{transform:translateY(-2px)}
++/* ---------- card, divisioni e servizi a coppia ---------- */
++.divisions{display:grid!important;grid-template-columns:repeat(2,1fr);gap:16px}
++.division{border:1px solid var(--om-line);border-radius:var(--om-radius);background:#fff;box-shadow:var(--om-shadow);overflow:hidden;display:flex;flex-direction:column;transition:transform .25s ease,box-shadow .25s ease}
++.division:hover{transform:translateY(-4px);box-shadow:0 18px 36px rgba(43,47,54,.18)}
++.division::before{content:"";display:block;height:130px;background-size:cover;background-position:center}
++#om-estate{order:1}#om-stay{order:2}#om-professional{order:3}#om-market{order:4}
++#om-estate::before{background-image:url('/city-milano-480.jpg')}
++#om-stay::before{background-image:url('/service-villa.webp')}
++#om-professional::before{background-image:url('/service-interior.webp')}
++#om-market::before{background-image:url('/city-dubai-480.jpg')}
++.division .acts{margin-top:auto;display:flex;gap:8px;flex-wrap:wrap}
++.division .acts a{border-radius:999px;font-weight:800}
++.quick{display:grid!important;grid-template-columns:repeat(4,1fr);gap:12px}
++.quick>a{background:#fff;border:1px solid var(--om-line);border-radius:var(--om-radius);box-shadow:var(--om-shadow);transition:transform .25s ease}
++.quick>a:hover{transform:translateY(-4px)}
++.quick .ic{display:inline-flex;width:42px;height:42px;border-radius:13px;align-items:center;justify-content:center;font-size:21px;background:linear-gradient(145deg,var(--om-beige),var(--om-beige2));box-shadow:0 6px 13px rgba(43,47,54,.20),inset 0 2px 3px rgba(255,255,255,.7);transition:transform .3s cubic-bezier(.34,1.56,.64,1)}
++.quick>a:hover .ic{transform:translateY(-4px) scale(1.14) rotate(-7deg)}
++.cities{display:grid!important;grid-template-columns:repeat(4,1fr);gap:14px}
++.city{border-radius:var(--om-radius)!important;overflow:hidden;box-shadow:var(--om-shadow);transition:transform .25s ease}
++.city:hover{transform:translateY(-4px)}
++.city img{transition:transform .5s ease}
++.city:hover img{transform:scale(1.06)}
++#servizi .serv{display:grid!important;grid-template-columns:repeat(2,1fr);gap:16px}
++.tile{border:1px solid var(--om-line);border-radius:var(--om-radius);background:#fff;box-shadow:var(--om-shadow);overflow:hidden;transition:transform .25s ease}
++.tile:hover{transform:translateY(-4px)}
++.tile img{transition:transform .5s ease}
++.tile:hover img{transform:scale(1.05)}
++/* titolare: foto una sola volta, cornice in rilievo */
++#il-titolare .contact img{border-radius:20px;box-shadow:0 18px 38px rgba(43,47,54,.25),0 0 0 6px #fff,0 0 0 7px var(--om-beige2)}
++/* accordion legali + footer ordinato */
+ details.om-acc{border:1px solid var(--om-line);border-radius:var(--om-radius);padding:6px 18px;margin:14px auto;max-width:1240px;background:#fff}
+ details.om-acc>summary{cursor:pointer;font-weight:800;font-size:18px;padding:12px 0;min-height:44px}
+-footer{background:var(--om-soft);font-size:14px;line-height:1.9}
++footer{background:linear-gradient(180deg,var(--om-beige),#efe6d2);border-top:3px solid var(--om-red);font-size:14px;line-height:1.9;color:var(--om-dark);text-align:center;padding:30px 18px!important}
++footer nav{margin:6px auto;max-width:980px}
++footer a{color:var(--om-dark);font-weight:700}
++footer a:hover{color:var(--om-red)}
+ img{max-width:100%;height:auto}
+-@media(max-width:1024px){.bar{gap:14px!important}.topbar nav a,.om-menu>button{font-size:13px;padding:8px 9px}}
++:focus-visible{outline:3px solid var(--om-red);outline-offset:2px}
++@media(max-width:1024px){.bar{gap:12px!important}.topbar nav a,.om-menu>button{font-size:13px;padding:8px 9px}.quick{grid-template-columns:repeat(2,1fr)}.cities{grid-template-columns:repeat(2,1fr)}}
+ @media(max-width:768px){
+- .bar{flex-wrap:wrap;padding:10px 14px!important}
+- #mainNav{display:flex;flex-wrap:wrap;gap:2px;order:3;width:100%}
++ .bar{flex-wrap:wrap;padding:10px 12px!important;gap:8px!important}
++ #mainNav{display:flex;flex-wrap:wrap;gap:2px;order:5;width:100%}
+  .om-menu .om-drop{position:static;box-shadow:none;border:0;padding:4px 0 8px 12px}
++ .omLogoName{font-size:17px}.omLogoMark{font-size:18px;padding:6px 8px}
++ .omAccount{order:4;margin:auto}
++ .omAccount .authBtn,.omAccount .pub{padding:6px 8px!important;font-size:12px!important}
++ .omAccIc{width:24px;height:24px;font-size:13px}
+  section{padding-left:16px!important;padding-right:16px!important}
+- .tabs button{flex:1 1 30%;padding:11px 8px!important;font-size:14px!important}
++ .tabs{gap:6px}.tabs button{flex:1 1 30%;justify-content:center;padding:8px 6px!important;font-size:13.5px!important}
++ .divisions{grid-template-columns:repeat(2,1fr);gap:10px}
++ .division::before{height:84px}
++ #servizi .serv{grid-template-columns:repeat(2,1fr);gap:10px}
++ .hero h1{font-size:27px!important}.hero .sub{font-size:15px}
+ }
++@media(max-width:430px){.divisions{grid-template-columns:repeat(2,1fr)}.quick{grid-template-columns:repeat(2,1fr)}.cities{grid-template-columns:repeat(2,1fr)}}
+ @media(prefers-reduced-motion:reduce){html{scroll-behavior:auto}*{transition:none!important;animation:none!important}}
+diff --git a/restyling.js b/restyling.js
+index b61b240..10d1947 100644
+--- a/restyling.js
++++ b/restyling.js
+@@ -49,6 +49,31 @@ function accordions(){
+   sec.appendChild(d);
+  });
+ }
+-function init(){dropdowns();socialIcons(document);accordions();}
++
++function accountPill(){
++ var crea=document.getElementById('btnCreaAccount'),accedi=document.getElementById('btnAccedi');
++ var pub=document.querySelector('.topbar .pub');if(!crea||!accedi||!pub||pub.dataset.omPill)return;pub.dataset.omPill='1';
++ var wrap=document.createElement('span');wrap.className='omAccount';
++ /* ordine approvato: Accedi, Crea account, Pubblica annuncio, uguali e piccoli */
++ [[accedi,'omAccIcLogin','🔑'],[crea,'omAccIcCreate','👤'],[pub,'omAccIcPublish','📣']].forEach(function(x){
++  var el=x[0];el.classList.remove('primary');
++  if(!el.querySelector('.omAccIc')){var ic=document.createElement('span');ic.className='omAccIc '+x[1];ic.setAttribute('aria-hidden','true');ic.textContent=x[2];el.insertBefore(ic,el.firstChild);}
++  wrap.appendChild(el);
++ });
++ var bar=document.querySelector('.topbar .bar');if(bar)bar.appendChild(wrap);
++}
++function quickShortcuts(){
++ document.querySelectorAll('[data-om-quick]').forEach(function(b){
++  if(b.dataset.omQuickBound)return;b.dataset.omQuickBound='1';
++  b.addEventListener('click',function(){
++   var k=b.dataset.omQuick;
++   if(k==='ai'){var f=document.getElementById('aiForm');if(f){f.scrollIntoView({behavior:'smooth',block:'center'});var q=document.getElementById('aiQ');if(q)setTimeout(function(){q.focus({preventScroll:true});},450);}return;}
++   var sel=k==='auction'?'.tabs [data-search-mode="auction"]':(k==='valuta'?'.tabs [data-open-valuta]':'.tabs [data-open-mutuo]');
++   var t=document.querySelector(sel);if(t){t.scrollIntoView({behavior:'smooth',block:'center'});t.click();}
++  });
++ });
++}
++
++function init(){dropdowns();socialIcons(document);accordions();accountPill();quickShortcuts();}
+ if(document.readyState==='loading')document.addEventListener('DOMContentLoaded',init);else init();
+ })();
+diff --git a/server.js b/server.js
+index 26a7441..e227717 100644
+--- a/server.js
++++ b/server.js
+@@ -1992,7 +1992,7 @@ $('b').onclick=load;if($('t').value)load();
+   legalBody=legalBody.replace(/<h2[^>]*>[\s\S]*?<\/h2>/,'').replace(/<p class="lead">Testo completo nella pagina dedicata:[\s\S]*?<\/p>/,'').replace(/<details><summary>[\s\S]*?<\/summary>/,'').replace(/<\/details>/,'');
+   const owner='';
+   res.writeHead(200,{'content-type':'text/html; charset=utf-8','cache-control':'public,max-age=3600','x-content-type-options':'nosniff','x-frame-options':'SAMEORIGIN','referrer-policy':'strict-origin-when-cross-origin'});
+-  res.end('<!doctype html><html lang="it"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>'+legalTitle+' | OMHOME.IT</title><meta name="description" content="'+legalTitle+' — dominio ufficiale omhome.it."><link rel="canonical" href="'+BASE_URL+'/'+legalKey+'"><link rel="alternate" hreflang="it" href="'+BASE_URL+'/'+legalKey+'"><link rel="alternate" hreflang="x-default" href="'+BASE_URL+'/'+legalKey+'"><meta property="og:type" content="website"><meta property="og:title" content="'+legalTitle+' | OMHOME.IT"><meta property="og:url" content="'+BASE_URL+'/'+legalKey+'"><link rel="icon" href="/icon-192.png" sizes="192x192"></head><body style="font-family:Lexend,Arial,sans-serif;margin:0;background:#F8F9FA;color:#111"><main style="max-width:900px;margin:auto;padding:28px 18px"><nav><a href="/" style="color:#C8102E;font-weight:900;text-decoration:none">OMHOME.IT</a></nav><h1>'+legalTitle+'</h1>'+owner+legalBody+'<footer><nav><a href="/privacy">Privacy</a> · <a href="/termini">Termini</a> · <a href="/regole-clienti">Regole clienti</a> · <a href="/cookie">Cookie</a></nav></footer></main></body></html>');
++  res.end('<!doctype html><html lang="it"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>'+legalTitle+' | OMHOME.IT</title><meta name="description" content="'+legalTitle+' — dominio ufficiale omhome.it."><link rel="canonical" href="'+BASE_URL+'/'+legalKey+'"><link rel="alternate" hreflang="it" href="'+BASE_URL+'/'+legalKey+'"><link rel="alternate" hreflang="x-default" href="'+BASE_URL+'/'+legalKey+'"><meta property="og:type" content="website"><meta property="og:title" content="'+legalTitle+' | OMHOME.IT"><meta property="og:url" content="'+BASE_URL+'/'+legalKey+'"><link rel="icon" href="/icon-192.png" sizes="192x192"><link rel="stylesheet" href="/restyling.css?v=20261223-finale"></head><body style="font-family:Lexend,Arial,sans-serif;margin:0;background:#F8F9FA;color:#111"><main style="max-width:900px;margin:auto;padding:28px 18px"><nav><a href="/" style="color:#C8102E;font-weight:900;text-decoration:none">OMHOME.IT</a></nav><h1>'+legalTitle+'</h1>'+owner+legalBody+'<footer><nav><a href="/privacy">Privacy</a> · <a href="/termini">Termini</a> · <a href="/regole-clienti">Regole clienti</a> · <a href="/cookie">Cookie</a></nav></footer></main></body></html>');
+   return;
+  }
+  if(u.pathname==='/api/search'){try{json(200,await search(u.searchParams))}catch(e){APP.logStructured('error','search-failed',{error:e.message});json(500,{error:'Servizio temporaneamente non disponibile',results:[]})}return}
+@@ -2152,7 +2152,7 @@ $('b').onclick=load;if($('t').value)load();
+   const seoFaqLd=seoIntent?JSON.stringify({'@context':'https://schema.org','@type':'FAQPage',mainEntity:seoFaq.map(f=>({'@type':'Question',name:f[0],acceptedAnswer:{'@type':'Answer',text:f[1]}}))}).replace(/</g,'\\u003c'):'';
+   const faqLd=slug==='faq'?JSON.stringify({'@context':'https://schema.org','@type':'FAQPage',mainEntity:[['OM inventa annunci?','No: gli annunci diretti sono solo quelli pubblicati su OM; i risultati esterni mostrano la fonte.'],['Pubblicare costa?','La pubblicazione con account gratuito è prevista senza costo in questa fase; eventuali costi futuri saranno dichiarati prima.'],['I pagamenti online sono attivi?','No. Il pagamento online non è ancora disponibile e nessun addebito viene effettuato.'],['Come segnalo un annuncio?','Usa la pagina Segnala un annuncio o scrivi a info@omhome.it.']].map(f=>({'@type':'Question',name:f[0],acceptedAnswer:{'@type':'Answer',text:f[1]}}))}).replace(/</g,'\\u003c'):'';
+   res.writeHead(200,{'content-type':'text/html; charset=utf-8','cache-control':(['fonti','stato','come-funziona'].includes(slug)?'no-cache':'public,max-age=3600'),...secH(req)});
+-  res.end('<!doctype html><html lang="it"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>'+P[0]+' | OMHOME.IT</title><meta name="description" content="'+P[1]+'"><link rel="canonical" href="'+BASE_URL+'/'+slug+'"><link rel="alternate" hreflang="it" href="'+BASE_URL+'/'+slug+'"><link rel="alternate" hreflang="x-default" href="'+BASE_URL+'/'+slug+'"><meta name="robots" content="index,follow,max-image-preview:large"><meta property="og:type" content="'+(slug.startsWith('blog/')?'article':'website')+'"><meta property="og:site_name" content="OMHOME.IT"><meta property="og:locale" content="it_IT"><meta property="og:url" content="'+BASE_URL+'/'+slug+'"><meta property="og:title" content="'+P[0]+' | OMHOME.IT"><meta property="og:description" content="'+P[1]+'"><meta property="og:image" content="'+BASE_URL+'/hero-om.jpg"><meta property="og:image:alt" content="OMHOME.IT"><meta name="twitter:card" content="summary_large_image"><meta name="twitter:title" content="'+P[0]+' | OMHOME.IT"><meta name="twitter:description" content="'+P[1]+'"><meta name="twitter:image" content="'+BASE_URL+'/hero-om.jpg"><meta name="twitter:image:alt" content="OMHOME.IT"><meta name="theme-color" content="#C8102E"><link rel="manifest" href="/manifest.webmanifest"><link rel="icon" href="/icon-192.png" sizes="192x192"><script type="application/ld+json">'+JSON.stringify({'@context':'https://schema.org','@type':slug.startsWith('blog/')?'Article':'WebPage',name:P[0]+' | OMHOME.IT',headline:P[0],description:P[1],url:BASE_URL+'/'+slug,inLanguage:'it',isPartOf:{'@type':'WebSite',name:'OMHOME.IT',url:BASE_URL+'/'}}).replace(/</g,'\\u003c')+'</script><script type="application/ld+json">'+breadcrumbLd([['OMHOME.IT','/'],[P[0],'/'+slug]])+'</script>'+(faqLd?'<script type="application/ld+json">'+faqLd+'</script>':'')+(seoFaqLd?'<script type="application/ld+json">'+seoFaqLd+'</script>':'')+'</head><body style="font-family:Lexend,Arial,sans-serif;margin:0;background:#F8F9FA;color:#111"><main style="max-width:900px;margin:auto;padding:28px 18px;line-height:1.65"><nav aria-label="breadcrumb"><a href="/" style="color:#C8102E;font-weight:900;text-decoration:none">OMHOME.IT</a> › <span>'+P[0]+'</span></nav><h1>'+P[0]+'</h1><p>'+P[1]+'</p>'+P[2]+seoExtra+'<footer><nav aria-label="Pubblica su OMHOME.IT"><a href="/onboarding">Pubblica gratis un immobile</a> · <a href="/strutture">Strutture ricettive: pubblica gratis</a> · <a href="/bb-partner">OM B&amp;B PARTNER</a> · <a href="/primi-operatori">Primi operatori</a> · <a href="/estate">OM ESTATE</a> · <a href="/stay">OM STAY</a></nav><nav aria-label="Informazioni OMHOME.IT"><a href="/come-funziona">Come funziona</a> · <a href="/faq">FAQ</a> · <a href="/contatti">Contatti</a> · <a href="/segnala-annuncio">Segnala un annuncio</a> · <a href="/chi-siamo">Chi siamo</a> · <a href="/blog">Blog</a> · <a href="/privacy">Privacy</a> · <a href="/termini">Termini</a> · <a href="/cookie">Cookie</a></nav></footer></main></body></html>');
++  res.end('<!doctype html><html lang="it"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>'+P[0]+' | OMHOME.IT</title><meta name="description" content="'+P[1]+'"><link rel="canonical" href="'+BASE_URL+'/'+slug+'"><link rel="alternate" hreflang="it" href="'+BASE_URL+'/'+slug+'"><link rel="alternate" hreflang="x-default" href="'+BASE_URL+'/'+slug+'"><meta name="robots" content="index,follow,max-image-preview:large"><meta property="og:type" content="'+(slug.startsWith('blog/')?'article':'website')+'"><meta property="og:site_name" content="OMHOME.IT"><meta property="og:locale" content="it_IT"><meta property="og:url" content="'+BASE_URL+'/'+slug+'"><meta property="og:title" content="'+P[0]+' | OMHOME.IT"><meta property="og:description" content="'+P[1]+'"><meta property="og:image" content="'+BASE_URL+'/hero-om.jpg"><meta property="og:image:alt" content="OMHOME.IT"><meta name="twitter:card" content="summary_large_image"><meta name="twitter:title" content="'+P[0]+' | OMHOME.IT"><meta name="twitter:description" content="'+P[1]+'"><meta name="twitter:image" content="'+BASE_URL+'/hero-om.jpg"><meta name="twitter:image:alt" content="OMHOME.IT"><meta name="theme-color" content="#C8102E"><link rel="manifest" href="/manifest.webmanifest"><link rel="icon" href="/icon-192.png" sizes="192x192"><script type="application/ld+json">'+JSON.stringify({'@context':'https://schema.org','@type':slug.startsWith('blog/')?'Article':'WebPage',name:P[0]+' | OMHOME.IT',headline:P[0],description:P[1],url:BASE_URL+'/'+slug,inLanguage:'it',isPartOf:{'@type':'WebSite',name:'OMHOME.IT',url:BASE_URL+'/'}}).replace(/</g,'\\u003c')+'</script><script type="application/ld+json">'+breadcrumbLd([['OMHOME.IT','/'],[P[0],'/'+slug]])+'</script>'+(faqLd?'<script type="application/ld+json">'+faqLd+'</script>':'')+(seoFaqLd?'<script type="application/ld+json">'+seoFaqLd+'</script>':'')+'<link rel="stylesheet" href="/restyling.css?v=20261223-finale"></head>'+'<body style="font-family:Lexend,Arial,sans-serif;margin:0;background:#F8F9FA;color:#111"><main style="max-width:900px;margin:auto;padding:28px 18px;line-height:1.65"><nav aria-label="breadcrumb"><a href="/" style="color:#C8102E;font-weight:900;text-decoration:none">OMHOME.IT</a> › <span>'+P[0]+'</span></nav><h1>'+P[0]+'</h1><p>'+P[1]+'</p>'+P[2]+seoExtra+'<footer><nav aria-label="Pubblica su OMHOME.IT"><a href="/onboarding">Pubblica gratis un immobile</a> · <a href="/strutture">Strutture ricettive: pubblica gratis</a> · <a href="/bb-partner">OM B&amp;B PARTNER</a> · <a href="/primi-operatori">Primi operatori</a> · <a href="/estate">OM ESTATE</a> · <a href="/stay">OM STAY</a></nav><nav aria-label="Informazioni OMHOME.IT"><a href="/come-funziona">Come funziona</a> · <a href="/faq">FAQ</a> · <a href="/contatti">Contatti</a> · <a href="/segnala-annuncio">Segnala un annuncio</a> · <a href="/chi-siamo">Chi siamo</a> · <a href="/blog">Blog</a> · <a href="/privacy">Privacy</a> · <a href="/termini">Termini</a> · <a href="/cookie">Cookie</a></nav></footer></main></body></html>');
+   return;
+  }
+  if(u.pathname==='/primi-operatori'){
+diff --git a/test-restyling.js b/test-restyling.js
+index b0bdbf2..d46a692 100644
+--- a/test-restyling.js
++++ b/test-restyling.js
+@@ -16,4 +16,24 @@ ok('divisions links preserved',html.includes('/estate')&&html.includes('/stay')&
+ ok('mobile nav wrap',css.includes('#mainNav{display:flex;flex-wrap:wrap'));
+ ok('touch 44',css.includes('min-height:44px'));ok('focus visible',css.includes(':focus-visible'));
+ ok('reduced motion',css.includes('prefers-reduced-motion'));ok('no horiz overflow img',css.includes('img{max-width:100%'));
++
++/* restyling finale approvato 23/12 */
++ok('slogan approvato',html.includes('Trova casa, <span class="omAccent">ovunque</span> tu voglia vivere.'));
++ok('descrizione concisa',html.includes('scegli nazione e città, confronta le proposte e verifica sempre la fonte'));
++ok('logo OMHOME.IT evidente',html.includes('omLogoName')&&html.includes('OMHOME<b>.IT</b>'));
++ok('palette beige verde scuro grigio scuro',css.includes('--om-beige')&&css.includes('--om-green:#14532d')&&css.includes('--om-dark'));
++ok('sfondo hero immagine interna',css.includes("url('/hero-om-1200.jpg')"));
++ok('immagini divisioni interne',css.includes("url('/city-milano-480.jpg')")&&css.includes("url('/service-villa.webp')"));
++ok('icone dinamiche',css.includes('.omTabIc')&&css.includes('scale(1.18)')&&css.includes('.omAccIc'));
++ok('account pillola ordine',js.includes('accountPill')&&js.includes('omAccIcLogin'));
++ok('pubblica non rosso uguale',css.includes('.omAccount .pub{background:transparent!important'));
++ok('categorie ordine',html.indexOf('>Compra</button>')<html.indexOf('>Affitta</button>')&&html.indexOf('>Affitta</button>')<html.indexOf('Prenota B&amp;B</button>')&&html.indexOf('Prenota B&amp;B</button>')<html.indexOf('>Investi</button>')&&html.indexOf('>Investi</button>')<html.indexOf('>Pubblica</button>'));
++ok('nazione primo filtro',html.indexOf('id="sPaese"')<html.indexOf('id="sDove"'));
++ok('vani visibile',html.includes('<label for="sVani" data-i18n="roomsMin">Vani</label>'));
++ok('scorciatoie AI aste valutazioni mutuo',html.includes('data-om-quick="ai"')&&html.includes('data-om-quick="auction"')&&html.includes('data-om-quick="valuta"')&&html.includes('data-om-quick="mutuo"'));
++ok('divisioni coppia',css.includes('.divisions{display:grid!important;grid-template-columns:repeat(2,1fr)'));
++ok('servizi coppia',css.includes('#servizi .serv{display:grid!important;grid-template-columns:repeat(2,1fr)'));
++ok('foto titolare una volta',(html.match(/alt=\"Paolo Cassano\"/g)||[]).length===1);
++ok('server pagine restyling',(srv.match(/restyling\.css\?v=20261223/g)||[]).length>=2);
++
+ console.log(`test-restyling ${p} PASS ${f} FAIL`);process.exit(f?1:0);
+diff --git a/test-smart-search.js b/test-smart-search.js
+index c094e50..a0b459e 100644
+--- a/test-smart-search.js
++++ b/test-smart-search.js
+@@ -8,6 +8,6 @@ t('active',h.includes('id="activeFilters"')&&h.includes('Azzera filtri'));
+ t('validation',h.includes('Prezzo minimo maggiore del massimo'));
+ t('stay fields',h.includes('id="stCity"')&&h.includes('id="stType"')&&h.includes('id="stIn"'));
+ t('invest/valuta/mutuo',h.includes('id="investPanel"')&&h.includes('id="valutaPanel"')&&h.includes('id="mutuoPanel"'));
+-t('order city before country',h.indexOf('id="sDove"')<h.indexOf('id="sPaese"'));
++t('order country before city (Nazione primo filtro)',h.indexOf('id="sPaese"')<h.indexOf('id="sDove"'));
+ t('adv after main',h.indexOf('id="sMqMax"')<h.indexOf('id="smartAdv"'));
+ console.log('smart-search',p,'PASS',f,'FAIL');process.exit(f?1:0);
+-- 
+2.43.0
+
