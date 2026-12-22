@@ -1,0 +1,61 @@
+name: puglia-bootstrap
+on:
+  push:
+    branches: [seo/puglia-hub]
+    paths: [.github/workflows/puglia-bootstrap.yml]
+  workflow_dispatch:
+permissions:
+  contents: write
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with: {ref: seo/puglia-hub}
+      - name: Diagnostica routing
+        run: |
+          grep -nE "index\.html|readFile|pathname|404|sitemap|staticUrls" server.js app.js | head -n 120 || true
+      - name: Genera pagine Puglia, test e CI
+        run: |
+          python3 - <<'PY'
+          import os
+          def page(path,title,desc,canon,h1,body):
+            os.makedirs(os.path.dirname(path),exist_ok=True)
+            html=f'''<!doctype html><html lang="it"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>{title}</title><meta name="description" content="{desc}"><link rel="canonical" href="{canon}"><meta property="og:type" content="website"><meta property="og:title" content="{title}"><meta property="og:description" content="{desc}"><meta property="og:url" content="{canon}"><meta name="robots" content="index,follow"></head><body><header><a href="/">OMHOME</a><nav><a href="/puglia/">Puglia</a> <a href="/puglia/vendita/">Case in vendita in Puglia</a> <a href="/puglia/bb-case-vacanza/">B&amp;B e case vacanza in Puglia</a></nav></header><main><h1>{h1}</h1>{body}</main><footer><p>OMHOME - Puglia</p></footer></body></html>'''
+            open(path,'w').write(html)
+          page('puglia/index.html','Puglia: case in vendita, B&B e case vacanza | OMHOME','Hub OMHOME sulla Puglia: scegli se comprare casa in Puglia o soggiornare in B&B e case vacanza, con percorsi separati per vendita e ospitalita.','https://omhome.it/puglia/','Puglia: comprare casa o soggiornare','<p>La Puglia si vive in due modi diversi: acquistando una casa o trascorrendo un soggiorno. Per evitare confusione, OMHOME separa i due percorsi.</p><section><h2>Comprare casa in Puglia</h2><p>Trulli, masserie, case nei centri storici e immobili da ristrutturare: informazioni e annunci per chi vuole acquistare.</p><a href="/puglia/vendita/">Vai alle case in vendita in Puglia</a></section><section><h2>Soggiornare in Puglia</h2><p>B&amp;B e case vacanza per le tue vacanze in Puglia, con disponibilita e prenotazione del soggiorno.</p><a href="/puglia/bb-case-vacanza/">Vai a B&amp;B e case vacanza in Puglia</a></section>')
+          page('puglia/vendita/index.html','Case in vendita in Puglia: trulli, masserie e immobili | OMHOME','Case in vendita in Puglia: trulli, masserie, case nei borghi e immobili da ristrutturare. Guida all acquisto e annunci OMHOME per comprare casa in Puglia.','https://omhome.it/puglia/vendita/','Case in vendita in Puglia','<p>Vuoi comprare casa in Puglia? Qui trovi il percorso dedicato all acquisto: tipologie, zone e verifiche prima di acquistare, senza contenuti sulle prenotazioni turistiche.</p><h2>Cosa puoi acquistare</h2><ul><li>Trulli e lamie in Valle d Itria</li><li>Masserie e case di campagna</li><li>Case nei centri storici e nei borghi</li><li>Immobili da ristrutturare</li></ul><h2>Prima di acquistare</h2><p>Verifica conformita urbanistica e catastale, accesso, utenze e vincoli paesaggistici. OMHOME ti accompagna nella valutazione dell immobile e nella trattativa di acquisto.</p><p><a href="/estate">Vedi gli immobili in vendita</a> oppure torna all <a href="/puglia/">hub Puglia</a>.</p>')
+          page('puglia/bb-case-vacanza/index.html','B&B e case vacanza in Puglia: soggiorni e prenotazioni | OMHOME','B&B e case vacanza in Puglia per il tuo soggiorno: alloggi nei borghi, in campagna e vicino al mare. Scopri dove dormire in Puglia e prenota le vacanze.','https://omhome.it/puglia/bb-case-vacanza/','B&B e case vacanza in Puglia','<p>Vuoi soggiornare in Puglia? Qui trovi il percorso dedicato all ospitalita: B&amp;B e case vacanza per le vacanze, senza annunci di vendita immobiliare.</p><h2>Dove dormire</h2><ul><li>B&amp;B nei centri storici</li><li>Case vacanza in campagna e tra gli ulivi</li><li>Alloggi vicino al mare</li><li>Trulli per un soggiorno in Valle d Itria</li></ul><h2>Prenotare il soggiorno</h2><p>Controlla disponibilita, servizi inclusi, regole di check-in e cancellazione prima di prenotare.</p><p><a href="/stay">Vedi i soggiorni disponibili</a> oppure torna all <a href="/puglia/">hub Puglia</a>.</p>')
+          test='''const {spawn}=require("child_process");const fs=require("fs");const assert=require("assert");
+          const pages=["puglia/index.html","puglia/vendita/index.html","puglia/bb-case-vacanza/index.html"];
+          const html=pages.map(p=>fs.readFileSync(p,"utf8"));
+          const titles=html.map(h=>h.match(/<title>([^<]+)/)[1]);assert.equal(new Set(titles).size,3,"title unici");
+          const canons=html.map(h=>h.match(/rel="canonical" href="([^"]+)/)[1]);assert.deepEqual(canons,["https://omhome.it/puglia/","https://omhome.it/puglia/vendita/","https://omhome.it/puglia/bb-case-vacanza/"]);
+          assert(html[0].includes('/puglia/vendita/')&&html[0].includes('/puglia/bb-case-vacanza/'),"hub collega entrambe");
+          assert(/comprare|acquist/i.test(html[1])&&!/prenota/i.test(html[1]),"vendita solo intent acquisto");
+          assert(/soggiorno|prenota/i.test(html[2])&&!/in vendita/i.test(html[2].replace(/B&B e case vacanza in Puglia/g,"").replace(/case in vendita in Puglia/g,"")),"bb solo intent soggiorno");
+          const app=fs.readFileSync("app.js","utf8");for(const u of ["/puglia/","/puglia/vendita/","/puglia/bb-case-vacanza/"])assert(app.includes(u),"sitemap "+u);
+          (async()=>{const env={...process.env,PORT:"3221"};const srv=spawn("node",["server.js"],{env,stdio:"pipe"});let out="";srv.stdout.on("data",d=>out+=d);srv.stderr.on("data",d=>out+=d);
+          try{let ok=false;for(let i=0;i<40&&!ok;i++){try{const r=await fetch("http://127.0.0.1:3221/puglia/");ok=r.status>0;}catch(e){await new Promise(r=>setTimeout(r,500));}}
+          for(const u of ["/puglia/","/puglia/vendita/","/puglia/bb-case-vacanza/"]){const r=await fetch("http://127.0.0.1:3221"+u);const t=await r.text();assert.equal(r.status,200,u+" status "+r.status);assert(t.includes("<h1>"),u+" h1");console.log("OK",u,r.status);}
+          console.log("test-puglia-seo: PASS");}finally{srv.kill();}})().catch(e=>{console.error(e);process.exit(1);});
+          '''
+          open('test-puglia-seo.js','w').write(test)
+          ci='''name: puglia-seo\non:\n  pull_request:\n  push:\n    branches: [seo/puglia-hub]\njobs:\n  test:\n    runs-on: ubuntu-latest\n    steps:\n      - uses: actions/checkout@v4\n      - run: node test-puglia-seo.js\n'''
+          open('.github/workflows/puglia-seo.yml','w').write(ci)
+          s=open('app.js').read()
+          old="const staticUrls=['/','/estate','/stay',"
+          if '/puglia/' not in s and old in s:
+            s=s.replace(old,"const staticUrls=['/','/estate','/stay','/puglia/','/puglia/vendita/','/puglia/bb-case-vacanza/',",1);open('app.js','w').write(s);print('sitemap patch ok')
+          else: print('sitemap patch skipped', '/puglia/' in s, old in s)
+          PY
+      - name: Test
+        run: node test-puglia-seo.js
+      - name: Commit sul branch
+        run: |
+          rm .github/workflows/puglia-bootstrap.yml
+          git config user.name github-actions[bot]
+          git config user.email github-actions[bot]@users.noreply.github.com
+          git add -A
+          git commit -m "feat(seo): hub Puglia con vendita e B&B/case vacanza differenziati"
+          git push origin HEAD:seo/puglia-hub
