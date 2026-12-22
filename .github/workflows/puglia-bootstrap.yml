@@ -15,23 +15,23 @@ jobs:
       - name: Implementa hub Puglia in server.js, test e CI
         run: |
           python3 - <<'PY'
+          import re
           s=open('server.js').read()
           assert 'puglia/vendita' not in s, 'gia presente'
+          for m in re.finditer('investire-in-puglia',s): print('CTX',repr(s[max(0,m.start()-40):m.start()+60]))
           entries='''\'puglia\':[`Puglia: case in vendita, B&B e case vacanza | OMHOME`,`Hub OMHOME sulla Puglia: scegli se comprare casa in Puglia o soggiornare in B&B e case vacanza, con percorsi separati per vendita e ospitalita.`,`<h1>Puglia: comprare casa o soggiornare</h1><p>La Puglia si vive in due modi diversi: acquistando una casa o trascorrendo un soggiorno. Per evitare confusione, OMHOME separa i due percorsi.</p><h2>Comprare casa in Puglia</h2><p>Trulli, masserie, case nei centri storici e immobili da ristrutturare: informazioni e annunci per chi vuole acquistare.</p><p><a href="/puglia/vendita">Case in vendita in Puglia</a></p><h2>Soggiornare in Puglia</h2><p>B&amp;B e case vacanza per le tue vacanze in Puglia, con disponibilita e prenotazione del soggiorno.</p><p><a href="/puglia/bb-case-vacanza">B&amp;B e case vacanza in Puglia</a></p>`],
           \'puglia/vendita\':[`Case in vendita in Puglia: trulli, masserie e immobili | OMHOME`,`Case in vendita in Puglia: trulli, masserie, case nei borghi e immobili da ristrutturare. Guida all acquisto per comprare casa in Puglia con OMHOME.`,`<h1>Case in vendita in Puglia</h1><p>Vuoi comprare casa in Puglia? Questo e il percorso dedicato all acquisto: tipologie, zone e verifiche prima di acquistare.</p><h2>Cosa puoi acquistare</h2><ul><li>Trulli e lamie in Valle d Itria</li><li>Masserie e case di campagna</li><li>Case nei centri storici e nei borghi</li><li>Immobili da ristrutturare</li></ul><h2>Prima di acquistare</h2><p>Verifica conformita urbanistica e catastale, accesso, utenze e vincoli paesaggistici. OMHOME ti accompagna nella valutazione dell immobile e nella trattativa di acquisto.</p><p><a href="/estate">Vedi gli immobili in vendita</a> - <a href="/puglia">Hub Puglia</a></p>`],
           \'puglia/bb-case-vacanza\':[`B&B e case vacanza in Puglia: soggiorni e prenotazioni | OMHOME`,`B&B e case vacanza in Puglia per il tuo soggiorno: alloggi nei borghi, in campagna e vicino al mare. Scopri dove dormire in Puglia e prenota le vacanze.`,`<h1>B&amp;B e case vacanza in Puglia</h1><p>Vuoi soggiornare in Puglia? Questo e il percorso dedicato all ospitalita: B&amp;B e case vacanza per le vacanze.</p><h2>Dove dormire</h2><ul><li>B&amp;B nei centri storici</li><li>Case vacanza in campagna e tra gli ulivi</li><li>Alloggi vicino al mare</li><li>Trulli per un soggiorno in Valle d Itria</li></ul><h2>Prenotare il soggiorno</h2><p>Controlla disponibilita, servizi inclusi, regole di check-in e cancellazione prima di prenotare.</p><p><a href="/stay">Vedi i soggiorni disponibili</a> - <a href="/puglia">Hub Puglia</a></p>`],
           '''
-          anchor="'investire-in-puglia':["
-          assert anchor in s, 'anchor P non trovato'
-          s=s.replace(anchor,entries+anchor,1)
-          old="'investire-in-puglia'].includes(slug)"
-          print('slug lists',s.count(old))
-          assert s.count(old)>=1
-          s=s.replace(old,"'investire-in-puglia','puglia','puglia/vendita','puglia/bb-case-vacanza'].includes(slug)")
-          if "['en','fr'," in s:
-            s=s.replace("['en','fr',","['puglia','puglia/vendita','puglia/bb-case-vacanza','en','fr',",1);print('sitemap server patch ok')
-          else:
-            print('sitemap anchor diverso');[print(l[:300]) for l in s.splitlines() if 'sitemapXml' in l or "'en'" in l]
+          m=re.search(r"['\"]investire-in-puglia['\"]\s*:\s*\[",s)
+          assert m, 'anchor P non trovato'
+          s=s[:m.start()]+entries+s[m.start():]
+          s,n=re.subn(r"(['\"]investire-in-puglia['\"])\]\.includes\(slug\)",r"\1,'puglia','puglia/vendita','puglia/bb-case-vacanza'].includes(slug)",s)
+          print('slug lists',n);assert n>=1
+          s,n2=re.subn(r"\[\s*(['\"])en\1\s*,\s*(['\"])fr\2\s*,","['puglia','puglia/vendita','puglia/bb-case-vacanza','en','fr',",s,count=1)
+          print('sitemap server patch',n2)
+          if not n2:
+            [print('SM',l[:400]) for l in s.splitlines() if 'sitemapXml' in l]
           open('server.js','w').write(s)
           a=open('app.js').read();old2="const staticUrls=['/','/estate','/stay',"
           if '/puglia' not in a and old2 in a:
