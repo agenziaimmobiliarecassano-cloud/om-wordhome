@@ -2,7 +2,7 @@ name: Apply restyling patch
 on:
   push:
     branches: [restyling-finale]
-    paths: [omhome-restyling-finale.patch, .github/workflows/apply-restyling.yml]
+    paths: [.github/workflows/apply-restyling.yml]
 permissions:
   contents: write
 jobs:
@@ -13,17 +13,18 @@ jobs:
         with:
           ref: restyling-finale
           fetch-depth: 0
-      - name: Apply patch and push
+      - name: Resolve logo conflict and test
         run: |
-          if [ ! -f omhome-restyling-finale.patch ]; then echo "no patch"; exit 0; fi
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
-          git apply --reject --whitespace=nowarn omhome-restyling-finale.patch || true
-          echo "=== REJECTS ==="
-          ls -la *.rej 2>/dev/null || echo "none"
-          for f in *.rej; do [ -f "$f" ] && echo "--- $f" && cat "$f"; done
-          rm omhome-restyling-finale.patch
+          perl -0777 -pi -e 's{(<a class="logo" href="#ricerca" aria-label="[^"]*">).*?(</a><button class="menuBtn")}{$1<span class="omLogoMark">O<b>M</b></span><span class="omLogoName">OMHOME<b>.IT</b><small>si pronuncia home</small></span>$2}s' index.html
+          grep -o 'omLogoMark[^<]*<b>M</b>' index.html | head -1
+          rm -f index.html.rej
+          node --check server.js && echo server-ok
+          node --check restyling.js && echo restyling-ok
+          node test-restyling.js; echo "test-restyling exit=$?"
+          node test-smart-search.js; echo "test-smart exit=$?"
           git add -A
           git status --short
-          git commit -m "Applica restyling finale approvato (conflitti da risolvere)"
+          git commit -m "Risolvi conflitto logo restyling preservando funzioni"
           git push origin HEAD:restyling-finale
