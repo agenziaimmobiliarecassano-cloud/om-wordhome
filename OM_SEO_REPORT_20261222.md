@@ -28,3 +28,5 @@ STATO: RELEASE PREPARATA SU BRANCH release/seo-omhome-20261222 — NON DEPLOYATA
 - Pagine citta: verificare contenuti unici/meta per lingua prima di indicizzazione spinta
 - Email transazionali, pagamenti B&B, credenziali social/API: sospesi budget0
 - Dopo autorizzazione Paolo: merge branch in main, deploy Render, verifica live planimetria/marchio/hreflang
+
+- Deduplica SEO: canonical unico verificato, blocco duplicato rimosso se presente, pycache rimosso
