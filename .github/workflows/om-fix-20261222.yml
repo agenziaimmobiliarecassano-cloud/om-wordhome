@@ -59,7 +59,7 @@ jobs:
           write(root/'OM_FIX_20261222.md','# OMHOME.IT fix 2026-12-22\n\n- Marchio normalizzato a OMHOME.IT; regressione anti duplicazione marchio in tests/test_brand_planimetria.py\n- Planimetria TEST: bottone + overlay in pagina, niente link data: che apriva about:blank\n- Social ufficiali verificati/normalizzati (Instagram/TikTok omhome.italia, Facebook id 61588499578435)\n- Cache-bust om-app.js?v=20261222brandplan\n- Nessun invio, spesa, DNS, WhatsApp o candidatura\n')
           PY
           node --check om-app.js
-          python3 -m py_compile server.py tests/test_brand_planimetria.py
+          python3 -m py_compile tests/test_brand_planimetria.py && node --check server.js
           python3 -m pytest tests/test_brand_planimetria.py -q || python3 -c "import tests.test_brand_planimetria as t; t.test_no_brand_typo(); t.test_floorplan_not_data_link(); t.test_official_socials(); print('regression ok')"
           ! grep -RInE 'OMHOME\.ITHOME\.IT' --exclude-dir=.git --exclude-dir=.github . 
       - name: Commit e rimuovi workflow temporaneo
