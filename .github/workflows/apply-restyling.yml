@@ -1,0 +1,26 @@
+name: Apply restyling patch
+on:
+  push:
+    branches: [restyling-finale]
+    paths: [omhome-restyling-finale.patch]
+permissions:
+  contents: write
+jobs:
+  apply:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: restyling-finale
+          fetch-depth: 0
+      - name: Apply patch and push
+        run: |
+          if [ ! -f omhome-restyling-finale.patch ]; then echo "no patch"; exit 0; fi
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git apply --whitespace=nowarn omhome-restyling-finale.patch || git apply --3way --whitespace=nowarn omhome-restyling-finale.patch
+          rm omhome-restyling-finale.patch
+          git add -A
+          git status --short
+          git commit -m "Applica restyling finale approvato"
+          git push origin HEAD:restyling-finale
