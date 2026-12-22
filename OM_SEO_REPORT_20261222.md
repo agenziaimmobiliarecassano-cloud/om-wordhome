@@ -9,7 +9,7 @@ STATO: RELEASE PREPARATA SU BRANCH release/seo-omhome-20261222 — NON DEPLOYATA
 - FAIL refuso duplicazione marchio in server.js (corretto in release, test regressione)
 - FAIL planimetria TEST: link data: apriva about:blank (corretto: overlay in pagina)
 - PASS foto TEST Verona: galleria 1/1
-- PASS social ufficiali live: Instagram/TikTok omhome.italia, Facebook id 61588499578435 (aggiunti anche in index no-JS/SEO)
+- PASS social ufficiali live: Instagram/TikTok omhome.official, Facebook id 61597810350794 (aggiunti anche in index no-JS/SEO)
 - PASS ricerca vendita/affitto Verona e STAY/B&B (form e risultati)
 - PASS Pubblica (bozza, nessun invio), Prenota B&B, Investi, Valutazione, Mutuo (form/calcoli, nessun invio)
 - PASS area account loggata Test; Crea account/Accedi da sloggato NON ritestato per non perdere sessione
