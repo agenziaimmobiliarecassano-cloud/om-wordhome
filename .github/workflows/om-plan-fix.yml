@@ -1,0 +1,33 @@
+name: OM planimetria selector fix
+on:
+  push:
+    branches: ['main']
+    paths: ['.github/workflows/om-plan-fix.yml']
+permissions:
+  contents: write
+jobs:
+  fix:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Intercetta ogni link planimetria data image
+        run: |
+          python3 - <<'PY'
+          import pathlib,re
+          app=pathlib.Path('om-app.js'); a=app.read_text()
+          a=a.replace("e.target.closest('a.om-floorplan-link')", "e.target.closest('a[href^=\"data:image\"]')")
+          assert 'a[href^="data:image"]' in a
+          app.write_text(a)
+          idx=pathlib.Path('index.html'); s=idx.read_text(); s=s.replace('om-app.js?v=20261222seo','om-app.js?v=20261222seo2'); idx.write_text(s)
+          print('selector fixed')
+          PY
+          node --check om-app.js && node --check server.js
+          PYTHONDONTWRITEBYTECODE=1 python3 -c "import tests.test_brand_planimetria_seo as t; t.test_no_brand_typo(); t.test_floorplan_overlay(); t.test_social_officiali(); t.test_seo_internazionale(); print('ok')"
+      - name: Commit main
+        run: |
+          git config user.name 'OMHOME release bot'
+          git config user.email 'actions@github.com'
+          rm .github/workflows/om-plan-fix.yml
+          git add -A && git diff --cached --stat
+          git commit -m 'fix: planimetria overlay per link data:image (deploy autorizzato Paolo)'
+          git push
