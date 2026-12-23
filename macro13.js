@@ -158,7 +158,7 @@
     writeFields(); markTabs(); persistSearch(); syncResetMessage();
     if (!h || fromHash || h === '#ricerca') {
       if (window.omShowHomeSearch) window.omShowHomeSearch();
-      markTabs(); tagHistory(false);
+      markTabs(); if (h) tagHistory(false); else window.scrollTo(0,0);
     }
   })();
   function syncFavCount() {
