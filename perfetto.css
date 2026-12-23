@@ -76,3 +76,7 @@ html body a.soc.soc~a.soc.soc~a.soc.soc~a.soc.soc{right:538px!important}
 html body a.soc.soc~a.soc.soc~a.soc.soc~a.soc.soc~a.soc.soc{right:504px!important}
 html body .langBox.langBox{width:92px!important;min-width:92px!important}
 html body #langSel{width:92px!important;max-width:92px!important}
+
+html body header.topbar a[data-open-publish],html body a.publishOverlay.publishOverlay{position:fixed!important;top:9px!important;right:180px!important;z-index:10011!important;display:inline-flex!important;visibility:visible!important;opacity:1!important;transform:none!important;color:#14213d!important;background:#fff!important;border:1px solid #d8cbb2!important;border-radius:999px!important;padding:7px 10px!important;font-size:12px!important;white-space:nowrap!important;text-decoration:none!important}
+html body .langBox.langBox{right:24px!important;width:84px!important;min-width:84px!important}
+html body #langSel{width:84px!important;max-width:84px!important}
