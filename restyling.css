@@ -62,7 +62,7 @@ section{padding-top:clamp(26px,4vw,46px)!important;padding-bottom:clamp(26px,4vw
 .heroTrust span{background:rgba(255,255,255,.88);border:1px solid var(--om-line);border-radius:999px;padding:5px 12px;font-size:12.5px;font-weight:700;color:var(--om-dark);box-shadow:0 3px 8px rgba(43,47,54,.10)}
 
 /* ANTEPRIMA header completo due righe, nessuna sovrapposizione */
-html body header.topbar .bar{display:grid!important;grid-template-columns:auto 1fr auto auto auto!important;grid-template-areas:"logo . social lang account" "nav nav nav nav nav"!important;align-items:center!important;column-gap:16px!important;row-gap:6px!important;max-width:1440px!important;width:100%!important;margin:0 auto!important;padding:12px 22px 8px!important;box-sizing:border-box!important;height:auto!important;overflow:visible!important}
+html body header.topbar .bar.bar.bar{display:grid!important;grid-template-columns:auto 1fr auto auto auto!important;grid-template-areas:"logo . social lang account" "nav nav nav nav nav"!important;align-items:center!important;column-gap:16px!important;row-gap:6px!important;max-width:1440px!important;width:100%!important;margin:0 auto!important;padding:12px 22px 8px!important;box-sizing:border-box!important;height:auto!important;overflow:visible!important}
 html body header.topbar .bar>*{position:static!important;transform:none!important;margin:0!important;width:auto!important;max-width:none!important;min-width:0!important}
 html body header.topbar .logo{grid-area:logo!important;display:inline-flex!important;white-space:nowrap!important}
 html body header.topbar .sp{display:none!important}
@@ -74,7 +74,7 @@ html body header.topbar .omAccount>*{flex:0 0 auto!important;width:auto!importan
 html body header.topbar #mainNav{grid-area:nav!important;display:flex!important;flex-wrap:wrap!important;justify-content:center!important;align-items:center!important;gap:4px!important;width:100%!important;overflow:visible!important;border-top:1px solid #e3ded2!important;padding-top:6px!important}
 html body header.topbar #mainNav>*{flex:0 0 auto!important;position:static!important;transform:none!important}
 html body header.topbar .menuBtn{display:none!important}
-@media(max-width:768px){html body header.topbar .bar{grid-template-columns:1fr auto!important;grid-template-areas:"logo menu" "social lang" "account account" "nav nav"!important;padding:12px!important;row-gap:10px!important}html body header.topbar .menuBtn{grid-area:menu!important;display:inline-flex!important}html body header.topbar .om-soc{justify-self:start!important}html body header.topbar .langBox{justify-self:end!important}html body header.topbar .omAccount{justify-self:center!important;flex-wrap:wrap!important;justify-content:center!important}html body header.topbar #mainNav{justify-content:center!important}}
+@media(max-width:768px){html body header.topbar .bar.bar.bar{grid-template-columns:1fr auto!important;grid-template-areas:"logo menu" "social lang" "account account" "nav nav"!important;padding:12px!important;row-gap:10px!important}html body header.topbar .menuBtn{grid-area:menu!important;display:inline-flex!important}html body header.topbar .om-soc{justify-self:start!important}html body header.topbar .langBox{justify-self:end!important}html body header.topbar .omAccount{justify-self:center!important;flex-wrap:wrap!important;justify-content:center!important}html body header.topbar #mainNav{justify-content:center!important}}
 
 }}
 /* Header statico desktop fuori media query */
