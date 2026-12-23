@@ -97,3 +97,6 @@ html body a.publishOverlay.publishOverlay{position:static!important;top:auto!imp
 html body header.topbar a[data-open-publish]{position:fixed!important;top:9px!important;right:180px!important;z-index:10011!important;display:inline-flex!important}
 html body .langBox.langBox{right:60px!important}
 html body .langBox.langBox select{margin:0!important;width:84px!important;max-width:84px!important}
+
+html body .quick.quick a[data-open-publish],html body main a[data-open-publish],html body section a[data-open-publish]{position:static!important;top:auto!important;right:auto!important;left:auto!important;transform:none!important;width:auto!important;height:auto!important;max-width:none!important;z-index:auto!important}
+html body header.topbar a[data-open-publish]{position:fixed!important;top:9px!important;right:180px!important;z-index:10011!important;display:inline-flex!important;width:auto!important;height:34px!important}
