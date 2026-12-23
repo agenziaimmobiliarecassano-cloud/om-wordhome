@@ -92,3 +92,8 @@ html body #langSel{position:fixed!important;top:9px!important;right:24px!importa
 html body button.publishOverlay.publishOverlay,html body .publishOverlay.publishOverlay{position:static!important;top:auto!important;right:auto!important;left:auto!important}
 html body header.topbar a[data-open-publish]{position:fixed!important;top:9px!important;right:180px!important;z-index:10011!important;display:inline-flex!important}
 html body .langBox.langBox select{width:84px!important;max-width:84px!important}
+
+html body a.publishOverlay.publishOverlay{position:static!important;top:auto!important;right:auto!important;left:auto!important;display:block!important}
+html body header.topbar a[data-open-publish]{position:fixed!important;top:9px!important;right:180px!important;z-index:10011!important;display:inline-flex!important}
+html body .langBox.langBox{right:60px!important}
+html body .langBox.langBox select{margin:0!important;width:84px!important;max-width:84px!important}
