@@ -61,7 +61,7 @@ function accountPill(){
   wrap.appendChild(el);
  });
 
-function omBarFix(){var bar=document.querySelector('header.topbar .bar');if(!bar)return;['.langBox','.om-soc','.authBtns','.omAccount'].forEach(function(s){document.querySelectorAll(s).forEach(function(el){if(el.parentNode!==bar)bar.appendChild(el);});});var pub=document.querySelector('header.topbar .pub');if(pub&&pub.parentNode!==bar&&!pub.closest('.omAccount'))bar.appendChild(pub);}
+function omBarFix(){var h=document.querySelector('header.topbar');if(h&&document.body&&document.body.firstElementChild!==h)document.body.insertBefore(h,document.body.firstElementChild);var bar=document.querySelector('header.topbar .bar');if(!bar)return;['.langBox','.om-soc','.authBtns','.omAccount'].forEach(function(s){document.querySelectorAll(s).forEach(function(el){if(el.parentNode!==bar)bar.appendChild(el);});});var pub=document.querySelector('header.topbar .pub');if(pub&&pub.parentNode!==bar&&!pub.closest('.omAccount'))bar.appendChild(pub);}
 setInterval(omBarFix,700);document.addEventListener('DOMContentLoaded',omBarFix);
  var bar=document.querySelector('.topbar .bar');if(bar)bar.appendChild(wrap);
 }
