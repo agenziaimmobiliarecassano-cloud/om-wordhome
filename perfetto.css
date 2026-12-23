@@ -143,3 +143,34 @@ html,body{overflow-y:scroll!important}
 header.topbar::before,header.topbar::after,.bar::before,.bar::after,.hero::before{content:none!important;display:none!important;background:none!important}
 body>*:not(header){max-height:none!important}
 main,section,footer{position:relative!important;overflow:visible!important;height:auto!important;max-height:none!important}
+
+/* perfetto30 bozza approvata: niente banda skyline, niente doppio contorno, scroll libero */
+html{overflow-x:clip!important;overflow-y:auto!important}
+body{overflow-x:clip!important;overflow-y:visible!important;padding-top:0!important;position:static!important;height:auto!important}
+header.topbar{position:sticky!important;top:0!important;left:auto!important;right:auto!important;height:auto!important;min-height:0!important;overflow:visible!important;z-index:1000!important;background:#fff!important}
+header.topbar .bar{position:static!important;height:auto!important;min-height:56px!important;display:flex!important;align-items:center!important;flex-wrap:wrap!important;gap:8px!important;padding:8px 14px!important;overflow:visible!important;max-width:none!important}
+header.topbar .logo{position:static!important;inset:auto!important;flex:0 1 auto!important;min-width:0!important}
+header.topbar #mainNav{position:static!important;inset:auto!important}
+header.topbar .sp{flex:1 1 auto!important}
+header.topbar .topActions,header.topbar .omAccount,header.topbar .authBtns,header.topbar .langBox,header.topbar .om-soc,header.topbar #menuBtn,header.topbar #btnAccedi,header.topbar #btnCreaAccount,header.topbar #langSel{position:static!important;inset:auto!important;top:auto!important;right:auto!important;left:auto!important;transform:none!important}
+header.topbar .omAccount{border:0!important;outline:0!important;box-shadow:none!important;background:transparent!important;padding:0!important;width:auto!important;display:inline-flex!important;gap:6px!important;align-items:center!important;flex-wrap:wrap!important}
+header.topbar .omAccount .pub,header.topbar button.pub{position:static!important;inset:auto!important;border:1.5px solid #16181d!important;outline:0!important;box-shadow:none!important;background:#fff!important;color:#16181d!important;border-radius:999px!important;padding:7px 12px!important;white-space:nowrap!important}
+header.topbar .omAccount .pub::before,header.topbar .omAccount .pub::after,header.topbar .omAccount::before,header.topbar .omAccount::after{content:none!important;border:0!important;box-shadow:none!important}
+header.topbar a[data-open-publish]{display:none!important}
+.authOverlay:not(.open),[id$="Overlay"]:not(.open){display:none!important;pointer-events:none!important}
+.om-drop[hidden]{display:none!important;pointer-events:none!important}
+.hero{margin-top:0!important;padding-top:12px!important}
+.hero .in{margin-top:0!important}
+@media(max-width:800px){header.topbar{position:static!important}header.topbar .bar{gap:6px!important;padding:8px 10px!important}header.topbar .logo{flex:1 1 auto!important}header.topbar #mainNav{display:none!important;width:100%!important;order:9!important;flex-direction:column!important;align-items:stretch!important}header.topbar #mainNav.open{display:flex!important}header.topbar .topActions,header.topbar .omAccount{order:8!important;width:100%!important;display:flex!important;flex-wrap:wrap!important;justify-content:center!important;gap:6px!important}header.topbar .om-soc{display:none!important}.hero{padding:12px 12px 22px!important}.divisions,#servizi .serv,.cities{grid-template-columns:repeat(2,minmax(0,1fr))!important;gap:8px!important}}
+@media(min-width:801px){header.topbar .bar{flex-wrap:nowrap!important}header.topbar #mainNav{display:flex!important}header.topbar #menuBtn{display:none!important}}
+@media(max-width:1400px){header.topbar .om-soc{display:none!important}}
+html body{padding-top:0!important;overflow-x:clip!important;overflow-y:visible!important}
+html body header.topbar.topbar{position:sticky!important;top:0!important;left:auto!important;right:auto!important;height:auto!important;overflow:visible!important}
+html body header.topbar.topbar .bar.bar{position:static!important;height:auto!important;display:flex!important;flex-wrap:wrap!important;align-items:center!important;overflow:visible!important}
+html body header.topbar.topbar .logo.logo,html body header.topbar.topbar #mainNav#mainNav,html body header.topbar.topbar .topActions.topActions,html body header.topbar.topbar .omAccount.omAccount,html body header.topbar.topbar .authBtns.authBtns,html body header.topbar.topbar .langBox.langBox,html body header.topbar.topbar .om-soc.om-soc,html body header.topbar.topbar #menuBtn#menuBtn,html body header.topbar.topbar #btnAccedi#btnAccedi,html body header.topbar.topbar #btnCreaAccount#btnCreaAccount,html body header.topbar.topbar #langSel#langSel,html body header.topbar.topbar button.pub.pub{position:static!important;top:auto!important;right:auto!important;left:auto!important;bottom:auto!important;transform:none!important}
+html body header.topbar.topbar .omAccount.omAccount{border:0!important;outline:0!important;box-shadow:none!important;background:transparent!important;padding:0!important;width:auto!important}
+html body header.topbar.topbar button.pub.pub{border:1.5px solid #16181d!important;outline:0!important;box-shadow:none!important;background:#fff!important;color:#16181d!important}
+html body header.topbar.topbar a[data-open-publish][data-open-publish]{display:none!important}
+html body .hero.hero{margin:0!important;width:auto!important;max-width:none!important;padding-top:12px!important}
+@media(max-width:800px){html body header.topbar.topbar{position:static!important}html body header.topbar.topbar #mainNav#mainNav{display:none!important}html body header.topbar.topbar #mainNav#mainNav.open{display:flex!important}html body header.topbar.topbar .topActions.topActions,html body header.topbar.topbar .omAccount.omAccount{order:8!important;width:100%!important;display:flex!important;justify-content:center!important;flex-wrap:wrap!important}html body .hero.hero{padding:12px 12px 22px!important}}
+@media(min-width:801px){html body header.topbar.topbar .bar.bar{flex-wrap:nowrap!important}html body header.topbar.topbar #mainNav#mainNav{display:flex!important}html body header.topbar.topbar #menuBtn#menuBtn{display:none!important}}
