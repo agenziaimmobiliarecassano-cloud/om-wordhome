@@ -62,7 +62,7 @@ function accountPill(){
  });
 
 function omBarFix(){var h=document.querySelector('header.topbar');if(h&&document.body&&document.body.firstElementChild!==h)document.body.insertBefore(h,document.body.firstElementChild);var bar=document.querySelector('header.topbar .bar');if(!bar)return;['.langBox','.om-soc','.authBtns','.omAccount'].forEach(function(s){document.querySelectorAll(s).forEach(function(el){if(el.parentNode!==bar)bar.appendChild(el);});});var pub=document.querySelector('header.topbar .pub');if(pub&&pub.parentNode!==bar&&!pub.closest('.omAccount'))bar.appendChild(pub);}
-setInterval(omBarFix,700);document.addEventListener('DOMContentLoaded',omBarFix);
+omBarFix();setTimeout(omBarFix,900);setTimeout(omBarFix,2200);document.addEventListener('DOMContentLoaded',omBarFix);
  var bar=document.querySelector('.topbar .bar');if(bar)bar.appendChild(wrap);
 }
 function quickShortcuts(){
@@ -81,7 +81,10 @@ function init(){dropdowns();socialIcons(document);accordions();accountPill();qui
 if(document.readyState==='loading')document.addEventListener('DOMContentLoaded',init);else init();
 })();
 
-setInterval(function(){try{init();}catch(e){}},1200);
+setTimeout(function(){try{init();}catch(e){}},900);setTimeout(function(){try{init();}catch(e){}},2200);
 
 function omBarFix2(){var h=document.querySelector('header.topbar');if(!h)return;if(document.body&&document.body.firstElementChild!==h)document.body.insertBefore(h,document.body.firstElementChild);var bar=h.querySelector('.bar');if(!bar)return;var logo=document.querySelector('a.logo');if(logo&&logo.parentNode!==bar)bar.insertBefore(logo,bar.firstChild);['#mainNav','.langBox','.om-soc','.authBtns','.omAccount'].forEach(function(s){document.querySelectorAll(s).forEach(function(el){if(el.parentNode!==bar)bar.appendChild(el);});});}
-setInterval(omBarFix2,600);omBarFix2();
+omBarFix2();setTimeout(omBarFix2,900);setTimeout(omBarFix2,2200);
+
+/* perfetto30: wrapper nella barra, overlay chiusi non bloccano scroll */
+(function(){function fix(){var bar=document.querySelector('header.topbar .bar');if(bar){['.omAccount','.langBox','.om-soc','.authBtns'].forEach(function(s){document.querySelectorAll('header.topbar > '+s).forEach(function(el){bar.appendChild(el);});});}document.querySelectorAll('header.topbar a[data-open-publish]').forEach(function(el){el.remove();});document.querySelectorAll('.authOverlay:not(.open),.publishOverlay:not(.open)').forEach(function(el){el.style.display='none';el.style.pointerEvents='none';});document.documentElement.style.overflowY='auto';document.body.style.overflowY='visible';document.body.style.paddingTop='0';}if(document.readyState==='loading')document.addEventListener('DOMContentLoaded',fix);else fix();setTimeout(fix,1000);setTimeout(fix,2400);})();
