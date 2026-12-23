@@ -253,3 +253,13 @@ html body .hero,html body #ricerca-compra{background-image:none!important;backgr
 html body .hero .in{background-image:none!important;background:#fff!important;color:#16181d!important}
 html body .hero h1{color:#16181d!important}
 html body .hero .kicker,html body .heroEyebrow{color:#16181d!important;background:#e8f5e9!important}
+
+/* perfetto39 header prima schermata, hero leggibile, selettore Pubblica specifico */
+html body header.topbar{background:#fff!important;color:#16181d!important;box-shadow:0 1px 0 rgba(22,24,29,.12)!important}
+html body header.topbar .logo,html body header.topbar .logo small,html body header.topbar nav a,html body header.topbar .omAccount .login{color:#16181d!important;opacity:1!important}
+html body main .hero,html body main #ricerca-compra{background:#fff!important;color:#16181d!important}
+html body main .hero .in{background:#fff!important;color:#16181d!important}
+html body main .hero h1{color:#16181d!important;opacity:1!important}
+html body main .hero p{color:#2b2f36!important;opacity:1!important}
+html body main .quick button.pub{width:100%!important;height:auto!important;aspect-ratio:auto!important;white-space:normal!important;line-height:1.35!important}
+html body header.topbar .omAccount button.pub{width:auto!important;height:auto!important;aspect-ratio:auto!important;white-space:nowrap!important;line-height:1.2!important}
