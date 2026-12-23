@@ -21,3 +21,8 @@ body [role="tablist"]>*{white-space:nowrap!important;font-size:13px!important;pa
 body footer{width:100%!important;max-width:100%!important;height:auto!important;overflow:visible!important;position:static!important;transform:none!important}
 body footer *{max-width:100%!important;white-space:normal!important}
 @media(max-width:800px){body header.topbar{padding:6px 8px!important}body .omLogoMark{display:none!important}body .omLogoName{font-size:17px!important}body #mainNav{display:none!important;flex-basis:100%!important;flex-direction:column!important;align-items:stretch!important}body #mainNav.open,body #mainNav.show,body #mainNav.active{display:flex!important}body .authBtns button,body .authBtns a,body header.topbar .pub{font-size:11px!important;padding:6px 8px!important}body .langBox select{max-width:62px!important;height:28px!important}body [role="tablist"]>*{font-size:12px!important;padding:7px 9px!important}}
+
+body{background-size:cover!important;background-repeat:no-repeat!important;background-position:center top!important}
+body .hero{background-size:cover!important;background-repeat:no-repeat!important;background-position:center!important;width:100%!important;max-width:100%!important}
+body main,body .wrap,body .container{max-width:1400px!important}
+body header.topbar{background:#f7f1e6!important}
