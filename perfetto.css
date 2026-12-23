@@ -59,3 +59,8 @@ body .authBtns{width:max-content!important;min-width:max-content!important;heigh
 body .authBtns button,body .authBtns a{display:inline-flex!important;visibility:visible!important;opacity:1!important;color:#14213d!important;background:#fff!important;border:1px solid #d8cbb2!important}
 body .langBox{width:76px!important;min-width:76px!important;height:32px!important;overflow:visible!important}
 body #langSel{display:block!important;width:76px!important;height:32px!important;visibility:visible!important;opacity:1!important}
+
+html body .authBtns.authBtns{position:fixed!important;top:9px!important;right:180px!important;left:auto!important;bottom:auto!important;z-index:10010!important;display:flex!important;transform:none!important}
+html body .langBox.langBox{position:fixed!important;top:9px!important;right:16px!important;left:auto!important;bottom:auto!important;z-index:10010!important;display:flex!important;transform:none!important}
+html body a.soc.soc{position:fixed!important;top:13px!important;right:500px!important;left:auto!important;bottom:auto!important;z-index:10010!important;display:inline-flex!important;transform:none!important}
+html body .pub.pub{position:static!important;transform:none!important}
