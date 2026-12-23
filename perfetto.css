@@ -174,3 +174,13 @@ html body header.topbar.topbar a[data-open-publish][data-open-publish]{display:n
 html body .hero.hero{margin:0!important;width:auto!important;max-width:none!important;padding-top:12px!important}
 @media(max-width:800px){html body header.topbar.topbar{position:static!important}html body header.topbar.topbar #mainNav#mainNav{display:none!important}html body header.topbar.topbar #mainNav#mainNav.open{display:flex!important}html body header.topbar.topbar .topActions.topActions,html body header.topbar.topbar .omAccount.omAccount{order:8!important;width:100%!important;display:flex!important;justify-content:center!important;flex-wrap:wrap!important}html body .hero.hero{padding:12px 12px 22px!important}}
 @media(min-width:801px){html body header.topbar.topbar .bar.bar{flex-wrap:nowrap!important}html body header.topbar.topbar #mainNav#mainNav{display:flex!important}html body header.topbar.topbar #menuBtn#menuBtn{display:none!important}}
+
+/* perfetto31 */
+html body header.topbar.topbar{display:block!important;position:sticky!important;top:0!important;z-index:1000!important;background:#fff!important;visibility:visible!important;opacity:1!important}
+html body .hero.hero{background:#0b1020!important;background-image:none!important;padding:0!important}
+html body .hero.hero .in{margin:0 auto!important;border-radius:0!important;background:#0b1020!important;box-shadow:none!important}
+html body .hero.hero .kicker{color:#fff!important;background:rgba(255,255,255,.14)!important}
+html body header.topbar.topbar a[data-open-publish][data-open-publish]{display:inline-flex!important;position:static!important;top:auto!important;right:auto!important;left:auto!important;border:1.5px solid #16181d!important;outline:0!important;box-shadow:none!important;background:#fff!important;color:#16181d!important;border-radius:999px!important;padding:7px 12px!important;white-space:nowrap!important}
+html body header.topbar.topbar button.pub.pub{display:none!important}
+html body section[id]{scroll-margin-top:130px!important}
+@media(max-width:800px){html body header.topbar.topbar{position:sticky!important}html body .hero.hero{padding:0!important}}
