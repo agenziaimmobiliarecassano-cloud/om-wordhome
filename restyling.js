@@ -91,3 +91,6 @@ omBarFix2();setTimeout(omBarFix2,900);setTimeout(omBarFix2,2200);
 
 /* perfetto32 overlay chiusi all'avvio */
 (function(){function close(){document.querySelectorAll('.authOverlay,.publishOverlay,.om-overlay').forEach(function(el){el.classList.remove('open');el.style.display='none';el.style.pointerEvents='none';});}setTimeout(close,300);setTimeout(close,1200);document.addEventListener('click',function(e){if(e.target.closest('[data-open-publish],#btnAccedi,#btnCreaAccount,.pub')){document.querySelectorAll('.authOverlay,.publishOverlay').forEach(function(el){el.style.display='';el.style.pointerEvents='';});}},true);})();
+
+/* perfetto34 inline */
+(function(){function fix(){var h=document.querySelector('header.topbar');if(h){h.style.setProperty('display','block','important');h.style.setProperty('position','fixed','important');h.style.setProperty('top','0','important');h.style.setProperty('background','#fff','important');}document.querySelectorAll('.hero,.hero .in').forEach(function(el){el.style.setProperty('background-image','none','important');});}setTimeout(fix,200);setTimeout(fix,1000);setTimeout(fix,2500);})();
