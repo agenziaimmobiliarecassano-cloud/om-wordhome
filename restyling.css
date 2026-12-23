@@ -61,6 +61,22 @@ section{padding-top:clamp(26px,4vw,46px)!important;padding-bottom:clamp(26px,4vw
 .heroTrust{display:flex;flex-wrap:wrap;gap:8px;justify-content:center;margin-bottom:16px}
 .heroTrust span{background:rgba(255,255,255,.88);border:1px solid var(--om-line);border-radius:999px;padding:5px 12px;font-size:12.5px;font-weight:700;color:var(--om-dark);box-shadow:0 3px 8px rgba(43,47,54,.10)}
 
+}}
+/* Header statico desktop fuori media query */
+html body header.topbar .bar{display:flex!important;flex-wrap:wrap!important;align-items:center!important;justify-content:center!important;gap:10px 16px!important;max-width:1600px!important;width:100%!important;height:auto!important;overflow:visible!important;padding:10px 18px!important;box-sizing:border-box!important}
+html body header.topbar .bar>*{position:static!important;transform:none!important;flex:0 0 auto!important;width:auto!important;max-width:none!important;margin:0!important}
+html body header.topbar .sp{display:none!important}
+html body header.topbar .logo{display:inline-flex!important;align-items:center!important;gap:10px!important;white-space:nowrap!important;order:1!important}
+html body header.topbar #mainNav{display:flex!important;flex-wrap:wrap!important;align-items:center!important;justify-content:center!important;gap:4px!important;overflow:visible!important;order:2!important}
+html body header.topbar #mainNav>*{position:static!important;transform:none!important;flex:0 0 auto!important}
+html body header.topbar .om-soc{display:inline-flex!important;gap:8px!important;order:3!important}
+html body header.topbar .langBox{display:inline-flex!important;order:4!important}
+html body header.topbar .langBox select{width:158px!important;max-width:158px!important}
+html body header.topbar .omAccount{display:inline-flex!important;flex-wrap:nowrap!important;gap:6px!important;order:5!important;padding:6px!important}
+html body header.topbar .omAccount>*{position:static!important;transform:none!important;flex:0 0 auto!important;width:auto!important;white-space:nowrap!important;padding:9px 14px!important}
+html body header.topbar .menuBtn{display:none!important}
+@media(max-width:768px){html body header.topbar .menuBtn{display:inline-flex!important;order:2!important}html body header.topbar #mainNav{order:6!important;width:100%!important}html body header.topbar .omAccount{flex-wrap:wrap!important;justify-content:center!important}}
+
 /* Header/hero statici puliti approvati da Paolo 23/12/2026 */
 html,body{overflow-x:hidden!important}body{margin:0!important;border:0!important}
 .topbar{position:sticky!important;top:0!important;z-index:1000!important;width:100%!important;overflow:visible!important}
