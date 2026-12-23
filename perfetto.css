@@ -105,3 +105,10 @@ html body header.topbar a[data-open-publish]{position:fixed!important;top:9px!im
 html body .hero,html body section.hero,html body .hero::before,html body .hero::after{background-repeat:no-repeat!important;background-size:cover!important;background-position:center!important}
 @media(min-width:801px){html body #langSel{right:14px!important;width:126px!important;max-width:126px!important}}
 
+
+html body header.topbar a[data-open-publish]{display:none!important}
+html body #langSel{padding-left:14px!important}
+html body *{background-repeat:no-repeat!important}
+html body .hero{width:100vw!important;max-width:none!important;margin-left:calc(50% - 50vw)!important;margin-right:calc(50% - 50vw)!important;background-size:cover!important;background-position:center!important}
+html body [role="tablist"]>*{padding:6px 9px!important;font-size:12px!important}
+@media(max-width:800px){html body .hero{margin-left:0!important;margin-right:0!important;width:100%!important}}
