@@ -202,3 +202,9 @@ html body header.topbar.topbar *,html body header.topbar.topbar a,html body head
 html body .hero.hero{padding-top:132px!important;background-image:none!important;background:#0b1020!important}
 html body .hero.hero .in{background-image:none!important;background:#0b1020!important}
 @media(min-width:801px){html body .hero.hero{padding-top:92px!important}}
+
+/* perfetto34 */
+html body header.topbar.topbar *{position:static!important;top:auto!important;right:auto!important;left:auto!important;bottom:auto!important;transform:none!important;visibility:visible!important;opacity:1!important}
+html body header.topbar.topbar .om-drop{position:absolute!important}
+html body header.topbar.topbar{height:auto!important;min-height:56px!important;max-height:none!important;overflow:visible!important}
+html body .hero.hero,html body .hero.hero .in{background-image:none!important}
