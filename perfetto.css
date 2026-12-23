@@ -132,3 +132,10 @@ html{overflow:visible!important}body{overflow-x:clip!important;overflow-y:visibl
 html body .hero{margin-top:0!important}
 html,body{position:static!important;top:auto!important;left:auto!important;right:auto!important;bottom:auto!important;overflow:visible!important;height:auto!important;max-height:none!important}
 body{overflow-x:clip!important}
+
+body::before{display:none!important;content:none!important}
+html,body{overflow-y:scroll!important}
+[id$="Overlay"]:not(.open){display:none!important;pointer-events:none!important}
+
+
+
