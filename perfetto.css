@@ -47,3 +47,8 @@ body a.logo{position:fixed!important;top:7px!important;left:16px!important;z-ind
 body #mainNav{position:fixed!important;top:12px!important;left:250px!important;z-index:10002!important}
 body .om-soc{position:fixed!important;top:13px!important;right:430px!important;z-index:10002!important}
 @media(max-width:800px){body #mainNav{left:8px!important;top:52px!important;background:#f7f1e6!important}body .om-soc{right:250px!important}}
+
+body .authBtns,body .langBox,body .om-soc,body .omAccount{display:flex!important;visibility:visible!important;opacity:1!important}
+body .langBox select{display:block!important;visibility:visible!important}
+body #mainNav{left:300px!important}
+body .hero{margin-top:0!important}
