@@ -115,3 +115,6 @@ omBarFix2();setTimeout(omBarFix2,900);setTimeout(omBarFix2,2200);
 
 /* perfetto44b: chip fiducia testo scuro anche con text-fill */
 (function(){function p44b(){try{document.querySelectorAll('.heroTrust span,.heroTrust>*').forEach(function(s){s.style.setProperty('background','#ffffff','important');s.style.setProperty('color','#0b1220','important');s.style.setProperty('-webkit-text-fill-color','#0b1220','important');s.querySelectorAll('*').forEach(function(c){c.style.setProperty('color','#0b1220','important');c.style.setProperty('-webkit-text-fill-color','#0b1220','important')})})}catch(e){}}var n=0;var iv=setInterval(function(){p44b();if(++n>20)clearInterval(iv)},500);p44b()})();
+
+/* perfetto44c: niente overlay beige, contenuto visibile */
+(function(){function p44c(){try{document.body.style.setProperty('opacity','1','important');document.body.style.setProperty('visibility','visible','important');document.querySelectorAll('.om-intro,.intro,.splash,#intro,#splash,[class*="intro"],[class*="splash"]').forEach(function(el){el.style.setProperty('display','none','important')});document.querySelectorAll('main,.hero').forEach(function(el){el.style.setProperty('opacity','1','important');el.style.setProperty('visibility','visible','important')})}catch(e){}}[0,500,1500,3000,5000].forEach(function(t){setTimeout(p44c,t)})})();
