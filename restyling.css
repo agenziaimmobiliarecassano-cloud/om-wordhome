@@ -61,6 +61,13 @@ section{padding-top:clamp(26px,4vw,46px)!important;padding-bottom:clamp(26px,4vw
 .heroTrust{display:flex;flex-wrap:wrap;gap:8px;justify-content:center;margin-bottom:16px}
 .heroTrust span{background:rgba(255,255,255,.88);border:1px solid var(--om-line);border-radius:999px;padding:5px 12px;font-size:12.5px;font-weight:700;color:var(--om-dark);box-shadow:0 3px 8px rgba(43,47,54,.10)}
 
+/* ANTEPRIMA correzione social/account */
+html body header.topbar .bar.bar.bar{grid-template-columns:auto 1fr auto auto minmax(430px,auto)!important}
+html body header.topbar .bar.bar.bar .om-soc{grid-area:social!important;position:static!important;transform:none!important;display:inline-flex!important;gap:8px!important;align-self:center!important}
+html body header.topbar .bar.bar.bar .omAccount{grid-area:account!important;position:static!important;transform:none!important;display:inline-flex!important;flex-wrap:nowrap!important;overflow:visible!important;min-width:430px!important}
+html body header.topbar .bar.bar.bar .omAccount>*{flex:0 0 auto!important;position:static!important;transform:none!important}
+@media(max-width:768px){html body header.topbar .bar.bar.bar{grid-template-columns:1fr auto!important}html body header.topbar .bar.bar.bar .omAccount{min-width:0!important}}
+
 /* ANTEPRIMA header completo due righe, nessuna sovrapposizione */
 html body header.topbar .bar.bar.bar{display:grid!important;grid-template-columns:auto 1fr auto auto auto!important;grid-template-areas:"logo . social lang account" "nav nav nav nav nav"!important;align-items:center!important;column-gap:16px!important;row-gap:6px!important;max-width:1440px!important;width:100%!important;margin:0 auto!important;padding:12px 22px 8px!important;box-sizing:border-box!important;height:auto!important;overflow:visible!important}
 html body header.topbar .bar>*{position:static!important;transform:none!important;margin:0!important;width:auto!important;max-width:none!important;min-width:0!important}
