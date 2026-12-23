@@ -84,3 +84,7 @@ html body #langSel{width:84px!important;max-width:84px!important}
 html body main a.publishOverlay.publishOverlay,html body section a.publishOverlay.publishOverlay{position:static!important;top:auto!important;right:auto!important;display:block!important}
 html body .langBox.langBox{right:40px!important}
 html body #langSel{font-size:11px!important;padding:2px!important}
+
+html body a.publishOverlay.publishOverlay{position:static!important;top:auto!important;right:auto!important;left:auto!important;display:block!important}
+html body header.topbar a[data-open-publish]{position:fixed!important;top:9px!important;right:180px!important;z-index:10011!important;display:inline-flex!important}
+html body #langSel{position:fixed!important;top:9px!important;right:24px!important;z-index:10011!important;width:84px!important;max-width:84px!important}
