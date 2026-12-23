@@ -240,3 +240,9 @@ section p{margin-top:.55em;margin-bottom:.55em}
  .pub{padding:8px 12px!important}
  .langBox select{padding:4px 2px!important}
 }
+
+/* perfetto37 schede e hero */
+main button.pub,main .pub{border-radius:18px!important;aspect-ratio:auto!important;height:auto!important;min-height:120px!important}
+main .card,main .tile{border-radius:18px!important}
+.hero h1{color:#fff!important;opacity:1!important}
+section[id]{scroll-margin-top:90px!important}
