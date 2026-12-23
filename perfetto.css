@@ -194,3 +194,11 @@ html body .hero.hero{background-image:none!important;background:#0b1020!importan
 html body .hero.hero>img{display:none!important}
 html body .authOverlay:not(.open),html body .publishOverlay:not(.open),html body .om-overlay:not(.open){display:none!important;pointer-events:none!important}
 @media(min-width:801px){html body{padding-top:76px!important}}
+
+/* perfetto33 */
+html body{padding-top:0!important;background-image:none!important}
+html body header.topbar.topbar{position:fixed!important;top:0!important;left:0!important;right:0!important;background:#fff!important;color:#16181d!important;z-index:9999!important;display:block!important}
+html body header.topbar.topbar *,html body header.topbar.topbar a,html body header.topbar.topbar button{color:#16181d!important;visibility:visible!important;opacity:1!important}
+html body .hero.hero{padding-top:132px!important;background-image:none!important;background:#0b1020!important}
+html body .hero.hero .in{background-image:none!important;background:#0b1020!important}
+@media(min-width:801px){html body .hero.hero{padding-top:92px!important}}
