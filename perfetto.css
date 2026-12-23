@@ -26,3 +26,10 @@ body{background-size:cover!important;background-repeat:no-repeat!important;backg
 body .hero{background-size:cover!important;background-repeat:no-repeat!important;background-position:center!important;width:100%!important;max-width:100%!important}
 body main,body .wrap,body .container{max-width:1400px!important}
 body header.topbar{background:#f7f1e6!important}
+
+body{padding-top:56px!important}
+body header.topbar{position:fixed!important;top:0!important;left:0!important;right:0!important;z-index:9999!important}
+@media(max-width:800px){body{padding-top:92px!important}}
+
+
+
