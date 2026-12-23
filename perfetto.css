@@ -42,3 +42,8 @@ body header.topbar .sp{display:none!important}
 body .authBtns{position:fixed!important;top:9px!important;right:170px!important;z-index:10001!important}
 body .langBox{position:fixed!important;top:9px!important;right:14px!important;z-index:10001!important}
 body .omAccount{position:fixed!important;top:9px!important;right:300px!important;z-index:10001!important}
+
+body a.logo{position:fixed!important;top:7px!important;left:16px!important;z-index:10002!important}
+body #mainNav{position:fixed!important;top:12px!important;left:250px!important;z-index:10002!important}
+body .om-soc{position:fixed!important;top:13px!important;right:430px!important;z-index:10002!important}
+@media(max-width:800px){body #mainNav{left:8px!important;top:52px!important;background:#f7f1e6!important}body .om-soc{right:250px!important}}
