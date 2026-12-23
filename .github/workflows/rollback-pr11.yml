@@ -1,0 +1,19 @@
+name: rollback-pr11
+on: push
+permissions:
+  contents: write
+jobs:
+  rollback:
+    if: github.event.head_commit.message == 'rollback-pr11-run'
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - run: |
+          git config user.name github-actions
+          git config user.email github-actions@github.com
+          git checkout 7e5536e -- index.html restyling.css restyling.js server.js
+          git add index.html restyling.css restyling.js server.js
+          git commit -m 'rollback restyling PR11 7e5536e' || exit 0
+          git push
