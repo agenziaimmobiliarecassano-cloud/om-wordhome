@@ -124,3 +124,6 @@ omBarFix2();setTimeout(omBarFix2,900);setTimeout(omBarFix2,2200);
 
 /* perfetto44e: niente overlay a tutto schermo sopra la home */
 (function(){function p44e(){try{document.querySelectorAll('body *').forEach(function(el){var cs=getComputedStyle(el);if(cs.position!=='fixed')return;var r=el.getBoundingClientRect();if(r.width>innerWidth*.9&&r.height>innerHeight*.8&&!el.querySelector('.hero'))el.style.setProperty('display','none','important')})}catch(e){}}[500,1500,3000,5000].forEach(function(t){setTimeout(p44e,t)})})();
+
+/* perfetto44f: niente velo beige sopra la home */
+(function(){var st=document.createElement('style');st.textContent='html::before,html::after,body::before,body::after{display:none!important;content:none!important}';document.head.appendChild(st);function p44f(){try{document.querySelectorAll('body *').forEach(function(el){var cs=getComputedStyle(el);if(cs.position!=='fixed'&&cs.position!=='absolute')return;var r=el.getBoundingClientRect();if(r.width>innerWidth*.9&&r.height>innerHeight*.8&&!el.querySelector('.hero')&&!el.classList.contains('hero'))el.style.setProperty('display','none','important')})}catch(e){}}[500,1500,3000,5000].forEach(function(t){setTimeout(p44f,t)})})();
