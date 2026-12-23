@@ -64,7 +64,7 @@ section{padding-top:clamp(26px,4vw,46px)!important;padding-bottom:clamp(26px,4vw
 html body header.topbar.topbar.topbar{display:none!important;visibility:hidden!important;height:0!important;overflow:hidden!important}
 
 /* ANTEPRIMA header statico: nascondi originale */
-.topbar{display:none!important} header:not(.topbar) .om-soc a:not([href*="instagram"]):not([href*="facebook"]){width:auto!important;height:auto!important;border-radius:999px!important;background:#fff!important;color:#14201a!important;padding:9px 13px!important;font-weight:800!important;text-decoration:none!important;white-space:nowrap!important}
+.topbar{display:none!important}header:not(.topbar) .om-soc a[href*="instagram"],header:not(.topbar) .om-soc a[href*="facebook"]{font-size:0!important;overflow:hidden!important;color:#fff!important} header:not(.topbar) .om-soc a:not([href*="instagram"]):not([href*="facebook"]){width:auto!important;height:auto!important;border-radius:999px!important;background:#fff!important;color:#14201a!important;padding:9px 13px!important;font-weight:800!important;text-decoration:none!important;white-space:nowrap!important}
 
 /* ANTEPRIMA social/account senza inline overlap */
 html body header.topbar .bar.bar.bar .om-soc{grid-area:social!important;position:static!important;inset:auto!important;transform:none!important;display:inline-flex!important;gap:8px!important;width:auto!important;height:auto!important}
