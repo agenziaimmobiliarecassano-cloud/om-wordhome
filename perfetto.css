@@ -64,3 +64,15 @@ html body .authBtns.authBtns{position:fixed!important;top:9px!important;right:18
 html body .langBox.langBox{position:fixed!important;top:9px!important;right:16px!important;left:auto!important;bottom:auto!important;z-index:10010!important;display:flex!important;transform:none!important}
 html body a.soc.soc{position:fixed!important;top:13px!important;right:500px!important;left:auto!important;bottom:auto!important;z-index:10010!important;display:inline-flex!important;transform:none!important}
 html body .pub.pub{position:static!important;transform:none!important}
+
+html body #btnCreaAccount,html body #btnAccedi,html body button.pub.pub{position:fixed!important;top:9px!important;z-index:10011!important;display:inline-flex!important;visibility:visible!important;opacity:1!important;transform:none!important;color:#14213d!important;background:#fff!important;border:1px solid #d8cbb2!important;border-radius:999px!important;padding:7px 10px!important;font-size:12px!important;white-space:nowrap!important}
+html body #btnCreaAccount{right:390px!important}
+html body #btnAccedi{right:300px!important}
+html body button.pub.pub{right:180px!important}
+html body a.soc.soc{right:640px!important}
+html body a.soc.soc~a.soc.soc{right:606px!important}
+html body a.soc.soc~a.soc.soc~a.soc.soc{right:572px!important}
+html body a.soc.soc~a.soc.soc~a.soc.soc~a.soc.soc{right:538px!important}
+html body a.soc.soc~a.soc.soc~a.soc.soc~a.soc.soc~a.soc.soc{right:504px!important}
+html body .langBox.langBox{width:92px!important;min-width:92px!important}
+html body #langSel{width:92px!important;max-width:92px!important}
