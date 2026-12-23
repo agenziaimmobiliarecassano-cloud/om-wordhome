@@ -184,3 +184,13 @@ html body header.topbar.topbar a[data-open-publish][data-open-publish]{display:i
 html body header.topbar.topbar button.pub.pub{display:none!important}
 html body section[id]{scroll-margin-top:130px!important}
 @media(max-width:800px){html body header.topbar.topbar{position:sticky!important}html body .hero.hero{padding:0!important}}
+
+/* perfetto32 */
+html body{background-image:none!important;background:#f7f1e6!important;padding-top:118px!important}
+html body::before,html body::after,html body .hero.hero::before,html body .hero.hero::after{content:none!important;display:none!important;background:none!important}
+html body header.topbar.topbar{position:fixed!important;top:0!important;left:0!important;right:0!important;display:block!important;z-index:9999!important;background:#fff!important;visibility:visible!important;opacity:1!important;transform:none!important;max-height:none!important;overflow:visible!important}
+html body header.topbar.topbar .bar.bar{transform:none!important;visibility:visible!important;opacity:1!important;max-height:none!important}
+html body .hero.hero{background-image:none!important;background:#0b1020!important}
+html body .hero.hero>img{display:none!important}
+html body .authOverlay:not(.open),html body .publishOverlay:not(.open),html body .om-overlay:not(.open){display:none!important;pointer-events:none!important}
+@media(min-width:801px){html body{padding-top:76px!important}}
