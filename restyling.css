@@ -238,3 +238,12 @@ body .hero .sub{color:#3d4654!important;background:rgba(255,253,248,.78)!importa
 body .divisions{grid-template-columns:repeat(2,1fr)!important}body #servizi .serv{grid-template-columns:repeat(2,1fr)!important}
 body footer{background:#f3ecdd!important;color:#2b2f36!important}body footer p,body footer a,body footer b{color:#2b2f36!important}
 @media(max-width:800px){body .divisions{grid-template-columns:1fr!important}body #servizi .serv{grid-template-columns:1fr!important}}
+
+/* RIPARATO47 larghezza piena card uguali scroll libero */
+html{overflow-y:auto!important;height:auto!important}html body{max-width:none!important;width:100%!important;height:auto!important;position:static!important;overflow-y:visible!important;margin:0!important;transform:none!important;zoom:1!important}
+body>header,body>.hero,body>main,body>footer{max-width:none!important;width:100%!important;transform:none!important}
+body main{max-width:1240px!important}
+body main .quick{display:grid!important;grid-template-columns:repeat(4,minmax(0,1fr))!important;gap:14px!important;width:100%!important}
+body main .quick>*{grid-column:auto!important;grid-row:auto!important;width:auto!important;min-width:0!important;max-width:none!important;border-radius:20px!important;aspect-ratio:auto!important}
+#omAssistant{position:fixed!important;right:18px!important;bottom:18px!important;z-index:120!important;opacity:1!important;visibility:visible!important}
+@media(max-width:800px){body main .quick{grid-template-columns:repeat(2,minmax(0,1fr))!important}}
