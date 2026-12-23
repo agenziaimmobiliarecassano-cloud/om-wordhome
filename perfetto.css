@@ -139,3 +139,7 @@ html,body{overflow-y:scroll!important}
 
 
 
+
+header.topbar::before,header.topbar::after,.bar::before,.bar::after,.hero::before{content:none!important;display:none!important;background:none!important}
+body>*:not(header){max-height:none!important}
+main,section,footer{position:relative!important;overflow:visible!important;height:auto!important;max-height:none!important}
