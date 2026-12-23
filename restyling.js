@@ -82,3 +82,6 @@ if(document.readyState==='loading')document.addEventListener('DOMContentLoaded',
 })();
 
 setInterval(function(){try{init();}catch(e){}},1200);
+
+function omBarFix2(){var h=document.querySelector('header.topbar');if(!h)return;if(document.body&&document.body.firstElementChild!==h)document.body.insertBefore(h,document.body.firstElementChild);var bar=h.querySelector('.bar');if(!bar)return;var logo=document.querySelector('a.logo');if(logo&&logo.parentNode!==bar)bar.insertBefore(logo,bar.firstChild);['#mainNav','.langBox','.om-soc','.authBtns','.omAccount'].forEach(function(s){document.querySelectorAll(s).forEach(function(el){if(el.parentNode!==bar)bar.appendChild(el);});});}
+setInterval(omBarFix2,600);omBarFix2();
