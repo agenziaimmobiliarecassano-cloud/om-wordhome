@@ -106,3 +106,6 @@ omBarFix2();setTimeout(omBarFix2,900);setTimeout(omBarFix2,2200);
 
 /* perfetto42 header prima schermata visibile su hero */
 (function(){function fix(){var h=document.querySelector('header.topbar');if(!h)return;h.style.setProperty('position','relative','important');h.style.setProperty('z-index','50','important');h.style.setProperty('background','#0b1020','important');h.style.setProperty('color','#ffffff','important');h.style.setProperty('min-height','64px','important');h.querySelectorAll('.logo,.omAccount').forEach(function(el){el.style.setProperty('display','flex','important');el.style.setProperty('opacity','1','important');el.style.setProperty('visibility','visible','important');});h.querySelectorAll('a,button,span,small').forEach(function(el){if(!el.classList.contains('pub'))el.style.setProperty('color','#ffffff','important');});}fix();setTimeout(fix,1300);setTimeout(fix,2700);})();
+
+/* perfetto43 barra bianca vuota rimossa, chip e tab hero leggibili */
+(function(){function fix(){document.querySelectorAll('#om-perfetto-bar,.om-perfetto-bar').forEach(function(el){el.style.setProperty('display','none','important');});document.querySelectorAll('div.hero .chip,div.hero .tabs button').forEach(function(el){if(!el.classList.contains('on'))el.style.setProperty('color','#16181d','important');});}fix();setTimeout(fix,1400);setTimeout(fix,2800);})();
