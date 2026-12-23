@@ -61,6 +61,8 @@ section{padding-top:clamp(26px,4vw,46px)!important;padding-bottom:clamp(26px,4vw
 .heroTrust{display:flex;flex-wrap:wrap;gap:8px;justify-content:center;margin-bottom:16px}
 .heroTrust span{background:rgba(255,255,255,.88);border:1px solid var(--om-line);border-radius:999px;padding:5px 12px;font-size:12.5px;font-weight:700;color:var(--om-dark);box-shadow:0 3px 8px rgba(43,47,54,.10)}
 
+html body header.topbar.topbar.topbar{display:none!important;visibility:hidden!important;height:0!important;overflow:hidden!important}
+
 /* ANTEPRIMA header statico: nascondi originale */
 .topbar,.logo,#mainNav,.soc,.sp,.langBox,.omAccount,.om-soc,.menuBtn{display:none!important}
 
