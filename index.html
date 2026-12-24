@@ -419,6 +419,14 @@ html body header.topbar .omLogoName small{display:block!important;color:#dbe7f5!
 @media(max-width:1024px){html body header.topbar>.bar{grid-template-columns:auto minmax(0,1fr) auto!important}html body header.topbar .langBox{min-width:0!important}html body header.topbar .langBox select{max-width:92px!important}}
 @media(max-width:700px){html body header.topbar .logo{gap:7px!important}html body header.topbar .omLogoName{font-size:17px!important}html body header.topbar .omLogoName small{display:none!important}html body header.topbar .omLogoMark{font-size:18px!important;padding:6px 8px!important}html body header.topbar .langBox select{max-width:76px!important}}
 @media(max-width:380px){html body header.topbar .omLogoName{font-size:15px!important}html body header.topbar .omLogoMark{font-size:16px!important;padding:5px 7px!important}html body header.topbar .menuBtn{padding:9px 10px!important}}
+
+/* Pubblica annuncio mobile 24-12-2026: riga rossa dedicata, sempre visibile in header */
+@media(max-width:1024px){
+ html body header.topbar>.bar{grid-template-areas:"logo lang menu" "auth auth auth" "pub pub pub" "nav nav nav"!important}
+ html body header.topbar .pub{grid-area:pub!important;display:flex!important;align-items:center!important;justify-content:center!important;gap:8px!important;width:100%!important;min-height:52px!important;padding:12px 18px!important;box-sizing:border-box!important;background:#C8102E!important;color:#fff!important;border:2px solid #fff!important;border-radius:999px!important;font-size:17px!important;font-weight:900!important;letter-spacing:.02em!important;text-decoration:none!important;box-shadow:0 8px 22px rgba(200,16,46,.35)!important;white-space:nowrap!important}
+ html body header.topbar .pub::before{content:"📣";font-size:19px;line-height:1}
+ html body header.topbar .pub:active{transform:scale(.99)!important}
+}
 </style></head><body><a class="skipLink" href="#main" data-i18n="skip">Salta al contenuto</a>
 <header class="topbar"><div class="bar">
 <a class="logo" href="#ricerca" aria-label="OMHOME.IT — Torna alla home"><span class="omLogoMark">O<b>M</b></span><span class="omLogoName">OMHOME<b>.IT</b><small>si pronuncia home</small></span></a><button class="menuBtn" id="menuBtn" type="button" aria-expanded="false" aria-controls="mainNav" aria-label="Apri menu di navigazione">☰ Menu</button>
