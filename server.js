@@ -1922,7 +1922,7 @@ const groups=[$('out').querySelectorAll('.grid .card ul')];let gi=0;[j.pages,j.c
 $('b').onclick=load;if($('t').value)load();
 </script></body></html>`);return;
  }
- if(u.pathname==='/api/health'){json(200,healthDiagnostics());return}
+ if(u.pathname==='/api/health'||u.pathname==='/health'||u.pathname==='/healthz'){json(200,healthDiagnostics());return}
  if(u.pathname==='/api/sources/export.csv'||u.pathname==='/api/sources/export.json'){
   const isCsv=u.pathname.endsWith('.csv');
   const body=isCsv?SOURCE_MANAGER.exportCsv(PORTAL_REGISTRY.PORTALS):SOURCE_MANAGER.exportJson(PORTAL_REGISTRY.PORTALS)+'\n';
@@ -2201,7 +2201,7 @@ $('b').onclick=load;if($('t').value)load();
  if(STATIC_OK.has(f)&&!fs.existsSync(path.join(__dirname,f))){ // immagini ottimizzate incorporate base64 (push GitHub solo testo)
    try{const DATA=require('./om-images-data.js');if(DATA[f]){const buf=Buffer.from(DATA[f],'base64');const et='"'+crypto.createHash('sha256').update(buf).digest('hex').slice(0,24)+'"';if(req.headers['if-none-match']===et){res.writeHead(304,{etag:et,...secH(req)});res.end();return}res.writeHead(200,{'content-type':f.endsWith('.webp')?'image/webp':'image/jpeg','cache-control':'public,max-age=604800,stale-while-revalidate=86400',etag:et,'content-length':buf.length,...secH(req)});res.end(buf);return}}catch(e){}
  }
- if(!STATIC_OK.has(f)||!fs.existsSync(path.join(__dirname,f))){res.writeHead(404,{'content-type':'text/html; charset=utf-8','x-content-type-options':'nosniff'});res.end('<!doctype html><html lang="it"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Pagina non trovata — OM</title><meta name="robots" content="noindex,follow"></head><body style="font-family:Arial,sans-serif;padding:28px;background:#F8F9FA;color:#111"><main style="max-width:720px;margin:auto;background:#fff;border-radius:20px;padding:28px"><h1>Pagina non trovata</h1><p>Il collegamento potrebbe essere cambiato.</p><p><a href="/" style="color:#D90429;font-weight:900">Torna a OMHOME.IT</a> · <a href="/estate">Case nel mondo</a> · <a href="/primi-operatori">Primi operatori</a> · <a href="/#contatti">Contatti</a></p></main></body></html>');return}
+ if(!STATIC_OK.has(f)||!fs.existsSync(path.join(__dirname,f))){res.writeHead(404,{'content-type':'text/html; charset=utf-8','x-content-type-options':'nosniff'});res.end('<!doctype html><html lang="it"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Pagina non trovata — OMHOME.IT</title><meta name="robots" content="noindex,follow"></head><body style="font-family:Arial,sans-serif;padding:28px;background:#F8F9FA;color:#111"><main style="max-width:720px;margin:auto;background:#fff;border-radius:20px;padding:28px"><h1>Pagina non trovata</h1><p>Il collegamento potrebbe essere cambiato.</p><p><a href="/" style="color:#D90429;font-weight:900">Torna a OMHOME.IT</a> · <a href="/estate">Case nel mondo</a> · <a href="/primi-operatori">Primi operatori</a> · <a href="/#contatti">Contatti</a></p></main></body></html>');return}
  const ct=f.endsWith('.webmanifest')?'application/manifest+json':f.endsWith('.svg')?'image/svg+xml':f.endsWith('.css')?'text/css; charset=utf-8':f.endsWith('.js')?'text/javascript':f.endsWith('.xml')?'application/xml':f.endsWith('.webp')?'image/webp':f.endsWith('.avif')?'image/avif':f.endsWith('.jpg')||f.endsWith('.jpeg')?'image/jpeg':f.endsWith('.png')?'image/png':f.endsWith('.pdf')?'application/pdf':f.endsWith('.txt')?'text/plain':'text/html; charset=utf-8';
  const fp=path.join(__dirname,f),st=fs.statSync(fp),etag='"'+crypto.createHash('sha256').update(f+st.size+st.mtimeMs).digest('hex').slice(0,24)+'"';
  const compressible=/text|javascript|json|xml|manifest/.test(ct),gz=compressible&&/gzip/.test(req.headers['accept-encoding']||'');
@@ -2209,7 +2209,7 @@ $('b').onclick=load;if($('t').value)load();
    const nonce=crypto.randomBytes(16).toString('base64');
    if(!global.__omTpl||global.__omTpl.mtime!==st.mtimeMs){global.__omTpl={mtime:st.mtimeMs,parts:fs.readFileSync(fp,'utf8').split('__OM_CSP_NONCE__')}}
    const html=global.__omTpl.parts.join(nonce);
-   res.writeHead(200,{'content-type':ct,'cache-control':'no-cache',...secH(req,nonce),...(gz?{'content-encoding':'gzip',vary:'accept-encoding'}:{})});
+   res.writeHead(200,{'content-type':ct,'cache-control':'public,max-age=60,stale-while-revalidate=300',...secH(req,nonce),...(gz?{'content-encoding':'gzip',vary:'accept-encoding'}:{})});
    if(gz)zlib.gzip(html,(e,buf)=>res.end(e?html:buf));else res.end(html);return;
  }
  if(req.headers['if-none-match']===etag){res.writeHead(304,{etag,...secH(req)});res.end();return}
