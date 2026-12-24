@@ -386,11 +386,12 @@
   // Ricarica a metà flusso: si riprende da dove si era.
   // Sloggato -> registrazione prima (dati ripristinati); loggato -> scheda.
   (function resumeSellFlow() {
-    if (sellFlow.sellOpen || sellFlow.pending) {
-      if (token) openPublish(sellFlow.publishOp || 'vendita', { role: sellFlow.publishRole });
-      else if (sellFlow.pending || sellFlow.authOpen) openAuth(sellFlow.authMode === 'login' ? 'login' : 'register', { forSell: true });
-    } else if (sellFlow.authOpen && !token) {
-      openAuth(sellFlow.authMode === 'login' ? 'login' : 'register');
+    // Reload: mai riaprire da sola la finestra di accesso. L'intento
+    // Pubblica resta salvato (pending) e dopo login/registrazione
+    // onAuthSuccess apre la scheda; da loggati si riprende la scheda.
+    if (sellFlow.authOpen) { sellFlow.authOpen = false; saveSellFlow(); }
+    if (token && (sellFlow.sellOpen || sellFlow.pending)) {
+      openPublish(sellFlow.publishOp || 'vendita', { role: sellFlow.publishRole });
     }
   })();
   // I link all'area personale non portano a una sezione duplicata:
