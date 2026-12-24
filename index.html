@@ -408,6 +408,17 @@ html body header.topbar #mainNav>a{position:static!important;transform:none!impo
  html body header.topbar #mainNav>a{width:100%!important;box-sizing:border-box!important;text-align:left!important;padding:12px 14px!important;white-space:normal!important}
 }
 @media(min-width:1025px){html body header.topbar .menuBtn{display:none!important}html body header.topbar #mainNav{display:flex!important}}
+
+/* Logo contrasto + una riga 24-12-2026: OMHOME.IT mai spezzato, bianco/oro su blu notte */
+html body header.topbar .logo{color:#fff!important;display:inline-flex!important;align-items:center!important;gap:10px!important;flex:0 0 auto!important;width:max-content!important;max-width:none!important;white-space:nowrap!important;text-decoration:none!important}
+html body header.topbar .omLogoMark{color:#fff!important;background:#0b2340!important;border:1px solid rgba(242,183,5,.75)!important;flex:0 0 auto!important;white-space:nowrap!important}
+html body header.topbar .omLogoMark b{color:#f2b705!important}
+html body header.topbar .omLogoName{display:block!important;color:#fff!important;font-size:21px!important;line-height:1.05!important;white-space:nowrap!important;flex:0 0 auto!important}
+html body header.topbar .omLogoName b{display:inline!important;color:#f2b705!important;white-space:nowrap!important}
+html body header.topbar .omLogoName small{display:block!important;color:#dbe7f5!important;white-space:nowrap!important}
+@media(max-width:1024px){html body header.topbar>.bar{grid-template-columns:auto minmax(0,1fr) auto!important}html body header.topbar .langBox{min-width:0!important}html body header.topbar .langBox select{max-width:92px!important}}
+@media(max-width:700px){html body header.topbar .logo{gap:7px!important}html body header.topbar .omLogoName{font-size:17px!important}html body header.topbar .omLogoName small{display:none!important}html body header.topbar .omLogoMark{font-size:18px!important;padding:6px 8px!important}html body header.topbar .langBox select{max-width:76px!important}}
+@media(max-width:380px){html body header.topbar .omLogoName{font-size:15px!important}html body header.topbar .omLogoMark{font-size:16px!important;padding:5px 7px!important}html body header.topbar .menuBtn{padding:9px 10px!important}}
 </style></head><body><a class="skipLink" href="#main" data-i18n="skip">Salta al contenuto</a>
 <header class="topbar"><div class="bar">
 <a class="logo" href="#ricerca" aria-label="OMHOME.IT — Torna alla home"><span class="omLogoMark">O<b>M</b></span><span class="omLogoName">OMHOME<b>.IT</b><small>si pronuncia home</small></span></a><button class="menuBtn" id="menuBtn" type="button" aria-expanded="false" aria-controls="mainNav" aria-label="Apri menu di navigazione">☰ Menu</button>
