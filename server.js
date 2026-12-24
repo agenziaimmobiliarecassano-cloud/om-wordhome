@@ -1,7 +1,9 @@
 const http=require('http'),fs=require('fs'),path=require('path'),zlib=require('zlib'),crypto=require('crypto');
 const cspFor=nonce=>"default-src 'self'; base-uri 'self'; object-src 'none'; frame-ancestors 'self'; form-action 'self' https:; img-src 'self' data: https:; media-src 'self' data: https:; connect-src 'self' https:; script-src 'self' https://www.googletagmanager.com"+(nonce?" 'nonce-"+nonce+"'":'')+"; style-src 'self' https:"+(nonce?" 'nonce-"+nonce+"'":'')+"; style-src-attr 'unsafe-inline'; font-src 'self' data: https:";
 const SEC_HEADERS={'x-content-type-options':'nosniff','x-frame-options':'SAMEORIGIN','referrer-policy':'strict-origin-when-cross-origin','permissions-policy':'camera=(), microphone=(), geolocation=(self)','cross-origin-opener-policy':'same-origin','content-security-policy':cspFor('')};
-const secH=(req,nonce)=>({...SEC_HEADERS,'content-security-policy':cspFor(nonce||''),...(req&&req.headers['x-forwarded-proto']==='https'?{'strict-transport-security':'max-age=31536000; includeSubDomains'}:{})});
+const PREVIEW_HOST='om-home-anteprima.onrender.com';
+const isPreviewHost=req=>String((req&&req.headers.host)||'').toLowerCase().split(':')[0]===PREVIEW_HOST;
+const secH=(req,nonce)=>({...SEC_HEADERS,'content-security-policy':cspFor(nonce||''),...(isPreviewHost(req)?{'x-robots-tag':'noindex'}:{}),...(req&&req.headers['x-forwarded-proto']==='https'?{'strict-transport-security':'max-age=31536000; includeSubDomains'}:{})});
 const capMap=(m,max=300)=>{while(m.size>max)m.delete(m.keys().next().value)};
 const searchHits=new Map(); const searchRateLimited=req=>{const ip=String(req.headers['x-forwarded-for']||req.socket.remoteAddress||'').split(',')[0].trim();const now=Date.now();const a=(searchHits.get(ip)||[]).filter(t=>now-t<60000);a.push(now);searchHits.set(ip,a);capMap(searchHits,2000);return a.length>120};
 const AI=require('./ai.js');
@@ -1881,7 +1883,8 @@ const server=http.createServer(async(req,res)=>{
   else json(503,{error:'OM in avvio, riprova tra pochi secondi.',starting:true});
   return}
  const reqHost=String(req.headers.host||'').toLowerCase();
- if((req.method==='GET'||req.method==='HEAD')&&reqHost.endsWith('.onrender.com')&&u.pathname!=='/api/health'){res.writeHead(301,{location:BASE_URL+u.pathname+u.search,'cache-control':'public,max-age=3600'});res.end();return}
+ if(isPreviewHost(req))res.setHeader('x-robots-tag','noindex');
+ if((req.method==='GET'||req.method==='HEAD')&&reqHost.endsWith('.onrender.com')&&!isPreviewHost(req)&&u.pathname!=='/api/health'){res.writeHead(301,{location:BASE_URL+u.pathname+u.search,'cache-control':'public,max-age=3600'});res.end();return}
  if((req.method==='GET'||req.method==='HEAD')&&u.pathname.length>1&&u.pathname.endsWith('/')&&!u.pathname.startsWith('/api/')){res.writeHead(301,{location:u.pathname.replace(/\/+$/,'')+u.search,'cache-control':'public,max-age=3600'});res.end();return}
  if(['/api/search','/api/stays','/api/ai-compare','/api/opportunities'].includes(u.pathname)&&searchRateLimited(req)){json(429,{error:'Troppe ricerche, riprova tra un minuto.',results:[]});return}
  if(u.pathname==='/api/admin/diagnostics'){
