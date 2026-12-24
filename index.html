@@ -310,7 +310,7 @@ section[id],article[id],form[id],#ricerca{scroll-margin-top:96px}
  .authOverlay{padding:6px!important}
  .authCard{width:100%!important;max-width:100%!important}
 }
-</style><link rel="stylesheet" href="/restyling.css?v=20261223-statici4">
+</style><link rel="stylesheet" href="/restyling.css?v=20261224-header-root2">
 <style>
 /* MICRO-PATCH finale 2026-12-20 */
 @media(max-width:700px){
@@ -380,6 +380,21 @@ footer a{color:#f2b705!important}
 .authOverlay{z-index:1000!important}
 @media(max-width:900px){.bar{grid-template-columns:auto minmax(0,1fr) auto;grid-template-areas:"logo lang pub" "auth auth auth" "nav nav nav";padding:12px 16px 10px}.bar .authBtns{justify-self:stretch}.bar .authBtns button{flex:1}#mainNav{justify-content:flex-start}}
 @media(max-width:700px){.bar{grid-template-columns:minmax(0,1fr) auto auto;grid-template-areas:"logo lang menu" "auth auth auth" "nav nav nav";column-gap:8px;padding:10px 12px}.bar .menuBtn{grid-area:menu;display:inline-flex!important;align-items:center;justify-content:center;min-height:42px;padding:9px 12px}.bar .pub{display:none!important}.bar .langBox select{max-width:86px;padding:7px 6px}.bar .authBtns{display:grid;grid-template-columns:1fr 1fr;width:100%}.bar .authBtn{width:100%;min-width:0;padding:10px 6px;font-size:14px}#mainNav{display:none!important;flex-direction:column;align-items:stretch;gap:4px}#mainNav.open{display:flex!important}#mainNav a{width:100%;box-sizing:border-box;text-align:left;padding:11px 12px!important}}
+
+/* Header root-fix 24-12-2026: DOM statico, due righe, nessuna duplicazione JS */
+html body header.topbar{position:sticky!important;top:0!important;z-index:1000!important;overflow:visible!important}
+html body header.topbar>.bar{display:grid!important;grid-template-columns:auto minmax(0,1fr) auto auto!important;grid-template-areas:"logo lang auth pub" "nav nav nav nav"!important;align-items:center!important;column-gap:14px!important;row-gap:8px!important;width:100%!important;max-width:1440px!important;height:auto!important;margin:0 auto!important;padding:12px 24px 10px!important;box-sizing:border-box!important;position:static!important;transform:none!important;overflow:visible!important}
+html body header.topbar>.bar>*{position:static!important;transform:none!important;margin:0!important;min-width:0!important}
+html body header.topbar .logo{grid-area:logo!important;display:inline-flex!important;white-space:nowrap!important}
+html body header.topbar .menuBtn{grid-area:menu!important;display:none!important}
+html body header.topbar .sp,html body header.topbar .soc{display:none!important}
+html body header.topbar .langBox{grid-area:lang!important;justify-self:end!important;display:inline-flex!important;white-space:nowrap!important}
+html body header.topbar .authBtns{grid-area:auth!important;justify-self:end!important;display:flex!important;gap:8px!important;flex-wrap:nowrap!important}
+html body header.topbar .pub{grid-area:pub!important;justify-self:end!important;display:inline-flex!important;align-items:center!important;white-space:nowrap!important}
+html body header.topbar #mainNav{grid-area:nav!important;display:flex!important;flex-wrap:wrap!important;justify-content:center!important;align-items:center!important;gap:4px 6px!important;width:100%!important;max-width:none!important;position:static!important;transform:none!important;overflow:visible!important}
+html body header.topbar #mainNav>a{position:static!important;transform:none!important;flex:0 1 auto!important;white-space:nowrap!important}
+@media(max-width:900px){html body header.topbar>.bar{grid-template-columns:auto minmax(0,1fr) auto!important;grid-template-areas:"logo lang pub" "auth auth auth" "nav nav nav"!important;padding:12px 16px 10px!important}html body header.topbar .authBtns{justify-self:stretch!important}html body header.topbar .authBtns button{flex:1!important}html body header.topbar #mainNav{justify-content:flex-start!important}}
+@media(max-width:700px){html body header.topbar>.bar{grid-template-columns:minmax(0,1fr) auto auto!important;grid-template-areas:"logo lang menu" "auth auth auth" "nav nav nav"!important;column-gap:8px!important;padding:10px 12px!important}html body header.topbar .menuBtn{display:inline-flex!important}html body header.topbar .pub{display:none!important}html body header.topbar .authBtns{display:grid!important;grid-template-columns:1fr 1fr!important;width:100%!important}html body header.topbar #mainNav{display:none!important;flex-direction:column!important;align-items:stretch!important}html body header.topbar #mainNav.open{display:flex!important}html body header.topbar #mainNav>a{width:100%!important;box-sizing:border-box!important}}
 </style></head><body><a class="skipLink" href="#main" data-i18n="skip">Salta al contenuto</a>
 <header class="topbar"><div class="bar">
 <a class="logo" href="#ricerca" aria-label="OMHOME.IT — Torna alla home"><span class="omLogoMark">O<b>M</b></span><span class="omLogoName">OMHOME<b>.IT</b><small>si pronuncia home</small></span></a><button class="menuBtn" id="menuBtn" type="button" aria-expanded="false">☰ Menu</button>
@@ -1243,4 +1258,4 @@ f.addEventListener('submit',function(e){var pairs=[['sBudgetMin','sBudget','Prez
 for(var i=0;i<pairs.length;i++){var a=num(v(pairs[i][0])),b=num(v(pairs[i][1]));if(a!==null&&b!==null&&a>b){e.preventDefault();e.stopImmediatePropagation();alert(pairs[i][2]+': correggi i valori o lascia vuoto un estremo.');return}}render()},true);
 render();})();
 </script>
-<script src="/restyling.js?v=20261223-finale" defer></script></body></html>
+<script src="/restyling.js?v=20261224-header-root2" defer></script></body></html>

@@ -1,43 +1,6 @@
-/* OMHOME.IT restyling: nav a tendina, social a icone, accordion contenuti lunghi. Nessuna funzione rimossa. */
+/* OMHOME.IT restyling: accordion contenuti lunghi e scorciatoie. Header statico: nessun nodo spostato/duplicato via JS. */
 (function(){
 "use strict";
-var FB='<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M13.5 21v-7h2.4l.4-3h-2.8V9.1c0-.9.3-1.5 1.6-1.5h1.3V4.9c-.3 0-1.1-.1-2-.1-2 0-3.4 1.2-3.4 3.5V11H8.5v3H11v7h2.5z"/></svg>';
-var IG='<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 8.8A3.2 3.2 0 1 0 12 15.2 3.2 3.2 0 0 0 12 8.8zm0-2.1a5.3 5.3 0 1 1 0 10.6 5.3 5.3 0 0 1 0-10.6zm6.9-.3a1.2 1.2 0 1 1-2.4 0 1.2 1.2 0 0 1 2.4 0zM12 4.2c2.5 0 2.8 0 3.8.1 2.6.1 3.8 1.3 3.9 3.9 0 1 .1 1.3.1 3.8s0 2.8-.1 3.8c-.1 2.6-1.3 3.8-3.9 3.9-1 .1-1.3.1-3.8.1s-2.8 0-3.8-.1c-2.6-.1-3.8-1.3-3.9-3.9C4.2 14.8 4.2 14.5 4.2 12s0-2.8.1-3.8C4.4 5.6 5.6 4.4 8.2 4.3 9.2 4.2 9.5 4.2 12 4.2z"/></svg>';
-function socialIcons(scope){
- (scope||document).querySelectorAll('a[href*="facebook.com/profile.php?id=61597810350794"],a[href*="instagram.com/om.wordhome"]').forEach(function(a){
-  var ig=a.href.indexOf('instagram')>-1;
-  a.innerHTML=ig?IG:FB;a.setAttribute('aria-label',ig?'Instagram OMHOME.IT':'Facebook OMHOME.IT');
-  a.classList.add('om-soc-a');if(!a.parentNode.classList.contains('om-soc'))a.parentNode.classList.add('om-soc');
- });
-}
-function dropdowns(){
- var nav=document.getElementById('mainNav');if(!nav||nav.dataset.omRestyled)return;nav.dataset.omRestyled='1';
- var groups={
-  estate:{label:'ESTATE',items:[['Compra','#ricerca','sale'],['Affitta','#ricerca','rent'],['Pubblica','/onboarding'],['Investi','#ricerca'],['Valutazione','#ricerca'],['Mutuo','#ricerca']]},
-  stay:{label:'STAY',items:[['Prenota B&B','#ricerca'],['Case vacanza','/case-vacanza'],['Pubblica struttura','/strutture']]},
-  professional:{label:'PROFESSIONAL',items:[['Servizi','#servizi'],['Agenzie e partner','/agenzie-immobiliari'],['Primi operatori','/primi-operatori']]},
-  market:{label:'MARKET',items:[['Prodotti e servizi casa','#om-market'],['Primi operatori','/primi-operatori']]}
- };
- Object.keys(groups).forEach(function(k){
-  var orig=nav.querySelector('a[data-division="'+k+'"]');if(!orig)return;
-  var wrap=document.createElement('span');wrap.className='om-menu';
-  var btn=document.createElement('button');btn.type='button';btn.textContent=groups[k].label+' ▾';
-  btn.setAttribute('aria-haspopup','true');btn.setAttribute('aria-expanded','false');
-  var drop=document.createElement('span');drop.className='om-drop';drop.setAttribute('role','menu');
-  var main=document.createElement('a');main.href=orig.getAttribute('href');main.textContent=groups[k].label+' — panoramica';
-  if(orig.dataset.omAction)main.dataset.omAction=orig.dataset.omAction;
-  drop.appendChild(main);
-  groups[k].items.forEach(function(it){var a=document.createElement('a');a.href=it[1];a.textContent=it[0];if(it[2])a.dataset.mode=it[2];drop.appendChild(a);});
-  wrap.appendChild(btn);wrap.appendChild(drop);orig.replaceWith(wrap);
-  btn.addEventListener('click',function(){var open=wrap.classList.toggle('open');btn.setAttribute('aria-expanded',String(open));});
-  wrap.addEventListener('keydown',function(e){if(e.key==='Escape'){wrap.classList.remove('open');btn.setAttribute('aria-expanded','false');btn.focus();}});
- });
- /* voci secondarie duplicate nel menu principale: restano nelle tendine/footer */
- nav.querySelectorAll(':scope > a').forEach(function(a){
-  if(/^(Compra|Affitta|Pubblica|Prenota B&B|Investi|Valutazione|Mutuo|Servizi)$/.test(a.textContent.trim()))a.remove();
- });
- document.addEventListener('click',function(e){document.querySelectorAll('.om-menu.open').forEach(function(w){if(!w.contains(e.target)){w.classList.remove('open');w.querySelector('button').setAttribute('aria-expanded','false');}});});
-}
 function accordions(){
  ['privacy','termini','regole-clienti','cookie'].forEach(function(id){
   var sec=document.getElementById(id);if(!sec||sec.dataset.omAcc)return;sec.dataset.omAcc='1';
@@ -50,18 +13,6 @@ function accordions(){
  });
 }
 
-function accountPill(){
- var crea=document.getElementById('btnCreaAccount'),accedi=document.getElementById('btnAccedi');
- var pub=document.querySelector('.topbar .pub');if(!crea||!accedi||!pub||pub.dataset.omPill)return;pub.dataset.omPill='1';
- var wrap=document.createElement('span');wrap.className='omAccount';
- /* ordine approvato: Accedi, Crea account, Pubblica annuncio, uguali e piccoli */
- [[accedi,'omAccIcLogin','🔑'],[crea,'omAccIcCreate','👤'],[pub,'omAccIcPublish','📣']].forEach(function(x){
-  var el=x[0];el.classList.remove('primary');
-  if(!el.querySelector('.omAccIc')){var ic=document.createElement('span');ic.className='omAccIc '+x[1];ic.setAttribute('aria-hidden','true');ic.textContent=x[2];el.insertBefore(ic,el.firstChild);}
-  wrap.appendChild(el);
- });
- var bar=document.querySelector('.topbar .bar');if(bar)bar.appendChild(wrap);
-}
 function quickShortcuts(){
  document.querySelectorAll('[data-om-quick]').forEach(function(b){
   if(b.dataset.omQuickBound)return;b.dataset.omQuickBound='1';
@@ -74,6 +25,6 @@ function quickShortcuts(){
  });
 }
 
-function init(){dropdowns();socialIcons(document);accordions();accountPill();quickShortcuts();}
+function init(){accordions();quickShortcuts();}
 if(document.readyState==='loading')document.addEventListener('DOMContentLoaded',init);else init();
 })();
