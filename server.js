@@ -1922,6 +1922,7 @@ const groups=[$('out').querySelectorAll('.grid .card ul')];let gi=0;[j.pages,j.c
 $('b').onclick=load;if($('t').value)load();
 </script></body></html>`);return;
  }
+ if(u.pathname==='/pubblica.html'||u.pathname==='/pubblica'){res.writeHead(301,{location:'/onboarding'});res.end();return}
  if(u.pathname==='/api/health'||u.pathname==='/health'||u.pathname==='/healthz'){json(200,healthDiagnostics());return}
  if(u.pathname==='/api/sources/export.csv'||u.pathname==='/api/sources/export.json'){
   const isCsv=u.pathname.endsWith('.csv');
