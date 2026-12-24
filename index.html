@@ -363,6 +363,23 @@ footer a{color:#f2b705!important}
 .topbar .soc{display:none!important}.langBox{white-space:nowrap}
 @media(max-width:900px){.bar{grid-template-columns:auto auto}.authBtns{grid-column:1/-1;justify-self:stretch}.authBtns button{flex:1}#mainNav{justify-content:flex-start}}
 @media(max-width:700px){#mainNav{display:none}#mainNav.open{display:flex;flex-direction:column;align-items:stretch}.menuBtn{justify-self:end}}
+/* Header definitivo anti-overlap 24-12-2026: due righe reali, aree esplicite */
+.topbar{position:sticky!important;top:0;z-index:40!important;overflow:visible}
+.bar{display:grid!important;grid-template-columns:auto minmax(0,1fr) auto auto;grid-template-areas:"logo lang auth pub" "nav nav nav nav";align-items:center;column-gap:14px;row-gap:8px;max-width:1440px;margin:auto;padding:12px 24px 10px;box-sizing:border-box}
+.bar .logo{grid-area:logo;min-width:0;white-space:nowrap}
+.bar .menuBtn{display:none!important}
+.bar .sp,.bar .soc{display:none!important}
+.bar .langBox{grid-area:lang;justify-self:end;min-width:0;color:#fff}
+.bar .langBox select{max-width:150px;background:#fff;color:#071426;border:1px solid #f2b705;border-radius:999px;padding:8px 10px;font-weight:800}
+.bar .authBtns{grid-area:auth;justify-self:end;display:flex;gap:8px;flex-wrap:nowrap;min-width:0}
+.bar .authBtn{white-space:nowrap;min-height:42px}
+.bar .pub{grid-area:pub;justify-self:end;white-space:nowrap;min-height:42px;display:inline-flex;align-items:center}
+#mainNav{grid-area:nav;display:flex!important;flex-wrap:wrap;justify-content:center;align-items:center;gap:4px 6px;min-width:0;width:100%;box-sizing:border-box;border-top:1px solid rgba(255,255,255,.22);padding:9px 0 2px;overflow:visible}
+#mainNav a{flex:0 1 auto;white-space:nowrap;color:#fff!important;background:rgba(255,255,255,.07);border:1px solid rgba(255,255,255,.14);border-radius:999px;padding:8px 11px!important;font-size:13.5px;line-height:1.15;text-decoration:none}
+#mainNav a:hover,#mainNav a:focus-visible{background:#f2b705;color:#071426!important;outline:none}
+.authOverlay{z-index:1000!important}
+@media(max-width:900px){.bar{grid-template-columns:auto minmax(0,1fr) auto;grid-template-areas:"logo lang pub" "auth auth auth" "nav nav nav";padding:12px 16px 10px}.bar .authBtns{justify-self:stretch}.bar .authBtns button{flex:1}#mainNav{justify-content:flex-start}}
+@media(max-width:700px){.bar{grid-template-columns:minmax(0,1fr) auto auto;grid-template-areas:"logo lang menu" "auth auth auth" "nav nav nav";column-gap:8px;padding:10px 12px}.bar .menuBtn{grid-area:menu;display:inline-flex!important;align-items:center;justify-content:center;min-height:42px;padding:9px 12px}.bar .pub{display:none!important}.bar .langBox select{max-width:86px;padding:7px 6px}.bar .authBtns{display:grid;grid-template-columns:1fr 1fr;width:100%}.bar .authBtn{width:100%;min-width:0;padding:10px 6px;font-size:14px}#mainNav{display:none!important;flex-direction:column;align-items:stretch;gap:4px}#mainNav.open{display:flex!important}#mainNav a{width:100%;box-sizing:border-box;text-align:left;padding:11px 12px!important}}
 </style></head><body><a class="skipLink" href="#main" data-i18n="skip">Salta al contenuto</a>
 <header class="topbar"><div class="bar">
 <a class="logo" href="#ricerca" aria-label="OMHOME.IT — Torna alla home"><span class="omLogoMark">O<b>M</b></span><span class="omLogoName">OMHOME<b>.IT</b><small>si pronuncia home</small></span></a><button class="menuBtn" id="menuBtn" type="button" aria-expanded="false">☰ Menu</button>
