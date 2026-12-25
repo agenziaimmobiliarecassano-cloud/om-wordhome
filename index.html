@@ -610,7 +610,7 @@ document.getElementById('publishClose').addEventListener('click',function(){if(w
 <div class="field"><label for="mFees">Spese iniziali €</label><input id="mFees" inputmode="numeric" value="2000"></div>
 <div class="field"><label for="mPrima">Prima casa</label><select id="mPrima"><option value="1">Sì (registro 2%)</option><option value="0">No (registro 9%)</option></select></div>
 <button type="submit">Calcola rata e costi</button><div id="mortOut" aria-live="polite" style="margin-top:12px"></div></form><p class="lead" style="margin-top:12px">Vuoi aiuto OMHOME.IT su mutuo e costi di acquisto? <a href="#richiesta-servizio" data-service="mutui"><b>Invia richiesta a OMHOME.IT</b></a></p></div>
-<form id="aiForm" style="background:#fff;color:#111111;border-radius:18px;padding:16px;margin-top:14px">
+<form id="aiForm" hidden style="background:#fff;color:#111111;border-radius:18px;padding:16px;margin-top:14px">
 <label for="aiQ" style="font-weight:800">🤖 Ricerca AI OMHOME.IT <span class="badge">AI a regole · gratis · nessun dato inviato fuori</span></label>
 <div style="display:flex;gap:8px;margin-top:8px;flex-wrap:wrap"><input id="aiQ" style="flex:1;min-width:220px;padding:12px;border:1px solid #ccd;border-radius:12px" placeholder="Es. Trilocale a Roma vicino al centro, massimo 180.000, con terrazzo">
 <button class="go" type="submit">Cerca con AI</button><button type="button" id="aiVoice" class="btn" style="background:#111111">🎙️ Voce</button></div>

@@ -18,7 +18,7 @@ function quickShortcuts(){
   if(b.dataset.omQuickBound)return;b.dataset.omQuickBound='1';
   b.addEventListener('click',function(){
    var k=b.dataset.omQuick;
-   if(k==='ai'){var f=document.getElementById('aiForm');if(f){f.scrollIntoView({behavior:'smooth',block:'center'});var q=document.getElementById('aiQ');if(q)setTimeout(function(){q.focus({preventScroll:true});},450);}return;}
+   if(k==='ai'){var f=document.getElementById('aiForm');if(f){var show=f.hidden;f.hidden=!show;b.setAttribute('aria-expanded',show?'true':'false');if(show){f.scrollIntoView({behavior:'smooth',block:'center'});var q=document.getElementById('aiQ');if(q)setTimeout(function(){q.focus({preventScroll:true});},450);}}return;}
    var sel=k==='auction'?'.tabs [data-search-mode="auction"]':(k==='valuta'?'.tabs [data-open-valuta]':'.tabs [data-open-mutuo]');
    var t=document.querySelector(sel);if(t){t.scrollIntoView({behavior:'smooth',block:'center'});t.click();}
   });
