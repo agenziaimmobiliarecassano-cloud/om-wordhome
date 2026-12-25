@@ -417,7 +417,7 @@ html body header.topbar .omLogoName{display:block!important;color:#fff!important
 html body header.topbar .omLogoName b{display:inline!important;color:#f2b705!important;white-space:nowrap!important}
 html body header.topbar .omLogoName small{display:block!important;color:#dbe7f5!important;white-space:nowrap!important}
 @media(max-width:1024px){html body header.topbar>.bar{grid-template-columns:auto minmax(0,1fr) auto!important}html body header.topbar .langBox{min-width:0!important}html body header.topbar .langBox select{max-width:92px!important}}
-@media(max-width:700px){html body header.topbar .logo{gap:7px!important}html body header.topbar .omLogoName{font-size:17px!important}html body header.topbar .omLogoName small{display:none!important}html body header.topbar .omLogoMark{font-size:18px!important;padding:6px 8px!important}html body header.topbar .langBox select{max-width:76px!important}}
+@media(max-width:700px){html body header.topbar .logo{gap:6px!important;min-width:0!important}html body header.topbar .omLogoName{font-size:15px!important}html body header.topbar .omLogoName small{display:none!important}html body header.topbar .omLogoMark{font-size:18px!important;padding:6px 8px!important}html body header.topbar .langBox{overflow:hidden!important;max-width:82px!important}html body header.topbar .langBox select{max-width:54px!important}}
 @media(max-width:380px){html body header.topbar .omLogoName{font-size:15px!important}html body header.topbar .omLogoMark{font-size:16px!important;padding:5px 7px!important}html body header.topbar .menuBtn{padding:9px 10px!important}}
 
 /* Pubblica annuncio mobile 24-12-2026: riga rossa dedicata, sempre visibile in header */
@@ -617,9 +617,6 @@ document.getElementById('publishClose').addEventListener('click',function(){if(w
 <div id="aiOut" aria-live="polite" style="margin-top:10px"></div>
 <p style="margin:8px 0 0;color:#526173">L'AI capisce i filtri e te li mostra modificabili. Gli annunci sono solo quelli reali trovati da OMHOME.IT, mai inventati. <a href="#contatti">Parla con una persona</a></p></form>
 <div id="omLiveResults"></div>
-<div class="chips" data-home-chips><span style="align-self:center;font-weight:800">Città cercate:</span>
-<button data-city="Milano">Milano</button><button data-city="Roma">Roma</button><button data-city="Torino">Torino</button><button data-city="Napoli">Napoli</button><button data-city="Dubai" data-country="Emirati Arabi Uniti">Dubai</button><button data-city="Londra" data-country="Regno Unito">Londra</button><button data-city="Tokyo" data-country="Giappone">Tokyo</button>
-</div>
 </div></div>
 
 <main id="main" tabindex="-1">
@@ -628,7 +625,6 @@ document.getElementById('publishClose').addEventListener('click',function(){if(w
 <a href="#publishOverlay" role="button" data-open-publish data-om-action="open-publish" data-om-arg="vendita"><span class="ic">📣</span>Pubblica<span>Privati e agenzie: foto, video, planimetria</span></a>
 <a href="#ricerca" data-open-valuta data-om-action="show-valuta"><span class="ic">📊</span>Valuta<span>Minimo, valore stimato e massimo</span></a>
 <a href="#mia-casa"><span class="ic">🏠</span>Mia casa<span>Valore, annunci e ricerche salvate</span></a>
-<a href="#prezzi"><span class="ic">🗺️</span>Prezzi €/mq<span>Andamento per città e zona</span></a>
 <a href="#ricerca" data-open-mutuo data-om-action="show-mutuo"><span class="ic">🏦</span>Mutui<span>Rata, interessi e costi</span></a>
 <a href="#agenzie"><span class="ic">🤝</span>Agenzie<span>Partner, soci e lavoro remoto</span></a>
 <a href="#citta"><span class="ic">🌍</span>Cerca ovunque<span>Città in Italia e nel mondo</span></a>
@@ -662,7 +658,6 @@ document.getElementById('publishClose').addEventListener('click',function(){if(w
 </div></section>
 
 <section id="mia-casa"><h2>🏠 Mia casa</h2><div id="omMyHome"></div><div id="omHistory"></div><p class="lead">Accedi o crea un account OMHOME.IT per salvare la scheda “Cosa cerco”, salvare ricerche e preferiti e gestire annunci pubblicati, preferiti e richieste. Per il valore nel tempo usa la Valutazione OMHOME.IT e conserva il risultato nella tua area personale.</p><div class="acts"><a class="btn" href="#account">Apri la mia area OMHOME.IT</a> <a class="btn" style="background:#111111" href="#account" data-account-target="omMessaggi">✉️ Messaggi</a> <a class="btn" style="background:#111111" href="#account" data-account-target="omRecensioni">⭐ Recensioni</a> <a class="btn" style="background:#111111" href="#ricerca" data-open-valuta data-om-action="show-valuta">Valuta la mia casa</a></div></section>
-<section id="prezzi"><h2>🗺️ Prezzi €/mq</h2><p class="lead">Cerca una città o una zona: OMHOME.IT mostra prezzo mediano ed €/mq mediano calcolati dagli annunci singoli reali recuperati in diretta, con fonti dichiarate. Nessun dato inventato. <b>Base Prezzi:</b> tutti gli annunci raccolti con prezzo e mq, senza ripulizia outlier; la Valutazione OMHOME.IT invece usa comparabili ripuliti e quartili etichettati, quindi i numeri possono differire.</p><form id="priceForm" class="val" style="background:#F8F9FA;border-radius:18px;padding:18px"><div class="field"><label for="prCity2">Città</label><input id="prCity2" list="cityList" placeholder="Milano, Roma, Dubai…" required></div><div class="field"><label for="prZone2">Zona (facoltativa)</label><input id="prZone2" placeholder="Navigli, Centro…"></div><div class="field"><label for="prCountry2">Nazione</label><input id="prCountry2" placeholder="Italia"></div><button type="submit">Mostra prezzi €/mq</button><div id="priceOut"></div></form></section>
 <section id="agenzie"><h2>🤝 Agenzie &amp; Partner OMHOME.IT</h2><p class="lead">Agenzie, partner e collaboratori possono pubblicare annunci, proporre collaborazioni per l’espansione mondiale o candidarsi per lavoro remoto. Le richieste arrivano a OMHOME.IT tramite modulo protetto.</p><div id="omAgencies"></div><div class="lead emptyState" id="omOnboarding"><b>Inventario OMHOME.IT da costruire, senza annunci inventati.</b><ol><li>Crea account e verifica email.</li><li>Scegli ruolo Agenzia o Host B&amp;B.</li><li>Pubblica il primo annuncio o struttura con foto, prezzo e disponibilità reali.</li></ol><p>Finché non ci sono annunci diretti, OMHOME.IT lo dichiara e mostra solo fonti esterne verificate come schede singole.</p></div><div class="acts"><a class="btn" href="#publishOverlay" role="button" data-open-publish data-om-action="open-publish" data-om-arg="vendita" data-om-role="agenzia">Pubblica come agenzia</a> <a class="btn" style="background:#111111" href="#richiesta-servizio" data-service="agenzia-partner">Diventa agenzia partner</a> <a class="btn" href="#richiesta-servizio" data-service="lavoro-remoto">Lavora da remoto</a></div></section>
 <section id="servizi"><h2>⭐ Servizi OMHOME.IT</h2><p class="lead">Ogni servizio ha un pulsante vero: cerca, calcola, pubblica o invia la richiesta a OMHOME.IT. OMHOME.IT ti ricontatta.</p>
 <div class="serv">
