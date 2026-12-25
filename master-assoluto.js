@@ -121,34 +121,6 @@
     };
   }
 
-  /* ---------- Chip rapide v5 sotto la ricerca ---------- */
-  const heroIn = document.querySelector('.hero .in');
-  if (heroIn && form && !$('omQuickChips')) {
-    const row = document.createElement('div');
-    row.className = 'omQuickChips'; row.id = 'omQuickChips';
-    row.innerHTML = '<b>Cerca subito:</b>' +
-      ['Molfetta', 'Milano', 'Roma', 'Londra', 'Dubai'].map(c =>
-        '<button type="button" data-quick-city="' + c + '">' + c + '</button>').join('') +
-      '<button type="button" data-quick="giardino">Case con giardino</button>' +
-      '<button type="button" data-quick="aste">🔨 Aste</button>' +
-      '<button type="button" data-quick="lusso">💎 Lusso</button>';
-    form.insertAdjacentElement('afterend', row);
-    row.addEventListener('click', e => {
-      const cityBtn = e.target.closest('[data-quick-city]');
-      const q = e.target.closest('[data-quick]');
-      if (cityBtn) { $('sDove').value = cityBtn.dataset.quickCity; form.requestSubmit(); return; }
-      if (!q) return;
-      if (q.dataset.quick === 'aste') {
-        const tab = document.querySelector('[data-search-mode="auction"]');
-        if (tab) tab.click();
-      }
-      if (q.dataset.quick === 'giardino' && window.omAdvSet) window.omAdvSet({ features: ['giardino'] });
-      if (q.dataset.quick === 'lusso' && window.omAdvSet) window.omAdvSet({ luxury: true });
-      if (!$('sDove').value.trim()) $('sDove').value = 'Molfetta';
-      form.requestSubmit();
-    });
-  }
-
   /* ---------- AI pubblica: anteprima locale + applica filtri ---------- */
   const aiQ = $('aiQ'), aiForm = $('aiForm');
   if (aiQ && aiForm && M && !$('omAiPreview')) {
