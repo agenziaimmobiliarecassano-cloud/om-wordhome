@@ -40,7 +40,7 @@ async function wait(base) { for (let i = 0; i < 80; i++) { try { const r = await
       ok(p + ' link strutture/B&B', r.status === 200 && r.tx.includes('href="/strutture"') && r.tx.includes('href="/bb-partner"'));
     }
     r = await get('/stay');
-    ok('stay meta descrittiva', r.tx.includes('OM STAY — B&B, hotel e case vacanza') && r.tx.includes('pubblica gratis la tua struttura'));
+    ok('stay meta descrittiva', r.tx.includes('B&B, hotel e case vacanza internazionali con fonte dichiarata') && r.tx.includes('pubblica gratis la tua struttura'));
 
     r = await get('/sitemap.xml');
     ok('sitemap strutture/B&B/onboarding senza duplicati', ['/strutture', '/bb-partner', '/bb-business', '/onboarding', '/primi-operatori'].every(p => r.tx.includes('https://omhome.it' + p)) && new Set([...r.tx.matchAll(/<loc>([^<]+)<\/loc>/g)].map(m => m[1])).size === [...r.tx.matchAll(/<loc>/g)].length);

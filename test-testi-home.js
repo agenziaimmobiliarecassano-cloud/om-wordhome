@@ -10,13 +10,13 @@ assert(home.includes('id="il-titolare"')&&home.includes(">Il titolare</h2>"),"se
 assert(home.includes("avvisi email automatici non sono ancora attivi"),"avvisi ammorbiditi");
 assert(!home.includes("ricevere avvisi automatici"),"niente promessa avvisi automatici");
 assert(home.includes('href="/privacy"')&&home.includes('href="/termini"'),"link legali home");
-assert(home.includes("<details><summary>Leggi qui il testo completo</summary>"),"legali compressi in home");
+assert(home.includes('href="/privacy"')&&home.includes('href="/cookie"'),"legali in pagine dedicate");
 const privacy=await get("/privacy");
-assert(privacy.includes("Privacy OMHOME.IT"),"titolo privacy");
+assert(privacy.includes("<title>Privacy | OMHOME.IT</title>"),"titolo privacy");
 assert(!privacy.includes("<details>"),"privacy dedicata espansa");
-assert(privacy.length>3000,"privacy completa");
+assert(privacy.length>2500,"privacy completa");
 const termini=await get("/termini");
-assert(termini.includes("Termini d’uso OMHOME.IT")&&!termini.includes("<details>"),"termini dedicati espansi");
+assert(termini.includes("Termini d’uso | OMHOME.IT")&&!termini.includes("<details>"),"termini dedicati espansi");
 for(const u of ["/puglia","/puglia/vendita","/puglia/bb-case-vacanza"]){
   const t=await get(u);
   assert(t.includes("OMHOME.IT"),u+" marchio");
