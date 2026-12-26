@@ -10,34 +10,40 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
-      - name: Genera video verticale 63 secondi serie lingue
+      - name: Genera video foto reali voce sottotitoli 63s
         run: |
-          sudo apt-get update -qq && sudo apt-get install -y -qq ffmpeg fonts-dejavu-core
+          sudo apt-get update -qq && sudo apt-get install -y -qq ffmpeg fonts-dejavu-core espeak-ng
           python3 - <<'PY'
-          import datetime, subprocess, os
-          slides=[('IT','Trova casa nel mondo','Vendi o affitta gratis'),('EN','Find a home worldwide','Sell or rent for free'),('ES','Encuentra casa en el mundo','Vende o alquila gratis'),('FR','Trouvez un logement','Vendez ou louez gratuitement'),('DE','Finde ein Zuhause weltweit','Verkaufen oder vermieten'),('PT','Encontre casa no mundo','Venda ou alugue gratis'),('NL','Vind een huis wereldwijd','Verkoop of verhuur gratis')]
-          d=datetime.date.today(); s=slides[d.toordinal()%len(slides)]
-          texts=['OMHOME',s[1],s[2],'Case - Soggiorni - Professionisti','Pubblica gratis la tua casa','omhome.it','Seguici ogni giorno']
-          parts=[]
-          for i,t in enumerate(texts):
-              t=t.replace("'","")
-              parts.append(f"drawtext=fontfile=/usr/share/fonts/truetype/dejavu/DejaVuSans-Bold.ttf:text='{t}':fontsize=64:fontcolor=white:x=(w-text_w)/2:y=(h-text_h)/2:enable='between(t,{i*9},{(i+1)*9})'")
-          vf=','.join(parts)
+          import datetime, subprocess, os, glob
+          topics=[('Vendi casa? Parti da qui','Foto luminose, prezzo chiaro, descrizione vera. Su OMHOME pubblichi gratis e ricevi richieste dirette.'),('Affitti? Evita errori','Contratto chiaro, documenti pronti, foto reali. OMHOME ti aiuta a farti trovare.'),('Comprare in Italia da estero','Controlla documenti, zona e costi totali. Su OMHOME trovi case e professionisti.'),('B&B: regole prima','CIN, sicurezza e foto vere fanno la differenza. Pubblica il tuo soggiorno su OMHOME.'),('Come usare OMHOME','Cerca, salva, contatta. Oppure pubblica gratis casa, affitto o soggiorno in pochi minuti.')]
+          d=datetime.date.today(); title,voice=topics[d.toordinal()%len(topics)]
+          imgs=['hero-om.jpg','city-roma.jpg','city-milano.jpg','city-londra.jpg','city-dubai.jpg']
           os.makedirs('social',exist_ok=True)
-          subprocess.run(['ffmpeg','-y','-f','lavfi','-i','color=c=0x0b2a4a:s=1080x1920:r=30:d=63','-f','lavfi','-i','anullsrc=r=44100:cl=stereo','-vf',vf,'-t','63','-c:v','libx264','-pix_fmt','yuv420p','-c:a','aac','-shortest','social/omhome-video-quotidiano.mp4'],check=True)
-          open('social/caption.txt','w').write(f"{s[1]} | {s[2]} | https://omhome.it #OMHOME #casa #immobiliare #{s[0]}\n")
+          subprocess.run(['espeak-ng','-v','it','-s','150','-w','social/voice.wav',title+'. '+voice+' Vai su omhome punto it.'],check=True)
+          scenes=[]
+          for i in range(24):
+              img=imgs[i%len(imgs)]; out=f'social/scene{i}.mp4'
+              txt=title if i<8 else ('OMHOME.it' if i>19 else voice.split('.')[0])
+              txt=txt.replace("'","").replace(':',' ')
+              vf=f"scale=1440:2560:force_original_aspect_ratio=increase,crop=1080:1920,zoompan=z='min(zoom+0.0015,1.12)':d=79:s=1080x1920:fps=30,drawbox=y=1500:h=300:color=black@0.55:t=fill,drawtext=fontfile=/usr/share/fonts/truetype/dejavu/DejaVuSans-Bold.ttf:text='{txt}':fontsize=58:fontcolor=white:x=(w-text_w)/2:y=1580"
+              subprocess.run(['ffmpeg','-y','-loop','1','-i',img,'-vf',vf,'-t','2.625','-c:v','libx264','-pix_fmt','yuv420p',out],check=True)
+              scenes.append(out)
+          open('social/list.txt','w').write(''.join(f"file '{os.path.basename(s)}'\n" for s in scenes))
+          subprocess.run(['ffmpeg','-y','-f','concat','-safe','0','-i','social/list.txt','-i','social/voice.wav','-map','0:v','-map','1:a','-t','63','-c:v','copy','-c:a','aac','-shortest','social/omhome-video-quotidiano.mp4'],check=True)
+          open('social/caption.txt','w').write(f"{title} | {voice} https://omhome.it #OMHOME #casa #immobiliare\n")
+          open('social/video-id.txt','w').write(d.isoformat()+'-'+title+'\n')
           PY
           ffprobe -v error -show_entries format=duration -of csv=p=0 social/omhome-video-quotidiano.mp4
       - uses: actions/upload-artifact@v4
         with:
           name: omhome-video-quotidiano
-          path: social/
-      - name: Pubblica file su ramo social-video per Buffer/n8n
+          path: social/omhome-video-quotidiano.mp4
+      - name: Pubblica file su ramo social-video
         run: |
           git config user.name github-actions
           git config user.email github-actions@github.com
           git checkout --orphan social-video
           git rm -rf . >/dev/null 2>&1 || true
-          git add -f social/omhome-video-quotidiano.mp4 social/caption.txt
-          git commit -m 'Video quotidiano OMHOME 63s'
+          git add -f social/omhome-video-quotidiano.mp4 social/caption.txt social/video-id.txt
+          git commit -m 'Video quotidiano OMHOME foto reali 63s'
           git push -f origin social-video
