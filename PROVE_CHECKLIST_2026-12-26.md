@@ -1,8 +1,6 @@
-# Prove checklist OMHOME 2026-12-26 — correzione
+# Prove 1-4 OMHOME 2026-12-26
 
-- NON FATTO modulo 3 schermate: su https://omhome.it (screenshot telefono 886x1920, 2026-12-26 17:02 CET) il form Pubblica annuncio e una schermata lunga unica, senza Passo 1 di 3 e senza 3 schermate separate.
-- FATTO deploy: Render om-wordhome deploy dep-dcnu87l6e07s73948pkg commit e35f767, Deploy succeeded, Live.
-- FATTO TikTok n8n attivo: OMHOME Buffer TikTok daily, Active, https://omhome-n8n.onrender.com/workflow/VDPGfNwvNqF97Dni. Nessuna prova di pubblicazione TikTok avvenuta.
-- NON FATTO voce naturale/musica: nessuna prova audio/video con voce naturale o musica verificata.
-- NON FATTO email MCP vera risposta: nessun invio e nessuna risposta email MCP verificati; nei 6 workflow n8n elencati non compare un workflow email/MCP nominato.
-- Buffer: 4 post programmati distinti, nessun duplicato visibile.
+1. FATTO PARZIALE modulo 3 schermate: PR #72, deploy Render dep-dcnumhvb9u1s73dae8hg commit d30b3d2 Live; su https://omhome.it screenshot mostrano Passo 1 di 3, Passo 2 di 3, Passo 3 di 3 con Indietro/Avanti. I campi restano visibili sotto: separazione schermate non completa.
+2. FATTO TikTok n8n attivo: https://omhome-n8n.onrender.com/workflow/VDPGfNwvNqF97Dni Active. Nessuna prova pubblicazione TikTok.
+3. NON FATTO voce naturale/musica: video https://github.com/agenziaimmobiliarecassano-cloud/om-wordhome/blob/social-video/social/omhome-video-quotidiano.mp4 esiste, ascolto browser senza audio verificato.
+4. NON FATTO email MCP vera risposta: email vera inviata da Gmail a info@omhome.it oggetto Prova email OMHOME 2026-12-26, Messaggio inviato; nessuna risposta e nessun MCP nel repo.
