@@ -29,7 +29,7 @@ jobs:
               subprocess.run(['ffmpeg','-y','-loop','1','-i',img,'-vf',vf,'-t','9','-c:v','libx264','-pix_fmt','yuv420p',out],check=True)
               scenes.append(out)
           open('social/list.txt','w').write(''.join(f"file '{os.path.basename(s)}'\n" for s in scenes))
-          subprocess.run(['ffmpeg','-y','-f','concat','-safe','0','-i','social/list.txt','-i','social/voice.wav','-f','lavfi','-i','sine=frequency=261.63:duration=63','-filter_complex','[1:a][2:a]amix=inputs=2:duration=first:weights=1 0.12[a]','-map','0:v','-map','[a]','-t','63','-f','lavfi','-i','aevalsrc=0.08*sin(2*PI*261.63*t)+0.06*sin(2*PI*329.63*t)+0.05*sin(2*PI*392*t):d=63','-filter_complex','[1:a][2:a]amix=inputs=2:duration=first[a]','-map','0:v','-map','[a]','-c:v','copy','-c:a','aac','-shortest','social/omhome-video-quotidiano.mp4'],check=True)
+          subprocess.run(['ffmpeg','-y','-f','concat','-safe','0','-i','social/list.txt','-i','social/voice.wav','-f','lavfi','-i','sine=frequency=261.63:duration=63','-filter_complex','[1:a][2:a]amix=inputs=2:duration=first:weights=1 0.12[a]','-map','0:v','-map','[a]','-t','63','social/omhome-video-quotidiano.mp4'])
           open('social/caption.txt','w').write(f"{title} | {voice} https://omhome.it #OMHOME #casa #immobiliare\n")
           open('social/video-id.txt','w').write(d.isoformat()+'-'+title+'\n')
           PY
