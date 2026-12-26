@@ -1,0 +1,56 @@
+name: OMHOME social QA v3 foto
+on:
+  workflow_dispatch:
+permissions:
+  contents: write
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - name: Foto CC video 63s QA hash
+        shell: bash
+        run: |
+          set -euo pipefail
+          sudo apt-get update -qq && sudo apt-get install -y -qq ffmpeg fonts-dejavu-core jq >/dev/null
+          git fetch origin social-video
+          git worktree add /tmp/sv origin/social-video
+          mkdir -p /tmp/sv/social/queue /tmp/photos
+          python3 - <<'PY'
+          import json,urllib.parse,urllib.request
+          queries=['Ostuni Puglia','Alberobello trulli','Polignano a Mare','Monopoli Puglia','Locorotondo','Martina Franca','Cisternino']
+          sources=[]
+          for i,q in enumerate(queries,1):
+              p={'q':q,'page_size':'20','filter_dead':'false','license_type':'all','fields':'id,title,url,foreign_landing_url,license,license_url,creator,width,height'}
+              url='https://api.openverse.org/v1/images/?'+urllib.parse.urlencode(p)
+              req=urllib.request.Request(url,headers={'User-Agent':'OMHOME-QA/1.0'})
+              data=json.load(urllib.request.urlopen(req))
+              chosen=None
+              for r in data.get('results',[]):
+                  if r.get('url') and (r.get('width') or 0)>=800:
+                      chosen=r;break
+              if not chosen: raise SystemExit('Foto non trovata '+q)
+              req=urllib.request.Request(chosen['url'],headers={'User-Agent':'OMHOME-QA/1.0'})
+              open(f'/tmp/photos/p{i}.jpg','wb').write(urllib.request.urlopen(req).read())
+              sources.append({'query':q,'title':chosen.get('title'),'page':chosen.get('foreign_landing_url'),'image':chosen.get('url'),'license':chosen.get('license'),'license_url':chosen.get('license_url'),'artist':chosen.get('creator')})
+              print(i,q,chosen.get('title'),chosen.get('license'))
+          json.dump(sources,open('/tmp/sources.json','w'),ensure_ascii=False,indent=2)
+          PY
+          F=/usr/share/fonts/truetype/dejavu/DejaVuSans-Bold.ttf
+          texts=('Cerchi casa in Puglia?' 'Guarda zona e contesto' 'Controlla documenti e spese' 'Confronta prezzi reali' 'Visita con domande chiare' 'Valuta senza fretta' 'OMHOME omhome.it')
+          for i in 1 2 3 4 5 6 7; do ffmpeg -y -v error -loop 1 -i /tmp/photos/p$i.jpg -vf "scale=1080:1920:force_original_aspect_ratio=increase,crop=1080:1920,zoompan=z='min(zoom+0.0007,1.12)':d=270:s=1080x1920:fps=30,drawtext=fontfile=$F:text='OMHOME':fontsize=84:fontcolor=white:x=(w-text_w)/2:y=180:box=1:boxcolor=black@0.45:boxborderw=20,drawtext=fontfile=$F:text='${texts[$((i-1))]}':fontsize=54:fontcolor=white:x=(w-text_w)/2:y=1580:box=1:boxcolor=black@0.60:boxborderw=24" -t 9 -c:v libx264 -pix_fmt yuv420p /tmp/s$i.mp4; done
+          printf "file '/tmp/s1.mp4'\nfile '/tmp/s2.mp4'\nfile '/tmp/s3.mp4'\nfile '/tmp/s4.mp4'\nfile '/tmp/s5.mp4'\nfile '/tmp/s6.mp4'\nfile '/tmp/s7.mp4'\n" >/tmp/list.txt
+          ffmpeg -y -v error -f concat -safe 0 -i /tmp/list.txt -f lavfi -i "sine=frequency=261.63:duration=63" -f lavfi -i "sine=frequency=329.63:duration=63" -f lavfi -i "sine=frequency=392:duration=63" -filter_complex "[1][2][3]amix=inputs=3:duration=first,volume=0.16,afade=t=in:st=0:d=2,afade=t=out:st=60:d=3[a]" -map 0:v -map "[a]" -c:v copy -c:a aac -t 63 -movflags +faststart /tmp/sv/social/omhome-video-quotidiano.mp4
+          for i in 1 2 3; do ffmpeg -y -v error -i /tmp/photos/p$i.jpg -vf "scale=1080:1350:force_original_aspect_ratio=increase,crop=1080:1350,drawtext=fontfile=$F:text='OMHOME':fontsize=92:fontcolor=white:x=(w-text_w)/2:y=180:box=1:boxcolor=black@0.45:boxborderw=20,drawtext=fontfile=$F:text='${texts[$((i-1))]}':fontsize=52:fontcolor=white:x=(w-text_w)/2:y=1080:box=1:boxcolor=black@0.60:boxborderw=22" -frames:v 1 /tmp/sv/social/queue/post-$i.png; done
+          echo "2026-12-26-qa3-63s" > /tmp/sv/social/video-id.txt
+          cd /tmp/sv/social
+          ffprobe -v error -select_streams v:0 -show_entries stream=width,height,codec_name -show_entries format=duration -of json omhome-video-quotidiano.mp4 > /tmp/probe.json
+          jq -e '.streams[0].width==1080 and .streams[0].height==1920 and (.format.duration|tonumber)>=61 and (.format.duration|tonumber)<=65' /tmp/probe.json >/dev/null
+          test "$(sha256sum queue/post-*.png | awk '{print $1}' | sort -u | wc -l)" = 3
+          VH=$(sha256sum omhome-video-quotidiano.mp4 | awk '{print $1}')
+          jq -n --arg vh "$VH" --argjson probe "$(cat /tmp/probe.json)" --argjson sources "$(cat /tmp/sources.json)" '{video:"omhome-video-quotidiano.mp4",sha256:$vh,qa:"PASS",probe:$probe,photos:$sources,rights:"Foto Openverse Creative Commons con licenza e attribuzione per ciascuna fonte in photos; musica sine generata; nessuna voce; sottotitoli incorporati",anti_repeat:"sha256"}' > qa-manifest.json
+          sha256sum omhome-video-quotidiano.mp4 queue/post-*.png > SHA256SUMS.txt
+          cat qa-manifest.json
+          cd /tmp/sv && git config user.name github-actions && git config user.email actions@github.com && git add social && git commit -m "Social QA v3 foto CC 63s hash diritti" && git push origin HEAD:social-video
