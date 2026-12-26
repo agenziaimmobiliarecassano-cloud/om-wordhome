@@ -20,7 +20,7 @@ jobs:
           mkdir -p /tmp/sv/social/queue /tmp/photos
           python3 - <<'PY'
           import json,urllib.parse,urllib.request
-          queries=['Puglia','Italy village','Italian house','Puglia coast','Italy old town','Italian street','Puglia landscape']
+          queries=['Puglia','Bari Puglia','Lecce Puglia','Taranto Puglia','Brindisi Puglia','Foggia Puglia','Matera Basilicata']
           sources=[]
           for i,q in enumerate(queries,1):
               p={'q':q,'page_size':'20','filter_dead':'true','license_type':'commercial','fields':'id,title,url,foreign_landing_url,license,license_url,creator,width,height'}
