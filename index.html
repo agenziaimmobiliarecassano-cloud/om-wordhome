@@ -1063,7 +1063,7 @@ document.getElementById('invForm').addEventListener('submit',async e=>{e.prevent
  'Scenari netti: prudente '+sc.prudente.netYieldPct+'% ('+fmtE(sc.prudente.netYear)+'/anno) · medio '+sc.medio.netYieldPct+'% · ottimistico '+sc.ottimistico.netYieldPct+'% ('+fmtE(sc.ottimistico.netYear)+'/anno)<br>'+
  'Valore stimato a fine periodo: <strong>'+fmtE(d.futureValue)+'</strong> · affitti netti totali '+fmtE(d.totalNetRent)+'<br><small>'+esc(d.note)+'</small><br><button type="button" class="btn" id="invAsk">Richiedi immobili da investimento OM</button>';document.getElementById('invAsk').onclick=()=>{const sv=document.getElementById('svService');if(sv)sv.value='investimenti';const msg=document.getElementById('svMessage');if(msg)msg.value='Investimento OM: prezzo '+fmtE(+v('iPrice'))+', affitto previsto '+fmtE(+v('iRent'))+'/mese, rendimento netto stimato '+d.netYieldPct+'%. Cerco immobili simili e verifica incentivi/bandi.';document.getElementById('richiesta-servizio').scrollIntoView({behavior:'smooth'});};
  }catch(err){o.textContent='Calcolo non riuscito, riprova.'}});
-</script><script nonce="__OM_CSP_NONCE__" src="/om-app.js?v=20261225-aiboxhidden2"></script>
+</script><script nonce="__OM_CSP_NONCE__" src="/om-app.js?v=20261225-aiboxhidden2"></script><script nonce="__OM_CSP_NONCE__" src="/om-publish-3steps.js?v=20261226"></script>
 <script nonce="__OM_CSP_NONCE__">
 (function(){
  const dict={
