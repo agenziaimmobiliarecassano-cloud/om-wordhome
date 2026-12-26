@@ -23,7 +23,7 @@ jobs:
           queries=['Ostuni Puglia','Alberobello trulli','Polignano a Mare','Monopoli Puglia','Locorotondo','Martina Franca','Cisternino']
           sources=[]
           for i,q in enumerate(queries,1):
-              p={'q':q,'page_size':'20','filter_dead':'false','license_type':'all','fields':'id,title,url,foreign_landing_url,license,license_url,creator,width,height'}
+              p={'q':q,'page_size':'20','filter_dead':'true','license_type':'all','fields':'id,title,url,foreign_landing_url,license,license_url,creator,width,height'}
               url='https://api.openverse.org/v1/images/?'+urllib.parse.urlencode(p)
               req=urllib.request.Request(url,headers={'User-Agent':'OMHOME-QA/1.0'})
               data=json.load(urllib.request.urlopen(req))
