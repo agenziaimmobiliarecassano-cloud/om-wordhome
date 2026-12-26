@@ -1,0 +1,20 @@
+const assert=require('assert'),http=require('http'),fs=require('fs'),os=require('os'),path=require('path'),{spawn}=require('child_process');
+let pass=0;const ok=(n,c)=>{assert(c,n);pass++;console.log('PASS',n)};
+async function wait(base){for(let i=0;i<80;i++){try{const r=await fetch(base+'/api/health');if(r.ok)return}catch{}await new Promise(r=>setTimeout(r,250))}throw Error('server non pronto')}
+(async()=>{const dir=fs.mkdtempSync(path.join(os.tmpdir(),'om-punto8-')),port=3418,base='http://127.0.0.1:'+port;
+const env={...process.env,PORT:String(port),OM_DATA_FILE:path.join(dir,'data.json'),SUPABASE_URL:'',SUPABASE_SERVICE_KEY:'',OM_EMAIL_API_URL:'',OM_EMAIL_API_KEY:'',OM_EMAIL_FROM:'',OM_EMAIL_PROVIDER:'',OM_PUBLIC_URL:'https://omhome.it',BRAVE_API_KEY:'',TAVILY_API_KEY:'',EXA_API_KEY:''};
+const child=spawn(process.execPath,['server.js'],{cwd:__dirname,env,stdio:['ignore','pipe','pipe']});
+try{await wait(base);const get=async(p,headers={})=>{const r=await fetch(base+p,{headers,redirect:'manual'});return{status:r.status,headers:r.headers,tx:await r.text()}};
+let r=await new Promise((resolve,reject)=>{http.get({host:'127.0.0.1',port,path:'/',headers:{host:'om-home-anteprima.onrender.com'}},res=>{let tx='';res.on('data',d=>tx+=d);res.on('end',()=>resolve({status:res.statusCode,headers:{get:k=>res.headers[k]},tx}))}).on('error',reject)});
+ok('preview onrender senza redirect e noindex',r.status===200&&r.headers.get('x-robots-tag')==='noindex,nofollow');
+ok('cookie piccolo e home breve',r.tx.includes('width:min(420px')&&r.tx.includes('#primi-operatori-home,#destinazioni,#agenzie{display:none!important}'));
+const nav=r.tx.match(/<nav id="mainNav"[\s\S]*?<\/nav>/)[0];
+ok('menu unico senza doppioni divisioni',nav.includes('>Proprietari<')&&!nav.includes('OM STAY')&&!nav.includes('Prenota'));
+ok('offerta pubblica gratis coerente',r.tx.includes('6 MESI GRATUITI')&&r.tx.includes('SENZA ESCLUSIVA')&&!r.tx.includes('Inventario diretto attuale 0'));
+r=await get('/proprietari');ok('proprietari brochure form consenso invito',r.status===200&&r.tx.includes('Vendi o affitta casa da privato, gratis')&&r.tx.includes('/brochure-strutture.pdf')&&r.tx.includes('id="ownersForm"')&&r.tx.includes('id="owConsent"')&&r.tx.includes('shareInvite')&&r.tx.includes('hreflang="en"'));
+r=await get('/en/owners');ok('en owners completo',r.status===200&&r.tx.includes('Sell or rent your home privately, free')&&r.tx.includes('no obligation to renew')&&r.tx.includes('hreflang="it"'));
+r=await get('/pubblica-gratis');ok('pubblica-gratis verso proprietari',r.status===301&&r.headers.get('location')==='/proprietari');
+r=await get('/en');ok('en principale owners e offerta',r.status===200&&r.tx.includes('/en/owners')&&r.tx.includes('6 months free')&&r.tx.includes('unlimited listings'));
+r=await get('/citta/milano');ok('citta vuota noindex',r.status===200&&r.tx.includes('name="robots" content="noindex,follow'));
+r=await get('/sitemap.xml');ok('sitemap proprietari senza citta vuote',r.tx.includes('https://omhome.it/proprietari')&&r.tx.includes('https://omhome.it/en/owners')&&!r.tx.includes('/citta/'));
+console.log('Punto 8: '+pass+' passati');}finally{child.kill()}})().catch(e=>{console.error(e);process.exit(1)});
