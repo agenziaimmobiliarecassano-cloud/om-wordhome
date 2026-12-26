@@ -1,6 +1,6 @@
 {
   "video": "omhome-video-quotidiano.mp4",
-  "sha256": "84c9c628da660aa6a3c0e97abe4a38eff4a3f6d7367b4bb97fb4f1767fdf2f44",
+  "sha256": "bf6cf31e2d3c19360c82fcbf38fbb0ea43c5b8ed3ec36ed158ff3ba7cd4afaee",
   "qa": "PASS",
   "probe": {
     "programs": [],
@@ -13,9 +13,74 @@
       }
     ],
     "format": {
-      "duration": "12.000000"
+      "duration": "63.000000"
     }
   },
-  "rights": "Asset grafici generati internamente OMHOME; nessuna foto di terzi; musica sine generata; nessuna voce; sottotitoli incorporati",
+  "photos": [
+    {
+      "query": "Ostuni Puglia",
+      "title": "#6 Ostuni - Puglia Tourism Update 2015",
+      "page": "https://www.flickr.com/photos/81085804@N05/18012034960",
+      "image": "https://live.staticflickr.com/7746/18012034960_1586e9aab5_b.jpg",
+      "license": "cc0",
+      "license_url": "https://creativecommons.org/publicdomain/zero/1.0/",
+      "artist": "BTO Educational"
+    },
+    {
+      "query": "Alberobello trulli",
+      "title": "Alberobello - trulli",
+      "page": "https://www.flickr.com/photos/90454544@N00/15310272406",
+      "image": "https://live.staticflickr.com/2944/15310272406_c3b7eecc2f_b.jpg",
+      "license": "by-sa",
+      "license_url": "https://creativecommons.org/licenses/by-sa/2.0/",
+      "artist": "micurs"
+    },
+    {
+      "query": "Polignano a Mare",
+      "title": "Polignano a mare",
+      "page": "https://www.flickr.com/photos/33272837@N02/9573628948",
+      "image": "https://live.staticflickr.com/7336/9573628948_1a6050db47_b.jpg",
+      "license": "by-nc-sa",
+      "license_url": "https://creativecommons.org/licenses/by-nc-sa/2.0/",
+      "artist": "- Antonello -"
+    },
+    {
+      "query": "Monopoli Puglia",
+      "title": "#3 Monopoli - Puglia Tourism Update 2015",
+      "page": "https://www.flickr.com/photos/81085804@N05/17065327723",
+      "image": "https://live.staticflickr.com/8686/17065327723_b679a629cd_b.jpg",
+      "license": "cc0",
+      "license_url": "https://creativecommons.org/publicdomain/zero/1.0/",
+      "artist": "BTO Educational"
+    },
+    {
+      "query": "Locorotondo",
+      "title": "Locorotondo-020",
+      "page": "https://www.flickr.com/photos/7622958@N04/49252619033",
+      "image": "https://live.staticflickr.com/65535/49252619033_21ee51d714_b.jpg",
+      "license": "by-nc-nd",
+      "license_url": "https://creativecommons.org/licenses/by-nc-nd/2.0/",
+      "artist": "musical photo man"
+    },
+    {
+      "query": "Martina Franca",
+      "title": "Martina Franca BW 2016-10-16 16-55-54",
+      "page": "https://commons.wikimedia.org/w/index.php?curid=60378196",
+      "image": "https://upload.wikimedia.org/wikipedia/commons/2/24/Martina_Franca_BW_2016-10-16_16-55-54.jpg",
+      "license": "by-sa",
+      "license_url": "https://creativecommons.org/licenses/by-sa/3.0/",
+      "artist": "Berthold Werner"
+    },
+    {
+      "query": "Cisternino",
+      "title": "FS-stazione Cisternino",
+      "page": "https://commons.wikimedia.org/w/index.php?curid=44345766",
+      "image": "https://upload.wikimedia.org/wikipedia/commons/7/73/FS-stazione_Cisternino.JPG",
+      "license": "by-sa",
+      "license_url": "https://creativecommons.org/licenses/by-sa/4.0/",
+      "artist": "Inselmann"
+    }
+  ],
+  "rights": "Foto Openverse Creative Commons con licenza e attribuzione per ciascuna fonte in photos; musica sine generata; nessuna voce; sottotitoli incorporati",
   "anti_repeat": "sha256"
 }
