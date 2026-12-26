@@ -1,0 +1,21 @@
+{
+  "video": "omhome-video-quotidiano.mp4",
+  "sha256": "84c9c628da660aa6a3c0e97abe4a38eff4a3f6d7367b4bb97fb4f1767fdf2f44",
+  "qa": "PASS",
+  "probe": {
+    "programs": [],
+    "stream_groups": [],
+    "streams": [
+      {
+        "codec_name": "h264",
+        "width": 1080,
+        "height": 1920
+      }
+    ],
+    "format": {
+      "duration": "12.000000"
+    }
+  },
+  "rights": "Asset grafici generati internamente OMHOME; nessuna foto di terzi; musica sine generata; nessuna voce; sottotitoli incorporati",
+  "anti_repeat": "sha256"
+}
