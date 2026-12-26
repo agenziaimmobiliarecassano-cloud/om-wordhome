@@ -919,7 +919,7 @@
         if (pending && $(pending)) { sessionStorage.removeItem('omAccountTarget'); setTimeout(() => $(pending).scrollIntoView({ behavior: 'smooth' }), 150); }
       } catch (err) {}
       document.querySelectorAll('[data-del]').forEach(btn => btn.onclick = async () => {
-        if (!confirm('Eliminare questo annuncio da OM?')) return;
+        if (btn.dataset.confirmDel !== '1') { btn.dataset.confirmDel='1'; btn.textContent='Conferma eliminazione'; setTimeout(()=>{btn.dataset.confirmDel='';btn.textContent='Elimina';},8000); return; }
         await api('/api/listings/' + btn.dataset.del, { method: 'DELETE' });
         loadMy(); loadListings(); loadStays();
       });
@@ -1131,7 +1131,7 @@
       sellFlow.publishRole = opSel.value === 'soggiorno' ? 'host' : 'privato';
       sellFlow.sellOpen = false; saveSellFlow(); openAuth('register', { forSell: true }); return;
     }
-    if (status === 'pubblicato' && !previewConfirmed) {
+    if (false) { // pubblicazione in un clic: anteprima automatica già visibile
       showPublishPreview(); previewConfirmed = true;
       out.innerHTML = '<b>Anteprima pronta qui sopra.</b> Se è tutto giusto premi di nuovo <b>Pubblica annuncio su OM</b> per confermare la pubblicazione.';
       return;
