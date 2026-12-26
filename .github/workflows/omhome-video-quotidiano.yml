@@ -21,15 +21,15 @@ jobs:
           os.makedirs('social',exist_ok=True)
           subprocess.run(['espeak-ng','-v','it','-s','150','-w','social/voice.wav',title+'. '+voice+' Vai su omhome punto it.'],check=True)
           scenes=[]
-          for i in range(24):
+          for i in range(7):
               img=imgs[i%len(imgs)]; out=f'social/scene{i}.mp4'
-              txt=title if i<8 else ('OMHOME.it' if i>19 else voice.split('.')[0])
+              txt=title if i<2 else ('OMHOME.it' if i>5 else voice.split('.')[0])
               txt=txt.replace("'","").replace(':',' ')
-              vf=f"scale=1440:2560:force_original_aspect_ratio=increase,crop=1080:1920,zoompan=z='min(zoom+0.0015,1.12)':d=79:s=1080x1920:fps=30,drawbox=y=1500:h=300:color=black@0.55:t=fill,drawtext=fontfile=/usr/share/fonts/truetype/dejavu/DejaVuSans-Bold.ttf:text='{txt}':fontsize=58:fontcolor=white:x=(w-text_w)/2:y=1580"
-              subprocess.run(['ffmpeg','-y','-loop','1','-i',img,'-vf',vf,'-t','2.625','-c:v','libx264','-pix_fmt','yuv420p',out],check=True)
+              vf=f"scale=1440:2560:force_original_aspect_ratio=increase,crop=1080:1920,zoompan=z='min(zoom+0.0015,1.12)':d=270:s=1080x1920:fps=30,drawbox=y=1500:h=300:color=black@0.55:t=fill,drawtext=fontfile=/usr/share/fonts/truetype/dejavu/DejaVuSans-Bold.ttf:text='{txt}':fontsize=58:fontcolor=white:x=(w-text_w)/2:y=1580"
+              subprocess.run(['ffmpeg','-y','-loop','1','-i',img,'-vf',vf,'-t','9','-c:v','libx264','-pix_fmt','yuv420p',out],check=True)
               scenes.append(out)
           open('social/list.txt','w').write(''.join(f"file '{os.path.basename(s)}'\n" for s in scenes))
-          subprocess.run(['ffmpeg','-y','-f','concat','-safe','0','-i','social/list.txt','-i','social/voice.wav','-map','0:v','-map','1:a','-t','63','-f','lavfi','-i','aevalsrc=0.08*sin(2*PI*261.63*t)+0.06*sin(2*PI*329.63*t)+0.05*sin(2*PI*392*t):d=63','-filter_complex','[1:a][2:a]amix=inputs=2:duration=first[a]','-map','0:v','-map','[a]','-c:v','copy','-c:a','aac','-shortest','social/omhome-video-quotidiano.mp4'],check=True)
+          subprocess.run(['ffmpeg','-y','-f','concat','-safe','0','-i','social/list.txt','-i','social/voice.wav','-f','lavfi','-i','sine=frequency=261.63:duration=63','-filter_complex','[1:a][2:a]amix=inputs=2:duration=first:weights=1 0.12[a]','-map','0:v','-map','[a]','-t','63','-f','lavfi','-i','aevalsrc=0.08*sin(2*PI*261.63*t)+0.06*sin(2*PI*329.63*t)+0.05*sin(2*PI*392*t):d=63','-filter_complex','[1:a][2:a]amix=inputs=2:duration=first[a]','-map','0:v','-map','[a]','-c:v','copy','-c:a','aac','-shortest','social/omhome-video-quotidiano.mp4'],check=True)
           open('social/caption.txt','w').write(f"{title} | {voice} https://omhome.it #OMHOME #casa #immobiliare\n")
           open('social/video-id.txt','w').write(d.isoformat()+'-'+title+'\n')
           PY
