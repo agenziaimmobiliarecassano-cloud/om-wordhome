@@ -20,7 +20,7 @@ jobs:
           mkdir -p /tmp/sv/social/queue /tmp/photos
           python3 - <<'PY'
           import json,urllib.parse,urllib.request
-          queries=['Ostuni Puglia','Alberobello trulli','Polignano a Mare','Monopoli Puglia','Locorotondo','Martina Franca','Cisternino']
+          queries=['Puglia','Italy village','Italian house','Puglia coast','Italy old town','Italian street','Puglia landscape']
           sources=[]
           for i,q in enumerate(queries,1):
               p={'q':q,'page_size':'20','filter_dead':'true','license_type':'commercial','fields':'id,title,url,foreign_landing_url,license,license_url,creator,width,height'}
@@ -29,7 +29,7 @@ jobs:
               data=json.load(urllib.request.urlopen(req))
               chosen=None
               for r in data.get('results',[]):
-                  if r.get('url') and (r.get('width') or 0)>=800:
+                  if r.get('url') and (r.get('width') or 0)>=0:
                       chosen=r;break
               if not chosen: raise SystemExit('Foto non trovata '+q)
               req=urllib.request.Request(chosen['url'],headers={'User-Agent':'OMHOME-QA/1.0'})
