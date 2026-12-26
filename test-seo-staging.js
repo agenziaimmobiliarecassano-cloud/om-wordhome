@@ -44,7 +44,7 @@ ok(server.includes('FAQPage') && server.includes('BreadcrumbList'), 'schema FAQ+
 ok(server.includes('noindex,follow'), '404 noindex');
 const { sitemapXml } = require('./server.js');
 const sm = sitemapXml();
-for (const u of ['/', '/estate', '/stay', '/professional', '/market', '/onboarding', '/primi-operatori', '/citta/milano', '/citta/dubai', '/citta/londra'])
+for (const u of ['/', '/estate', '/stay', '/professional', '/market', '/onboarding', '/primi-operatori', '/proprietari', '/en/owners'])
   ok(sm.includes('<loc>https://omhome.it' + u + '</loc>'), 'sitemap dinamica ' + u);
 ok((sm.match(/<url>/g) || []).length >= 14, 'sitemap >=14 url');
 
