@@ -20,7 +20,7 @@ jobs:
           mkdir -p /tmp/sv/social/queue /tmp/photos
           python3 - <<'PY'
           import json,urllib.parse,urllib.request,re,os
-          queries=['Ostuni Puglia','Alberobello trulli Puglia','Polignano a Mare old town houses','Monopoli old town Puglia','Locorotondo Puglia houses','Martina Franca old town Puglia','Cisternino Puglia street houses']
+          queries=['Ostuni Puglia','Alberobello','Polignano a Mare','Monopoli Puglia','Locorotondo','Martina Franca','Cisternino']
           sources=[]
           for i,q in enumerate(queries,1):
               p={'action':'query','format':'json','generator':'search','gsrsearch':q+' filetype:bitmap','gsrnamespace':'6','gsrlimit':'10','prop':'imageinfo','iiprop':'url|size|extmetadata','iiurlwidth':'1600'}
