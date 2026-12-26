@@ -31,7 +31,7 @@ jobs:
               chosen=None
               for pg in pages:
                   ii=(pg.get('imageinfo') or [{}])[0]
-                  if ii.get('width',0)>=800 and ii.get('height',0)>=500 and ii.get('thumburl'):
+                  if ii.get('width',0)>=300 and ii.get('height',0)>=200 and ii.get('thumburl'):
                       chosen=(pg,ii);break
               if not chosen: raise SystemExit('Foto non trovata '+q)
               pg,ii=chosen; meta=ii.get('extmetadata') or {}
