@@ -1,0 +1,42 @@
+name: OMHOME social QA
+on:
+  workflow_dispatch:
+permissions:
+  contents: write
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - name: Genera asset propri, QA e hash
+        shell: bash
+        run: |
+          set -euo pipefail
+          sudo apt-get update -qq && sudo apt-get install -y -qq ffmpeg fonts-dejavu-core jq >/dev/null
+          git fetch origin social-video
+          git worktree add /tmp/sv origin/social-video
+          mkdir -p /tmp/sv/social/queue
+          F=/usr/share/fonts/truetype/dejavu/DejaVuSans-Bold.ttf
+          scene(){ ffmpeg -y -v error -f lavfi -i "gradients=s=1080x1920:c0=$1:c1=$2:x0=0:y0=0:x1=1080:y1=1920:d=4:r=30" -vf "drawtext=fontfile=$F:text='OMHOME':fontsize=92:fontcolor=white:x=(w-text_w)/2:y=260,drawtext=fontfile=$F:text='$3':fontsize=58:fontcolor=white:x=(w-text_w)/2:y=820,drawtext=fontfile=$F:text='$4':fontsize=46:fontcolor=white:x=(w-text_w)/2:y=1500:box=1:boxcolor=black@0.55:boxborderw=24" -t 4 -c:v libx264 -pix_fmt yuv420p "/tmp/$5.mp4"; }
+          scene 0x123524 0xC8A24A 'Cerchi casa in Puglia?' 'Sottotitoli: consigli chiari' s1
+          scene 0x17365D 0x7FB069 'Valuta zona e documenti' 'Sottotitoli: prima di decidere' s2
+          scene 0x4A1942 0xE0AA3E 'Parla con OMHOME' 'omhome.it - Cassano delle Murge' s3
+          printf "file '/tmp/s1.mp4'\nfile '/tmp/s2.mp4'\nfile '/tmp/s3.mp4'\n" >/tmp/list.txt
+          ffmpeg -y -v error -f concat -safe 0 -i /tmp/list.txt -f lavfi -i "sine=frequency=261.63:duration=12" -f lavfi -i "sine=frequency=329.63:duration=12" -f lavfi -i "sine=frequency=392:duration=12" -filter_complex "[1][2][3]amix=inputs=3:duration=first,volume=0.18,afade=t=in:st=0:d=1,afade=t=out:st=11:d=1[a]" -map 0:v -map "[a]" -c:v copy -c:a aac -shortest -movflags +faststart /tmp/sv/social/omhome-video-quotidiano.mp4
+          poster(){ ffmpeg -y -v error -f lavfi -i "gradients=s=1080x1350:c0=$1:c1=$2:x0=0:y0=0:x1=1080:y1=1350:d=1" -frames:v 1 -vf "drawtext=fontfile=$F:text='OMHOME':fontsize=96:fontcolor=white:x=(w-text_w)/2:y=220,drawtext=fontfile=$F:text='$3':fontsize=56:fontcolor=white:x=(w-text_w)/2:y=620,drawtext=fontfile=$F:text='omhome.it':fontsize=48:fontcolor=white:x=(w-text_w)/2:y=1050" "/tmp/sv/social/queue/$4"; }
+          poster 0x123524 0xC8A24A 'Cerchi casa in Puglia?' post-1.png
+          poster 0x17365D 0x7FB069 'Zona, documenti, budget' post-2.png
+          poster 0x4A1942 0xE0AA3E 'Valutazione senza impegno' post-3.png
+          printf '%s\n' 'Cerchi casa in Puglia? OMHOME ti aiuta a valutare zona, documenti e budget con chiarezza. Scrivici da omhome.it #OMHOME #Puglia #Casa' 'Looking for a home in Puglia? OMHOME helps you check area, documents and budget clearly. Contact us at omhome.it #OMHOME #Puglia #Home' 'Vous cherchez une maison dans les Pouilles ? OMHOME vous aide clairement. omhome.it #OMHOME #Pouilles' > /tmp/sv/social/caption.txt
+          echo "2026-12-26-qa1" > /tmp/sv/social/video-id.txt
+          cd /tmp/sv/social
+          ffprobe -v error -select_streams v:0 -show_entries stream=width,height,codec_name -show_entries format=duration -of json omhome-video-quotidiano.mp4 > /tmp/probe.json
+          jq -e '.streams[0].width==1080 and .streams[0].height==1920 and (.format.duration|tonumber)>=11 and (.format.duration|tonumber)<=13' /tmp/probe.json >/dev/null
+          test "$(sha256sum queue/post-*.png | awk '{print $1}' | sort -u | wc -l)" = 3
+          VH=$(sha256sum omhome-video-quotidiano.mp4 | awk '{print $1}')
+          jq -n --arg vh "$VH" --argjson probe "$(cat /tmp/probe.json)" '{video:"omhome-video-quotidiano.mp4",sha256:$vh,qa:"PASS",probe:$probe,rights:"Asset grafici generati internamente OMHOME; nessuna foto di terzi; musica sine generata; nessuna voce; sottotitoli incorporati",anti_repeat:"sha256"}' > qa-manifest.json
+          jq -n '[{seq:1,stato:"PRONTO",testo:"Cerchi casa in Puglia? Valuta zona, documenti e budget con OMHOME. omhome.it",immagine:"https://raw.githubusercontent.com/agenziaimmobiliarecassano-cloud/om-wordhome/social-video/social/queue/post-1.png",diritti:"grafica generata OMHOME"},{seq:2,stato:"PRONTO",testo:"Zona, documenti e budget: tre controlli prima di scegliere casa. OMHOME, omhome.it",immagine:"https://raw.githubusercontent.com/agenziaimmobiliarecassano-cloud/om-wordhome/social-video/social/queue/post-2.png",diritti:"grafica generata OMHOME"},{seq:3,stato:"PRONTO",testo:"Vuoi una valutazione senza impegno? Parla con OMHOME: omhome.it",immagine:"https://raw.githubusercontent.com/agenziaimmobiliarecassano-cloud/om-wordhome/social-video/social/queue/post-3.png",diritti:"grafica generata OMHOME"}]' > queue/coda-fb-ig.json
+          sha256sum omhome-video-quotidiano.mp4 queue/post-*.png > SHA256SUMS.txt
+          cd /tmp/sv && git config user.name github-actions && git config user.email actions@github.com && git add social && git commit -m "Social QA: video, coda FB IG, hash e diritti" && git push origin HEAD:social-video
