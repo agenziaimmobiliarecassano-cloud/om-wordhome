@@ -166,3 +166,4 @@ function actionHtml({ nonce, title, text, endpoint, token, button }) {
 }
 
 module.exports = { landingHtml, actionHtml };
+// Mandato 2026-12-26: auto-risposta solo con consenso separato e opt-out; prezzi/contratti/reclami a Paolo.
