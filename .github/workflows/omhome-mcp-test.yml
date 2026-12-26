@@ -1,0 +1,14 @@
+name: OMHOME MCP test
+on: [workflow_dispatch, push]
+jobs:
+  mcp:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Prova MCP initialize tools list call
+        run: |
+          printf '%s\n%s\n%s\n' '{"jsonrpc":"2.0","id":1,"method":"initialize","params":{}}' '{"jsonrpc":"2.0","id":2,"method":"tools/list"}' '{"jsonrpc":"2.0","id":3,"method":"tools/call","params":{"name":"omhome_email_info"}}' | node mcp/omhome-mcp-server.js | tee /tmp/mcp.out
+          grep -q omhome-mcp /tmp/mcp.out
+          grep -q omhome_email_info /tmp/mcp.out
+          grep -q info@omhome.it /tmp/mcp.out
+          echo MCP_OK
