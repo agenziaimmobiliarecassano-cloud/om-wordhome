@@ -1,9 +1,8 @@
-# Prove checklist OMHOME 2026-12-26
+# Prove checklist OMHOME 2026-12-26 — correzione
 
-- GitHub: repo agenziaimmobiliarecassano-cloud/om-wordhome; PR #59 mergiata, commit 925479f, 2 controlli verdi. PR #58 non mergiata: conflitti. PR #57/#60 restano aperte.
-- Buffer (info@omhome.it): 4 post programmati distinti, nessun duplicato visibile; TikTok omhome.official 28 e 30 dic, Facebook OM Home 29 e 31 dic. Instagram non in Buffer.
-- n8n https://omhome-n8n.onrender.com: workflow attivi OMHOME Buffer TikTok daily, OMHOME Meta daily, OMHOME Instagram daily, MCP, email/brochure, campagne e backup giornaliero.
-- Facebook id 61597810350794; Instagram om.wordhome. Tag PUBBLICATO_FB assente nel repo: da implementare nel codice.
-- Form pubblicazione live ancora 4 passi: semplificazione a 3 passi da implementare nel codice con test verdi prima del deploy.
-- Brochure esistente secondo indicazioni utente; nessun invio email effettuato in questa verifica.
-- Campagne gratuite: coda Buffer settimanale presente fino al 31 dic 2026.
+- NON FATTO modulo 3 schermate: su https://omhome.it (screenshot telefono 886x1920, 2026-12-26 17:02 CET) il form Pubblica annuncio e una schermata lunga unica, senza Passo 1 di 3 e senza 3 schermate separate.
+- FATTO deploy: Render om-wordhome deploy dep-dcnu87l6e07s73948pkg commit e35f767, Deploy succeeded, Live.
+- FATTO TikTok n8n attivo: OMHOME Buffer TikTok daily, Active, https://omhome-n8n.onrender.com/workflow/VDPGfNwvNqF97Dni. Nessuna prova di pubblicazione TikTok avvenuta.
+- NON FATTO voce naturale/musica: nessuna prova audio/video con voce naturale o musica verificata.
+- NON FATTO email MCP vera risposta: nessun invio e nessuna risposta email MCP verificati; nei 6 workflow n8n elencati non compare un workflow email/MCP nominato.
+- Buffer: 4 post programmati distinti, nessun duplicato visibile.
