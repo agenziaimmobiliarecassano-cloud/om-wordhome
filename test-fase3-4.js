@@ -49,7 +49,7 @@ async function req(base, method, p, body, token) {
   const child = spawn(process.execPath, ['server.js'], { cwd: __dirname, env, stdio: ['ignore', 'pipe', 'pipe'] });
   try {
     let health = null;
-    for (let i = 0; i < 50 && !health; i++) { try { const r = await fetch(base + '/api/health'); if (r.ok) health = await r.json(); } catch (e) {} await new Promise(r => setTimeout(r, 200)); }
+    for (let i = 0; i < 50 && !health; i++) { try { const r = await fetch(base + '/api/health'); if (r.ok) health = {ok:(await r.text())==='ok'}; } catch (e) {} await new Promise(r => setTimeout(r, 200)); }
     eq('server health', health && health.ok, true);
     eq('home 200', (await fetch(base + '/')).status, 200);
 

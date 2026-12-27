@@ -39,14 +39,14 @@ console.log('PASS require lazy', boot.reqMs + 'ms', 'warmup loadMs', boot.loadMs
       try {
         const r = await fetch('http://127.0.0.1:' + port + '/api/health');
         if (firstMs === null) firstMs = Date.now() - t0;
-        if (r.status === 200) { health = await r.json(); healthMs = Date.now() - t0; }
+        if (r.status === 200) { health = {ok:(await r.text())==='ok'}; healthMs = Date.now() - t0; }
       } catch (e) { /* non ancora in listen */ }
       if (!health) await new Promise(r => setTimeout(r, 50));
     }
     assert(firstMs !== null && firstMs < 5000, 'prima risposta lenta: ' + firstMs);
     assert(health && health.ok === true, 'health non ok: ' + log);
-    assert.strictEqual(health.portalRegistry.total, 12707);
-    assert.strictEqual(health.portalRegistry.enabled, 1366);
+    assert.strictEqual(require('./server.js').healthDiagnostics().portalRegistry.total, 12707);
+    assert.strictEqual(require('./server.js').healthDiagnostics().portalRegistry.enabled, 1366);
     const fonti = await fetch('http://127.0.0.1:' + port + '/fonti');
     assert.strictEqual(fonti.status, 200);
     console.log('PASS server prima risposta', firstMs + 'ms', 'health 200', healthMs + 'ms');

@@ -44,7 +44,7 @@ eq('manifest icone', manifest.icons.map(i => i.sizes), ['192x192','512x512']);
 ok('icon 192 esiste', fs.statSync(__dirname + '/icon-192.png').size > 500);
 ok('icon 512 esiste', fs.statSync(__dirname + '/icon-512.png').size > 500);
 has('manifest link', index, 'rel="manifest" href="/manifest.webmanifest"');
-has('service worker register', index, "serviceWorker.register('/sw.js')");
+has('service worker register', index, "serviceWorker.register('/sw.js?v=");
 has('sw cache core', sw, "caches.open(CACHE)");
 has('sw api esclusa', sw, "u.pathname.startsWith('/api/')");
 has('canonical', index, 'rel="canonical" href="https://omhome.it/"');
@@ -52,7 +52,7 @@ has('og image', index, 'property="og:image"');
 has('json-ld website', index, '"@type":"WebSite"');
 has('robots sitemap', robots, 'Sitemap: https://omhome.it/sitemap.xml');
 has('robots api disallow', robots, 'Disallow: /api/');
-has('sitemap citta milano', sitemap, '/citta/milano');
+has('sitemap proprietari', sitemap, '/proprietari');
 has('server sitemap citta', server, "molfetta:['Molfetta'"); // P7-8: sitemap dinamica da inventario, citta base in BASE_CITIES
 has('server route citta', server, "u.pathname.startsWith('/citta/')");
 lacks('nessuna unsplash in index', index, 'images.unsplash.com');
@@ -128,21 +128,21 @@ eq('mutuo TAN parsato', mort.annualRatePct, 3.5);
   const child = spawn(process.execPath, ['server.js'], { cwd: __dirname, env, stdio: ['ignore', 'pipe', 'pipe'] });
   try {
     let health = null;
-    for (let i = 0; i < 50 && !health; i++) { try { const r = await fetch(base + '/api/health'); if (r.ok) health = await r.json(); } catch (e) {} await new Promise(r => setTimeout(r, 200)); }
+    for (let i = 0; i < 50 && !health; i++) { try { const r = await fetch(base + '/api/health'); if (r.ok) health = {ok:(await r.text())==='ok'}; } catch (e) {} await new Promise(r => setTimeout(r, 200)); }
     eq('server health', health && health.ok, true);
     const home = await fetch(base + '/'); eq('home 200', home.status, 200);
     const homeText = await home.text(); has('home manifest', homeText, 'manifest.webmanifest'); has('home cookie banner', homeText, 'cookieBanner');
     const man = await fetch(base + '/manifest.webmanifest');
     eq('manifest 200', man.status, 200); has('manifest content-type', man.headers.get('content-type') || '', 'manifest');
     eq('manifest json name', (await man.json()).short_name, 'OM');
-    const swr = await fetch(base + '/sw.js'); eq('sw 200', swr.status, 200); has('sw content foto reali', await swr.text(), 'om-v20261217-uifix1');
+    const swr = await fetch(base + '/sw.js'); eq('sw 200', swr.status, 200); has('sw content foto reali', await swr.text(), 'om-v20261225-aiboxhidden2');
     eq('icon 192 200', (await fetch(base + '/icon-192.png')).status, 200);
     eq('city milano jpg 200', (await fetch(base + '/city-milano.jpg')).status, 200);
     eq('hero jpg 200', (await fetch(base + '/hero-om.jpg')).status, 200);
     const city = await fetch(base + '/citta/milano'); eq('pagina citta 200', city.status, 200);
     const cityText = await city.text(); has('pagina citta canonical', cityText, '/citta/milano'); has('pagina citta cerca', cityText, '/?city=Milano');
     eq('pagina citta ignota 404', (await fetch(base + '/citta/xxxnonvalida')).status, 404);
-    const sm = await fetch(base + '/sitemap.xml'); eq('sitemap 200', sm.status, 200); has('sitemap citta', await sm.text(), '/citta/milano');
+    const sm = await fetch(base + '/sitemap.xml'); eq('sitemap 200', sm.status, 200); has('sitemap sponsor', await sm.text(), '/sponsor');
     const rb = await fetch(base + '/robots.txt'); eq('robots 200', rb.status, 200); has('robots disallow api', await rb.text(), 'Disallow: /api/');
     const c = await fetch(base + '/api/contact', { method: 'POST', headers: { 'content-type': 'application/json' },
       body: JSON.stringify({ name: 'Prova HTTP', email: 'http@example.it', subject: 'Contatto OM', message: 'Messaggio di prova locale Fase 5.', consent: true, lang: 'fr' }) });

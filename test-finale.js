@@ -32,7 +32,7 @@ has('detail sezione tour', index, 'Tour 360 e visita a distanza');
 has('detail tour non fornito', index, 'Tour 360 non fornito');
 has('detail esterno verifica originale', index, 'verifica sull’annuncio originale');
 has('detail richiedi visita OM', index, 'Richiedi visita a distanza');
-has('detail non inventa disponibilita', index, 'OM non inventa disponibilità');
+has('detail non inventa disponibilita', index, 'disponibilità da verificare');
 eq('boilerplate Tour Foto Street View', SRV.cleanListingText('Tour Foto Street View Trilocale luminoso con balcone a Milano'), 'Trilocale luminoso con balcone a Milano');
 lacks('boilerplate street view via', SRV.cleanListingText('Foto - Tour Virtuale - Street View - Planimetria Bilocale con terrazzo'), 'Street View');
 has('testo utile resta dopo boilerplate', SRV.cleanListingText('Tour Foto Street View Bilocale con terrazzo'), 'Bilocale con terrazzo');
