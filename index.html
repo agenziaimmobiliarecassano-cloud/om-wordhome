@@ -1058,9 +1058,6 @@ document.getElementById('asstForm').addEventListener('submit',async e=>{e.preven
  }catch(err){log.innerHTML+='<p>AI non disponibile: <a href="#contatti">parla con una persona</a>.</p>'}
  log.scrollTop=log.scrollHeight;});
 
-const menuBtn=document.getElementById('menuBtn');
-if(menuBtn)menuBtn.onclick=()=>{const n=document.getElementById('mainNav');const open=n.classList.toggle('open');menuBtn.setAttribute('aria-expanded',String(open))};
-document.querySelectorAll('#mainNav a').forEach(a=>a.addEventListener('click',()=>document.getElementById('mainNav').classList.remove('open')));
 document.getElementById('invForm').addEventListener('submit',async e=>{e.preventDefault();const o=document.getElementById('invOut');
  const v=id=>encodeURIComponent(document.getElementById(id).value);
  o.textContent='Calcolo…';
