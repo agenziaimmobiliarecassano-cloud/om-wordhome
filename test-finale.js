@@ -105,7 +105,7 @@ has('UI soggiorni prezzo assente', omapp, 'Prezzo non indicato nella fonte');
 
 
 // 8 Collaudo conclusivo 6846c7a: hero rosa, Assistente coperto
-has('hero foto vera senza banda rosa', index, 'rgba(5,10,20,.42)),url(/hero-om.jpg)');
+has('hero foto vera senza banda rosa', index, 'rgba(5,10,20,.42)),image-set(url(/hero-om.webp)');
 lacks('hero niente svg skyline', index, 'hero-om.svg');
 lacks('servizi niente skyline ripetuta', index, 'om-services.svg');
 ok('servizi 9 foto distinte/crop', (index.match(/class="tile">(?:<picture>[\s\S]*?)?<img[^>]+src="\/(service-interior|service-villa|city-molfetta|city-dubai|hero-om|city-milano|city-roma|city-londra)\.(jpg|webp)"/g) || []).length >= 9);
