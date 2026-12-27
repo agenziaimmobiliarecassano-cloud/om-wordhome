@@ -12,7 +12,7 @@ ok('Crea account apre register', html.includes('data-om-action="open-auth" data-
 ok('Accedi apre login', html.includes('data-om-action="open-auth" data-om-arg="login"'));
 ok('Pubblica annuncio in header', /class="pub"[^>]*data-open-publish/.test(html));
 ok('social Instagram+Facebook in header', (html.match(/class="soc"/g) || []).length === 2);
-for (const t of ['Compra', 'Affitta', 'Pubblica', 'Prenota B&amp;B', 'Investi', 'Valutazione OM', 'Mutuo', 'Servizi', 'Contatta OM'])
+for (const t of ['Compra', 'Affitta', 'Soggiorni', 'Pubblica', 'Proprietari', 'Servizi', 'Contatti'])
   ok('voce nav: ' + t, new RegExp('<nav id="mainNav"[^>]*>[\\s\\S]*?>' + t.replace('&amp;', '&amp;') + '<').test(html));
 for (const t of ['🏠 Compra', '🔑 Affitta', '📣 Pubblica', '🛏️ Prenota B&amp;B', '📈 Investi', '📊 Valutazione OM', '🏦 Mutuo'])
   ok('tab presente: ' + t, html.includes(t));
@@ -22,7 +22,7 @@ ok('nav desktop riga intera, no wrap, scroll orizzontale', /nav\{order:10;flex:1
 ok('bar desktop wrap controllato (2 righe)', /\.bar\{flex-wrap:wrap;row-gap:0/.test(html));
 ok('desktop social+pubblica visibili, menu nascosto', /@media\(min-width:981px\)\{\.soc\{display:block\}\.pub\{display:block\}\.menuBtn\{display:none!important\}\}/.test(html));
 ok('mobile header non sticky', /@media\(max-width:980px\)\{\s*\.topbar\{position:static\}/.test(html));
-ok('mobile menu apribile (nav.open)', /nav\.open\{display:flex\}/.test(html) && html.includes("classList.toggle('open')"));
+ok('mobile menu apribile (nav.open, handler unico)', /nav\.open\{display:flex\}/.test(html) && html.includes("n.classList.toggle('open',open)") && !html.includes('menuBtn.onclick'));
 ok('mobile auth 2 colonne 44px', /@media\(max-width:700px\)[\s\S]*?\.authBtns\{order:4;flex:1 1 100%;width:100%;display:grid;grid-template-columns:1fr 1fr/.test(html) && /\.authBtn\{width:100%;min-height:44px\}/.test(html));
 ok('mobile pubblica+social visibili', /@media\(max-width:980px\)[\s\S]*?\.pub\{order:5;display:block/.test(html) && /@media\(max-width:980px\)[\s\S]*?\.soc\{order:6;display:block/.test(html));
 ok('scroll-margin desktop 118 / mobile 16', html.includes('#ricerca{scroll-margin-top:118px}') && /@media\(max-width:980px\)[\s\S]*?#ricerca\{scroll-margin-top:16px\}/.test(html));
