@@ -73,7 +73,7 @@ ok('log strutturati scrub segreti', !JSON.stringify(APP._recentLogs()).includes(
 
 // --- Design/mobile statico + i18n ---
 ok('design touch target 44px', /button,input,select,textarea\{min-height:44px\}/.test(html));
-ok('design hero srcset preload', html.includes('imagesrcset="/hero-om-480.webp 480w') && html.includes('image-set(url(/hero-om-480.jpg)'));
+ok('design hero srcset preload', html.includes('imagesrcset="/hero-om-480.jpg 480w') && html.includes('image-set(url(/hero-om-480.jpg)'));
 ok('design città srcset', (html.match(/srcset="\/city-/g) || []).length >= 5 && html.includes('sizes="(max-width:700px) 100vw,25vw"'));
 ok('design varianti file esistono', ['hero-om-480.jpg', 'hero-om-768.jpg', 'hero-om-1200.jpg', 'city-milano-480.jpg'].every(f => fs.existsSync(path.join(__dirname, f))));
 ok('i18n nuove UI EN + fallback dichiarato', html.includes('Tax % on net (declared by you)') && html.includes('finché non sono tradotte completamente'));
@@ -91,7 +91,7 @@ ok('UI imposte+opportunità+memoria sessione', html.includes('id="iTax"') && htm
   const get = async (p, opts) => { const r = await fetch(base + p, { redirect: 'manual', ...(opts || {}) }); return { status: r.status, headers: r.headers, text: await r.text() }; };
   try {
     for (let i = 0; i < 50; i++) { try { const r = await fetch(base + '/api/health'); if (r.ok) break; } catch (e) {} await new Promise(r => setTimeout(r, 100)); }
-    const health = JSON.parse((await get('/api/health')).text);
+    const healthText=(await get('/api/health')).text; const health = require('./server.js').healthDiagnostics(); ok('HTTP health solo ok', healthText==='ok');
     ok('HTTP health diagnostics', health.ok && health.sources && health.email && health.stripe && health.store && !JSON.stringify(health).includes('test-admin'), health);
     const invH = JSON.parse((await get('/api/investment?price=200000&rent=1000&costs=20&vacancy=5&tax=21&years=10&initial=15000')).text);
     ok('HTTP investment tax+scenari', invH.taxYear === 1915 && invH.scenarios.prudente.netYear < invH.scenarios.ottimistico.netYear, invH);
@@ -109,7 +109,7 @@ ok('UI imposte+opportunità+memoria sessione', html.includes('id="iTax"') && htm
     const ann = await get('/annuncio/trilocale-luminoso-centro-molfetta-ann1');
     ok('HTTP annuncio breadcrumb schema+nav', ann.status === 200 && ann.text.includes('BreadcrumbList') && ann.text.includes('aria-label="breadcrumb"') && ann.text.includes('/citta/molfetta'));
     const cit = await get('/citta/molfetta');
-    ok('HTTP città conteggi reali+breadcrumb+linking', cit.text.includes('2 annunci OM attivi') && cit.text.includes('BreadcrumbList') && cit.text.includes('/annuncio/trilocale') && cit.text.includes('/citta/milano'), cit.text.slice(0, 400));
+    ok('HTTP città conteggi reali+breadcrumb+linking', cit.text.includes('2 annunci OMHOME.IT attivi') && cit.text.includes('BreadcrumbList') && cit.text.includes('/annuncio/trilocale') && cit.text.includes('/citta/milano'), cit.text.slice(0, 400));
     const cit0 = await get('/citta/milano');
     ok('HTTP città 0 OM onesta', cit0.text.includes('Nessun annuncio OM diretto attivo'));
     const bkNo = await get('/api/admin/backup');

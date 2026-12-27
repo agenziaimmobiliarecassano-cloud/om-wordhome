@@ -59,7 +59,7 @@ async function req(base, method, p, body, token, headers) {
       historyStack: [{ state: null, url: hash || '' }], historyIdx: 0 };
     dom.window = {
       sessionStorage: { getItem: k => store[k] || null, setItem: (k, v) => { store[k] = v; } },
-      location: { hash: hash || '' },
+      location: { hash: hash || '' }, scrollTo: () => {},
       history: {
         pushState: (state, t, url) => { dom.historyStack = dom.historyStack.slice(0, dom.historyIdx + 1); dom.historyStack.push({ state, url }); dom.historyIdx++; dom.window.location.hash = url; },
         replaceState: (state, t, url) => { dom.historyStack[dom.historyIdx] = { state, url }; dom.window.location.hash = url; }
@@ -130,9 +130,9 @@ async function req(base, method, p, body, token, headers) {
   ok('fix4 popstate non tocca risultati reali', lrMsg.innerHTML === '<article>Risultato reale</article>', lrMsg.innerHTML);
   ok('fix4 tab inline messaggio specifico', indexHtml.includes("? 'in affitto' : 'in vendita'") || indexHtml.includes("?'in affitto':'in vendita'"));
   ok('fix3 sessionStorage solo filtri non sensibili', !/token|password|email/i.test(store.omSearchStateV1 || ''), store.omSearchStateV1);
-  ok('index macro13 versionato anti-cache chiusura1', indexHtml.includes('/macro13.js?v=20261217-uifix1'));
+  ok('index macro13 versionato anti-cache chiusura1', indexHtml.includes('/macro13.js?v=20261225-aiboxhidden2'));
   const swJs = fs.readFileSync(path.join(__dirname, 'sw.js'), 'utf8');
-  ok('sw cache bump chiusura1 + js network-first', swJs.includes('om-v20261217-uifix1') && swJs.includes("endsWith('.js')"));
+  ok('sw cache bump chiusura1 + js network-first', swJs.includes('om-v20261225-aiboxhidden2') && swJs.includes("endsWith('.js')"));
 
   const port = 3341, dataFile = path.join(os.tmpdir(), 'om-m13-' + Date.now() + '.json');
   const child = spawn(process.execPath, ['server.js'], { cwd: __dirname, env: { ...process.env, PORT: String(port), OM_DATA_FILE: dataFile, SUPABASE_URL: '', SUPABASE_SERVICE_KEY: '', BRAVE_API_KEY: '', TAVILY_API_KEY: '', EXA_API_KEY: '', OM_ADMIN_TOKEN: 'test-admin-only' }, stdio: ['ignore', 'pipe', 'pipe'] });
@@ -142,7 +142,7 @@ async function req(base, method, p, body, token, headers) {
     const home = await (await fetch(base + '/')).text();
     ok('home professional+market+ruoli', home.includes('id="professional"') && home.includes('id="market"') && home.includes('value="professionista"') && home.includes('value="venditore"'));
     ok('home terreno+scroll margin', home.includes('<option>Terreno</option>') && home.includes('scroll-margin-top'));
-    const js = await fetch(base + '/macro13.js?v=20261217-uifix1'); ok('macro13.js versionato immutable', js.status === 200 && /immutable/.test(js.headers.get('cache-control') || ''), js.headers.get('cache-control'));
+    const js = await fetch(base + '/macro13.js?v=20261225-aiboxhidden2'); ok('macro13.js versionato immutable', js.status === 200 && /immutable/.test(js.headers.get('cache-control') || ''), js.headers.get('cache-control'));
     const nf = await fetch(base + '/pagina-inesistente'); ok('404 brandizzata', nf.status === 404 && (await nf.text()).includes('Pagina non trovata'));
 
     let r = await req(base, 'GET', '/api/professionals'); ok('directory vuota onesta', r.status === 200 && r.j.professionals.length === 0);
@@ -188,7 +188,7 @@ async function req(base, method, p, body, token, headers) {
     r = await req(base, 'GET', '/api/me/export', null, buyerTok); ok('export include market/preventivi', r.j.marketOrders.length === 1 && r.j.quoteRequestsSent.length === 1);
     r = await req(base, 'DELETE', '/api/me', { password: 'password-sintetica-13' }, buyerTok); ok('cancellazione account buyer', r.status === 200);
     r = await req(base, 'GET', '/api/quote-requests', null, proTok); ok('cascade preventivi cancellata', r.j.received.length === 0);
-    const health = await (await fetch(base + '/api/health')).json();
+    const health = (await req(base, 'GET', '/api/admin/diagnostics', null, null, { 'x-om-admin': 'test-admin-only' })).j.health;
     ok('health conteggi nuove collezioni', health.store.counts.professionals === 1 && health.store.counts.marketListings === 1 && health.store.counts.marketOrders === 0, health.store);
   } finally {
     child.kill(); try { fs.unlinkSync(dataFile); } catch (e) {}

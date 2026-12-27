@@ -12,11 +12,11 @@ assert(!home.includes("ricevere avvisi automatici"),"niente promessa avvisi auto
 assert(home.includes('href="/privacy"')&&home.includes('href="/termini"'),"link legali home");
 assert(home.includes("<details><summary>Leggi qui il testo completo</summary>"),"legali compressi in home");
 const privacy=await get("/privacy");
-assert(privacy.includes("Privacy OMHOME.IT"),"titolo privacy");
+assert(privacy.includes("Privacy | OMHOME.IT"),"titolo privacy");
 assert(!privacy.includes("<details>"),"privacy dedicata espansa");
 assert(privacy.length>3000,"privacy completa");
 const termini=await get("/termini");
-assert(termini.includes("Termini d’uso OMHOME.IT")&&!termini.includes("<details>"),"termini dedicati espansi");
+assert(termini.includes("Termini d’uso | OMHOME.IT")&&!termini.includes("<details>"),"termini dedicati espansi");
 for(const u of ["/puglia","/puglia/vendita","/puglia/bb-case-vacanza"]){
   const t=await get(u);
   assert(t.includes("OMHOME.IT"),u+" marchio");

@@ -4,9 +4,9 @@ ok('css linked',html.includes('/restyling.css'));ok('js linked',html.includes('/
 ok('static ok',srv.includes("'restyling.css','restyling.js'"));
 ok('red C8102E',css.includes('#C8102E'));ok('lexend',css.includes('Lexend'));ok('no yellow',!/yellow|#ffd|#ff0/i.test(css));
 ok('type scale h1 clamp',/h1\{font-size:clamp/.test(css));ok('h2 clamp',/h2\{font-size:clamp/.test(css));
-['ESTATE','STAY','PROFESSIONAL','MARKET'].forEach(d=>ok('menu '+d,js.includes("label:'"+d+"'")));
-ok('dropdown aria',js.includes('aria-expanded')&&js.includes('Escape'));
-ok('social icons aria',js.includes('aria-label')&&js.includes('om.wordhome')&&js.includes('61597810350794'));
+['ESTATE','STAY','PROFESSIONAL','MARKET'].forEach(d=>ok('menu '+d,html.includes('OM '+d)));
+ok('dropdown aria',html.includes('aria-expanded')&&html.includes('Escape'));
+ok('social icons aria',html.includes('aria-label')&&html.includes('omhome.official')&&html.includes('61597810350794'));
 ok('accordion legal',js.includes("'privacy','termini','regole-clienti','cookie'"));
 ok('search modes preserved',html.includes('data-search-mode="sale"')&&html.includes('data-search-mode="rent"')&&html.includes('data-open-publish')&&html.includes('data-open-invest'));
 ok('canonical preserved',html.includes('rel="canonical" href="https://omhome.it/"'));
@@ -25,12 +25,12 @@ ok('palette beige verde scuro grigio scuro',css.includes('--om-beige')&&css.incl
 ok('sfondo hero immagine interna',css.includes("url('/hero-om-1200.jpg')"));
 ok('immagini divisioni interne',css.includes("url('/city-milano-480.jpg')")&&css.includes("url('/service-villa.webp')"));
 ok('icone dinamiche',css.includes('.omTabIc')&&css.includes('scale(1.18)')&&css.includes('.omAccIc'));
-ok('account pillola ordine',js.includes('accountPill')&&js.includes('omAccIcLogin'));
+ok('account pillola ordine',html.includes('omAccount')&&html.includes('Area personale'));
 ok('pubblica non rosso uguale',css.includes('.omAccount .pub{background:transparent!important'));
 ok('categorie ordine',html.indexOf('>Compra</button>')<html.indexOf('>Affitta</button>')&&html.indexOf('>Affitta</button>')<html.indexOf('Prenota B&amp;B</button>')&&html.indexOf('Prenota B&amp;B</button>')<html.indexOf('>Investi</button>')&&html.indexOf('>Investi</button>')<html.indexOf('>Pubblica</button>'));
 ok('nazione primo filtro',html.indexOf('id="sPaese"')<html.indexOf('id="sDove"'));
 ok('vani visibile',html.includes('<label for="sVani" data-i18n="roomsMin">Vani</label>'));
-ok('scorciatoie AI aste valutazioni mutuo',html.includes('data-om-quick="ai"')&&html.includes('data-om-quick="auction"')&&html.includes('data-om-quick="valuta"')&&html.includes('data-om-quick="mutuo"'));
+ok('scorciatoie AI aste valutazioni mutuo',html.includes('data-om-quick="ai"')&&js.includes("k==='auction'")&&js.includes("k==='valuta'")&&html.includes('data-open-mutuo'));
 ok('divisioni coppia',css.includes('.divisions{display:grid!important;grid-template-columns:repeat(2,1fr)'));
 ok('servizi coppia',css.includes('#servizi .serv{display:grid!important;grid-template-columns:repeat(2,1fr)'));
 ok('foto titolare una volta',(html.match(/alt=\"Paolo Cassano\"/g)||[]).length===1);

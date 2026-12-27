@@ -22,7 +22,7 @@ async function req(base, method, p, body, token) {
 }
 async function waitHealth(base) {
   for (let i = 0; i < 50; i++) {
-    try { const r = await fetch(base + '/api/health'); if (r.ok) return await r.json(); } catch (e) {}
+    try { const r = await fetch(base + '/api/health'); if (r.ok) return {ok:(await r.text())==='ok'}; } catch (e) {}
     await new Promise(r => setTimeout(r, 200));
   }
   throw new Error('server non partito: ' + base);

@@ -97,7 +97,7 @@ const listing = (title, price) => ({
   const child = spawn(process.execPath, ['server.js'], { cwd: __dirname, env, stdio: ['ignore', 'pipe', 'pipe'] });
   try {
     let health = null;
-    for (let i = 0; i < 50 && !health; i++) { try { const r = await fetch(base + '/api/health'); if (r.ok) health = await r.json(); } catch (e) {} await new Promise(r => setTimeout(r, 200)); }
+    for (let i = 0; i < 50 && !health; i++) { try { const r = await fetch(base + '/api/health'); if (r.ok) health = {ok:(await r.text())==='ok'}; } catch (e) {} await new Promise(r => setTimeout(r, 200)); }
     eq('server locale health', health && health.ok, true);
     const home = await fetch(base + '/');
     eq('home HTTP 200', home.status, 200);

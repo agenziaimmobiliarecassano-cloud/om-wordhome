@@ -20,7 +20,7 @@ has('cookie conferma visibile aria-live', index, 'id="cookieChoiceMsg" aria-live
 has('EN Investi nav/tab', index, "Investi:'Invest','📈 Investi':'📈 Invest'");
 has('EN tab Compra', index, "'🏠 Compra':'🏠 Buy'");
 has('EN tab Affitta', index, "'🔑 Affitta':'🔑 Rent'");
-has('EN footer tag', index, "footerTag:'One search, many sources worldwide'");
+has('EN footer tag', index, "footerTag:'International real estate portal");
 has('footer data-i18n invest', index, 'data-i18n="footerInvest"');
 has('AI filtro stretto dichiarato', index, 'Filtro caratteristiche stretto');
 has('AI tutte caratteristiche', index, 'OMFEATURES.every');
@@ -125,7 +125,7 @@ const call = async (method, pth, body, token) => {
   };
   try {
     let health = null;
-    for (let i = 0; i < 50 && !health; i++) { try { const r = await fetch(base + '/api/health'); if (r.ok) health = await r.json(); } catch (e) {} await new Promise(r => setTimeout(r, 200)); }
+    for (let i = 0; i < 50 && !health; i++) { try { const r = await fetch(base + '/api/health'); if (r.ok) health = {ok:(await r.text())==='ok'}; } catch (e) {} await new Promise(r => setTimeout(r, 200)); }
     eq('server health', health && health.ok, true);
     eq('home 200', (await fetch(base + '/')).status, 200);
     eq('citta milano 200', (await fetch(base + '/citta/milano')).status, 200);

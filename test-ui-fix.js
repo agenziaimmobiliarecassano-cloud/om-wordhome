@@ -22,5 +22,5 @@ ok('aMolfetta separato',S.cleanListingTitle('Trilocale aMolfetta vicino al mare'
 ok('venditaaMolfetta separato',S.cleanListingTitle('Trilocale in venditaaMolfetta, centro')==='Trilocale in vendita a Molfetta, centro');
 ok('descrizione aMolfetta',!S.cleanListingText('Casa aMolfetta centro, luminosa.').includes('aMolfetta'));
 // cache bump coerente
-ok('cache uifix',sw.includes('om-v20261217-uifix1')&&html.includes('macro13.js?v=20261217-uifix1')&&!html.includes('masterfinal1'));
+ok('cache uifix',sw.includes('om-v20261225-aiboxhidden2')&&html.includes('macro13.js?v=20261225-aiboxhidden2')&&!html.includes('masterfinal1'));
 console.log('UI fix:',n,'passati');

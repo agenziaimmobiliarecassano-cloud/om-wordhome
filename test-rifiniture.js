@@ -4,7 +4,7 @@ ok(css.includes('RIFINITURE RELEASE'),'blocco rifiniture CSS esterno');
 ok(/\.bar\{padding:6px 10px 8px/.test(css),'header mobile padding ridotto');
 ok(css.includes('font-size:24px!important'),'logo mobile 24px');
 ok(css.includes('p,li{line-height:1.55}'),'interlinea testi 1.55');
-ok(html.includes('v=20261220-rifiniture'),'cache bust');
+ok(html.includes('v=20261225-aiboxhidden2'),'cache bust');
 ok(css.includes('.topbar{position:sticky!important'),'sticky PASS preservato');
 ok(css.includes('#primi-operatori-home>p:last-child'),'pulsanti PASS preservati');
 console.log('PASS rifiniture');

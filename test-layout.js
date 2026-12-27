@@ -40,7 +40,7 @@ ok('publish: barra superiore sticky', /\.modalTop\{flex-wrap:wrap;position:stick
 ok('publish: Torna alla home con logo', html.includes('id="publishHome"') && html.includes('← Torna alla home'));
 ok('publish: X sticky 48px aria bozza', /\.modalTop \.authClose\{position:static[^}]*width:48px;height:48px/.test(html) && html.includes('aria-label="Chiudi il form Pubblica annuncio e torna alla home, bozza conservata"'));
 ok('auth: Torna alla home + X aria', html.includes('id="authHome"') && html.includes('aria-label="Chiudi e torna alla home"'));
-ok('logo header torna alla home aria', html.includes('aria-label="OM — Torna alla home"'));
+ok('logo header torna alla home aria', html.includes('aria-label="OMHOME.IT — Torna alla home"'));
 ok('back chiude publish/auth via popstate', omApp.includes("window.addEventListener('popstate'") && omApp.includes('closePublish(true)') && omApp.includes('closeAuth(undefined, true)'));
 ok('apertura modale pushState', omApp.includes("history.pushState({ omModal: name }") && omApp.includes("pushModalHistory('publish')") && omApp.includes("pushModalHistory('auth')"));
 ok('Esc chiude solo modale aperta', omApp.includes("e.key === 'Escape' && ov.classList.contains('open')") && omApp.includes("!($('publishOverlay') && $('publishOverlay').classList.contains('open'))"));
@@ -56,7 +56,7 @@ ok('Area personale chiude salvando bozza', omApp.includes('function modalAccount
 // Mobile live a0f279e/3e670d7: assistente, etichette/focus, account, icona, lingua
 ok('assistente dentro viewport con safe-area', html.includes('#omAssistant{right:max(10px,env(safe-area-inset-right));bottom:max(10px,env(safe-area-inset-bottom));left:auto;max-width:calc(100vw - 20px)'));
 ok('pannello assistente larghezza mobile contenuta', html.includes('#omAssistant #asstPanel{width:calc(100vw - 20px);max-height:min(68dvh,560px)}'));
-ok('assistente X + aria-expanded + Esc', html.includes('id="asstClose"') && html.includes('aria-label="Chiudi Assistente OM"') && html.includes("asstBtn.setAttribute('aria-expanded'") && html.includes("e.key==='Escape'&&!asstPanel.hidden"));
+ok('assistente X + aria-expanded + Esc', html.includes('id="asstClose"') && html.includes('aria-label="Chiudi Assistente OMHOME.IT"') && html.includes("asstBtn.setAttribute('aria-expanded'") && html.includes("e.key==='Escape'&&!asstPanel.hidden"));
 ok('etichette lunghe vanno a capo', html.includes('.field label{overflow-wrap:anywhere;hyphens:auto}') && html.includes('.modalNav button{white-space:normal;line-height:1.15}'));
 ok('focus non tagliato nei controlli mobile', html.includes('.pwToggle:focus-visible,.modalNav button:focus-visible,.authTabs button:focus-visible,.tabs button:focus-visible{outline:3px solid #D90429;outline-offset:-3px}'));
 ok('campi account bordo/focus coerenti', html.includes('.authForm .field,.omform .field{border:1.5px solid #d9e0ea;border-radius:13px;background:#fff}') && html.includes('box-shadow:inset 0 0 0 2px rgba(217,4,41,.16)'));
