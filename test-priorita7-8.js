@@ -73,7 +73,7 @@ ok('log strutturati scrub segreti', !JSON.stringify(APP._recentLogs()).includes(
 
 // --- Design/mobile statico + i18n ---
 ok('design touch target 44px', /button,input,select,textarea\{min-height:44px\}/.test(html));
-ok('design hero srcset preload', html.includes('imagesrcset="/hero-om-480.jpg 480w') && html.includes('image-set(url(/hero-om-480.jpg)'));
+ok('design hero srcset preload', html.includes('imagesrcset="/hero-om-480.webp 480w') && html.includes('image-set(url(/hero-om-480.webp)'));
 ok('design città srcset', (html.match(/srcset="\/city-/g) || []).length >= 5 && html.includes('sizes="(max-width:700px) 100vw,25vw"'));
 ok('design varianti file esistono', ['hero-om-480.jpg', 'hero-om-768.jpg', 'hero-om-1200.jpg', 'city-milano-480.jpg'].every(f => fs.existsSync(path.join(__dirname, f))));
 ok('i18n nuove UI EN + fallback dichiarato', html.includes('Tax % on net (declared by you)') && html.includes('finché non sono tradotte completamente'));
