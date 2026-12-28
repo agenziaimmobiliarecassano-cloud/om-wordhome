@@ -77,7 +77,7 @@ async function req(base, method, p, body, token) {
       checkIn: 'dalle 15:00', checkOut: 'entro le 10:00', houseRules: 'No fumo. Animali ammessi su richiesta.',
       cancellation: 'Gratuita fino a 5 giorni prima', petsAllowed: true, accessibility: ['senza barriere', 'ascensore'],
       seasonalPrices: [{ from: day(10), to: day(20), price: 150 }], longStayDiscounts: [{ minNights: 7, pct: 10 }],
-      blockedDates: [{ from: day(30), to: day(32) }], photos: [], truthful: true, consent: true };
+      blockedDates: [{ from: day(30), to: day(32) }], photos: [], truthful: true, privacyRead: true, marketingConsent: false, consent: true };
     const stay = await req(base, 'POST', '/api/listings', stayBody, host.j.__cookie);
     eq('soggiorno pubblicato', stay.status, 201);
     const stayId = stay.j.listing.id;
@@ -162,12 +162,12 @@ async function req(base, method, p, body, token) {
       'Trilocale Import CSV Milano,Descrizione import abbastanza lunga per annuncio OM.,300000,Milano,90,3,Appartamento,vendita\n' +
       'Trilocale Import CSV Milano,Descrizione import abbastanza lunga per annuncio OM.,300000,Milano,90,3,Appartamento,vendita\n' +
       'X,corta,0,,0,0,Appartamento,vendita';
-    const impCsv = await req(base, 'POST', '/api/my/listings/import', { format: 'csv', content: csv, truthful: true, consent: true }, agency.j.__cookie);
+    const impCsv = await req(base, 'POST', '/api/my/listings/import', { format: 'csv', content: csv, truthful: true, privacyRead: true, marketingConsent: false, consent: true }, agency.j.__cookie);
     eq('import CSV 1 ok 2 errori', [impCsv.j.imported, impCsv.j.errors.length], [1, 2]);
     const xml = '<listings><listing><titolo>Bilocale Import XML Roma</titolo><descrizione>Descrizione import XML abbastanza lunga per OM.</descrizione><prezzo>220000</prezzo><citta>Roma</citta><mq>65</mq><vani>2</vani></listing></listings>';
-    const impXml = await req(base, 'POST', '/api/my/listings/import', { format: 'xml', content: xml, truthful: true, consent: true }, agency.j.__cookie);
+    const impXml = await req(base, 'POST', '/api/my/listings/import', { format: 'xml', content: xml, truthful: true, privacyRead: true, marketingConsent: false, consent: true }, agency.j.__cookie);
     eq('import XML ok', impXml.j.imported, 1);
-    eq('import non agenzia rifiutato', (await req(base, 'POST', '/api/my/listings/import', { format: 'csv', content: csv, truthful: true, consent: true }, guest.j.__cookie)).status, 403);
+    eq('import non agenzia rifiutato', (await req(base, 'POST', '/api/my/listings/import', { format: 'csv', content: csv, truthful: true, privacyRead: true, marketingConsent: false, consent: true }, guest.j.__cookie)).status, 403);
   } finally {
     child.kill(); mailSrv.close();
     try { fs.unlinkSync(dataFile); } catch (e) {}

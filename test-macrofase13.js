@@ -158,7 +158,7 @@ async function req(base, method, p, body, token, headers) {
     const buyerTok = await reg('buyer13@example.it', 'visitatore');
     ok('ruoli professionista/venditore registrati', !!(proTok && sellerTok && buyerTok));
 
-    const proBody = { name: 'Studio Sintetico', category: 'architetto', headline: 'Architetto sintetico di prova', description: 'Descrizione sintetica abbastanza lunga per il profilo professionale OM.', city: 'Molfetta', languages: ['italiano', 'english'], services: ['ristrutturazioni'], hourlyRate: 50, photos: [], truthful: true, consent: true };
+    const proBody = { name: 'Studio Sintetico', category: 'architetto', headline: 'Architetto sintetico di prova', description: 'Descrizione sintetica abbastanza lunga per il profilo professionale OM.', city: 'Molfetta', languages: ['italiano', 'english'], services: ['ristrutturazioni'], hourlyRate: 50, photos: [], truthful: true, privacyRead: true, marketingConsent: false, consent: true };
     r = await req(base, 'POST', '/api/professionals', proBody, proTok); ok('crea professionista non verificato', r.status === 201 && r.j.professional.verified === false, r);
     const proId = r.j.professional.id;
     r = await req(base, 'POST', '/api/professionals', proBody, proTok); ok('duplicato professionista 409', r.status === 409);
@@ -171,7 +171,7 @@ async function req(base, method, p, body, token, headers) {
     r = await req(base, 'PATCH', '/api/quote-requests/' + quoteId, { status: 'accettata' }, buyerTok); ok('IDOR/transizione preventivo bloccata', r.status === 409);
     r = await req(base, 'PATCH', '/api/quote-requests/' + quoteId, { status: 'accettata' }, proTok); ok('preventivo accettato dal pro', r.j.quoteRequest.status === 'accettata');
 
-    const itemBody = { kind: 'prodotto', category: 'arredamento', title: 'Divano sintetico di prova', description: 'Descrizione sintetica abbastanza lunga per annuncio Market OM.', price: 300, stock: 2, city: 'Molfetta', condition: 'usato', variants: ['grigio'], photos: [], truthful: true, consent: true };
+    const itemBody = { kind: 'prodotto', category: 'arredamento', title: 'Divano sintetico di prova', description: 'Descrizione sintetica abbastanza lunga per annuncio Market OM.', price: 300, stock: 2, city: 'Molfetta', condition: 'usato', variants: ['grigio'], photos: [], truthful: true, privacyRead: true, marketingConsent: false, consent: true };
     r = await req(base, 'POST', '/api/market', itemBody, sellerTok); ok('crea prodotto market', r.status === 201, r);
     const itemId = r.j.item.id;
     r = await req(base, 'POST', '/api/market', itemBody, sellerTok); ok('duplicato market 409', r.status === 409);

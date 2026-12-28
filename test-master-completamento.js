@@ -34,10 +34,10 @@ ok('dashboard azioni pro/market/preventivi',om.includes('data-proact')&&om.inclu
   ok('register csrf token',!!r.j.csrfToken&&r.j.sessionMode==='httponly-cookie');
   const cookie=setCookie.split(',').map(x=>x.trim().split(';')[0]).join('; ');
   r=await call('GET','/api/me',null,{cookie});ok('me via cookie',r.status===200&&r.j.sessionMode==='httponly-cookie',r);
-  r=await call('POST','/api/professionals',{name:'Studio Master',category:'architetto',headline:'Profilo sintetico master',description:'Descrizione sintetica abbastanza lunga per profilo professionale.',city:'Molfetta',languages:['italiano'],services:['progettazione'],photos:[],truthful:true,consent:true},{cookie});
+  r=await call('POST','/api/professionals',{name:'Studio Master',category:'architetto',headline:'Profilo sintetico master',description:'Descrizione sintetica abbastanza lunga per profilo professionale.',city:'Molfetta',languages:['italiano'],services:['progettazione'],photos:[],truthful:true,privacyRead:true,marketingConsent:false,consent:true},{cookie});
   ok('cookie mutazione senza CSRF 403',r.status===403&&r.j.code==='CSRF',r);
   const csrf=(cookie.match(/om_csrf=([^;]+)/)||[])[1];
-  r=await call('POST','/api/professionals',{name:'Studio Master',category:'architetto',headline:'Profilo sintetico master',description:'Descrizione sintetica abbastanza lunga per profilo professionale.',city:'Molfetta',languages:['italiano'],services:['progettazione'],photos:[],truthful:true,consent:true},{cookie,'x-om-csrf':csrf,origin:base});
+  r=await call('POST','/api/professionals',{name:'Studio Master',category:'architetto',headline:'Profilo sintetico master',description:'Descrizione sintetica abbastanza lunga per profilo professionale.',city:'Molfetta',languages:['italiano'],services:['progettazione'],photos:[],truthful:true,privacyRead:true,marketingConsent:false,consent:true},{cookie,'x-om-csrf':csrf,origin:base});
   ok('cookie mutazione con CSRF+Origin',r.status===201,r);
   r=await call('POST','/api/professionals',{},{cookie,'x-om-csrf':csrf,origin:'https://evil.example'});ok('Origin estranea 403',r.status===403);
   r=await call('POST','/api/auth/session-exchange',null,{authorization:'Bearer legacy-non-valido'});
@@ -52,7 +52,7 @@ ok('dashboard azioni pro/market/preventivi',om.includes('data-proact')&&om.inclu
   const pros=await call('GET','/api/professionals');const proId=pros.j.professionals[0].id;
   r=await call('PATCH','/api/admin/professionals/'+proId,{verified:true},{'x-om-admin':'test-admin-only'});ok('admin verifica professionista',r.status===200&&r.j.professional.verified===true);
   r=await call('PATCH','/api/professionals/'+proId,{headline:''},{cookie,'x-om-csrf':csrf,origin:base});ok('patch pro incompleto 400',r.status===400);
-  r=await call('POST','/api/onboarding/validate',{kind:'stay',record:{title:'SINTETICO B&B',city:'Trani',country:'Italia',type:'bnb',guests:2,bedrooms:1,priceNight:80,currency:'EUR',consent:true,truthful:true,synthetic:true}});
+  r=await call('POST','/api/onboarding/validate',{kind:'stay',record:{title:'SINTETICO B&B',city:'Trani',country:'Italia',type:'bnb',guests:2,bedrooms:1,priceNight:80,currency:'EUR',consent:true,truthful:true,privacyRead:true,marketingConsent:false,synthetic:true}});
   ok('onboarding stay sintetico',r.status===200&&r.j.synthetic===true);
   r=await call('GET','/api/market');ok('market pagamenti disabilitati',r.j.paymentsEnabled===false);
   r=await call('POST','/api/payments/checkout',{});ok('checkout reale 501',r.status===501);

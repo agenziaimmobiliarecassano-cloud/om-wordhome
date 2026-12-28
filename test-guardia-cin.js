@@ -19,7 +19,7 @@ const base = {
   operation: 'soggiorno', stayType: 'bnb', title: 'B&B prova CIN OMHOME',
   description: 'Struttura di prova isolata per verificare il campo CIN obbligatorio.',
   price: 90, currency: 'EUR', city: 'Roma', country: 'Italia', maxGuests: 4,
-  truthful: true, consent: true, status: 'pubblicato'
+  truthful: true, privacyRead: true, marketingConsent: false, consent: true, status: 'pubblicato'
 };
 const host = { id: 'host-test', name: 'Host Test', role: 'host' };
 assert(/CIN/.test(APP.validateListing(base, host).error || ''));

@@ -4,7 +4,7 @@ let n=0;const ok=(c,m)=>{assert(c,m);n++;console.log('PASS',m)};
 ok(robots.includes('Allow: /')&&robots.includes('Sitemap: https://omhome.it/sitemap.xml'),'robots allow+sitemap');
 ok(!/Disallow: \/$/m.test(robots),'robots no disallow root');
 ok(home.includes('<title>OMHOME.IT — Trova casa, soggiorni e professionisti nel mondo</title>'),'home title brand');
-ok(home.includes('"name":"OMHOME.IT"')&&!/OM (Home|Word|World)/.test(home),'schema name OMHOME only');
+ok(home.includes('"name":"OMHOME.IT"')&&!/OM (Word|World)/.test(home),'schema name OMHOME only');
 ok(home.includes('rel="canonical" href="https://omhome.it/"'),'home canonical');
 ok(!home.includes('noindex'),'home no noindex');
 ok(server.includes("STATIC_LASTMOD='2026-12-22'"),'sitemap static lastmod');

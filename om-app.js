@@ -1124,7 +1124,7 @@
   }
   async function submitPublish(status) {
     status = status === 'bozza' ? 'bozza' : 'pubblicato';
-    const out = $('omPublishOut'); saveSellDraft(); if (status === 'pubblicato' && $('pbOp') && $('pbOp').value === 'soggiorno' && ['italia', 'italy', 'it', ''].includes(($('pbCountry') ? $('pbCountry').value : '').trim().toLowerCase()) && !($('pbCin') && $('pbCin').value.trim())) { out.innerHTML = '<b>CIN obbligatorio</b>: inserisci il Codice Identificativo Nazionale della struttura per pubblicare.'; if ($('pbCin')) $('pbCin').focus(); return; }
+    const out = $('omPublishOut'); if(!$('pbPrivacyRead')||!$('pbPrivacyRead').checked){out.innerHTML='<b>Devi dichiarare di aver letto l\'informativa privacy.</b>';if($('pbPrivacyRead'))$('pbPrivacyRead').focus();return;} saveSellDraft(); if (status === 'pubblicato' && $('pbOp') && $('pbOp').value === 'soggiorno' && ['italia', 'italy', 'it', ''].includes(($('pbCountry') ? $('pbCountry').value : '').trim().toLowerCase()) && !($('pbCin') && $('pbCin').value.trim())) { out.innerHTML = '<b>CIN obbligatorio</b>: inserisci il Codice Identificativo Nazionale della struttura per pubblicare.'; if ($('pbCin')) $('pbCin').focus(); return; }
     if (!token || !user) {
       out.innerHTML = '<b>Prima registrati o accedi</b>: per pubblicare su OM la registrazione è obbligatoria, così l’annuncio è tuo e puoi gestirlo. I dati compilati restano salvati.';
       pendingSell = true; sellFlow.publishOp = opSel.value;
@@ -1171,7 +1171,7 @@
         longStayDiscounts: ($('pbLongPct') && $('pbLongPct').value && $('pbLongNights').value)
           ? [{ pct: $('pbLongPct').value, minNights: $('pbLongNights').value }] : [],
         contactEmail: $('pbEmail').value, contactPhone: $('pbPhone').value, whatsapp: $('pbWhatsapp').value,
-        agencyName: $('pbAgency').value, truthful: $('pbTruthful').checked, consent: $('pbConsent').checked };
+        agencyName: $('pbAgency').value, truthful: $('pbTruthful').checked, consent: $('pbConsent').checked, privacyRead: $('pbPrivacyRead') ? $('pbPrivacyRead').checked : false, marketingConsent: $('pbMarketingConsent') ? $('pbMarketingConsent').checked : false, privacyVersion: '2026-12-17.1' };
       if (editingId) { // nessun nuovo file = media attuali conservati dal server
         if (!photos.length) delete payload.photos;
         if (!videoData) delete payload.videoData;
