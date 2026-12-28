@@ -26,7 +26,7 @@ const day=n=>new Date(Date.now()+n*86400000).toISOString().slice(0,10);
   r=await call('DELETE','/api/favorites/'+favId,null,auth);ok('preferito elimina',r.status===200);
   r=await call('POST','/api/notifications/read',{},auth);ok('notifiche read',r.status===200);
   // 4 onboarding persistente + duplicato + IDOR + submit
-  const rec={title:'Casa Sintetica Finale',city:'Molfetta',country:'Italia',operation:'vendita',type:'residenziale',price:180000,currency:'EUR',sqm:90,rooms:3,consent:true,truthful:true};
+  const rec={title:'Casa Sintetica Finale',city:'Molfetta',country:'Italia',operation:'vendita',type:'residenziale',price:180000,currency:'EUR',sqm:90,rooms:3,consent:true,truthful:true,privacyRead:true,marketingConsent:false};
   r=await call('POST','/api/onboarding/drafts',{role:'proprietario',record:rec},auth);const draftId=r.j.draft?.id;ok('4 onboarding bozza persistente',r.status===201&&r.j.draft.status==='bozza',r.j);
   r=await call('POST','/api/onboarding/drafts',{role:'proprietario',record:rec},auth);ok('onboarding duplicato 409',r.status===409);
   const other=await reg('other@example.it','privato');const otherAuth=authOf(other);
@@ -34,17 +34,17 @@ const day=n=>new Date(Date.now()+n*86400000).toISOString().slice(0,10);
   r=await call('POST','/api/onboarding/drafts/'+draftId+'/submit',{},auth);ok('onboarding submit verifica no publish',r.status===200&&r.j.draft.status==='in verifica');
   // 5 agenzia/estate listing lifecycle
   const agency=await reg('agency@example.it','agenzia');const aAuth=authOf(agency);
-  const listing={operation:'vendita',title:'Trilocale sintetico finale',description:'Descrizione sintetica completa per test end to end OM finale.',type:'Appartamento',price:190000,currency:'EUR',city:'Molfetta',country:'Italia',sqm:95,rooms:3,bedrooms:2,bathrooms:1,photos:[],truthful:true,consent:true,status:'pubblicato'};
+  const listing={operation:'vendita',title:'Trilocale sintetico finale',description:'Descrizione sintetica completa per test end to end OM finale.',type:'Appartamento',price:190000,currency:'EUR',city:'Molfetta',country:'Italia',sqm:95,rooms:3,bedrooms:2,bathrooms:1,photos:[],truthful:true,privacyRead:true,marketingConsent:false,consent:true,status:'pubblicato'};
   r=await call('POST','/api/listings',listing,aAuth);const listingId=r.j.listing?.id;ok('5 agenzia pubblica immobile sintetico',r.status===201,r.j);
   r=await call('GET','/api/listings/'+listingId);ok('scheda pubblica senza ownerId privato',r.status===200&&!('ownerId' in (r.j.listing||{})));
   // 6 professional + quote
   const pro=await reg('pro@example.it','professionista');const pAuth=authOf(pro);
-  r=await call('POST','/api/professionals',{name:'Studio Sintetico',category:'architetto',headline:'Architettura sintetica',description:'Descrizione professionale sintetica abbastanza lunga.',city:'Bari',languages:['italiano','inglese'],services:['progettazione'],photos:[],truthful:true,consent:true},pAuth);const proId=r.j.professional?.id;ok('6 professionista profilo',r.status===201,r.j);
+  r=await call('POST','/api/professionals',{name:'Studio Sintetico',category:'architetto',headline:'Architettura sintetica',description:'Descrizione professionale sintetica abbastanza lunga.',city:'Bari',languages:['italiano','inglese'],services:['progettazione'],photos:[],truthful:true,privacyRead:true,marketingConsent:false,consent:true},pAuth);const proId=r.j.professional?.id;ok('6 professionista profilo',r.status===201,r.j);
   r=await call('POST','/api/quote-requests',{professionalId:proId,text:'Richiedo preventivo sintetico per ristrutturazione.',city:'Bari'},otherAuth);const quoteId=r.j.quoteRequest?.id;ok('preventivo richiesta',r.status===201);
   r=await call('PATCH','/api/quote-requests/'+quoteId,{status:'accettata'},pAuth);ok('preventivo accettato',r.status===200&&r.j.quoteRequest.status==='accettata');
   // 7 market seller/cart order simulated (API order; cart UI static in other tests)
   const seller=await reg('seller@example.it','venditore');const sAuth=authOf(seller);
-  r=await call('POST','/api/market',{kind:'prodotto',category:'arredamento',title:'Divano sintetico',description:'Prodotto sintetico per ordine simulato OM.',price:500,currency:'EUR',condition:'nuovo',stock:2,variants:[{name:'Colore',options:['grigio']}],city:'Trani',country:'Italia',photos:[],truthful:true,consent:true},sAuth);const itemId=r.j.item?.id||r.j.marketListing?.id||r.j.listing?.id;ok('7 venditore prodotto',r.status===201&&!!itemId,r.j);
+  r=await call('POST','/api/market',{kind:'prodotto',category:'arredamento',title:'Divano sintetico',description:'Prodotto sintetico per ordine simulato OM.',price:500,currency:'EUR',condition:'nuovo',stock:2,variants:[{name:'Colore',options:['grigio']}],city:'Trani',country:'Italia',photos:[],truthful:true,privacyRead:true,marketingConsent:false,consent:true},sAuth);const itemId=r.j.item?.id||r.j.marketListing?.id||r.j.listing?.id;ok('7 venditore prodotto',r.status===201&&!!itemId,r.j);
   r=await call('POST','/api/market/orders',{items:[{id:itemId,qty:1,variant:'grigio'}]},otherAuth);ok('ordine simulato pagamenti off',r.status===201&&JSON.stringify(r.j).includes('simulat'),r.j);
   // 8 admin moderation + uploads status + checkout off
   r=await call('GET','/api/admin/moderation');ok('8 admin senza token 401',r.status===401);

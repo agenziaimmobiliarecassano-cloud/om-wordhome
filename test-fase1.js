@@ -87,7 +87,7 @@ const listing = (title, price) => ({
   operation: 'vendita', type: 'Appartamento', title,
   description: 'Descrizione di prova abbastanza lunga per la scheda annuncio OM locale Fase 1.',
   price, currency: 'EUR', city: 'Milano', zone: 'Navigli', country: 'Italia',
-  sqm: 90, rooms: 3, bathrooms: 2, photos: [], truthful: true, consent: true,
+  sqm: 90, rooms: 3, bathrooms: 2, photos: [], truthful: true, privacyRead: true, marketingConsent: false, consent: true,
 });
 
 (async () => {

@@ -58,6 +58,10 @@ const MAX_PHOTOS = 30;
 // Chiusura blocchi pre-pubblicazione: versioni legali tecniche (revisione legale ancora richiesta).
 const PRIVACY_VERSION = '2026-12-17.1';
 const TERMS_VERSION = '2026-12-17.1';
+const PRIVACY_TEXT='Ho letto l\'informativa privacy';const MARKETING_TEXT='Acconsento a ricevere via email comunicazioni promozionali di OM Home';
+function consentRecord(b,source){if(!b||b.privacyRead!==true)return null;return{privacyRead:true,marketingConsent:b.marketingConsent===true,at:now(),privacyText:PRIVACY_TEXT,marketingText:MARKETING_TEXT,privacyVersion:PRIVACY_VERSION,source};}
+function saveConsent(b,source,userId){const r=consentRecord(b,source);if(!r)return null;r.id=id('cons');r.userId=userId||null;store.consentRecords=store.consentRecords||[];store.consentRecords.unshift(r);return r;}
+
 const RETENTION = { sessionIdleDays: 7, sessionMaxDays: 30, onboardingDraftDays: 90, notificationDays: 365, reportLogDays: 365, eventDays: 365 };
 const LISTING_STATUSES = ['bozza', 'pubblicato', 'pausa', 'scaduto'];
 // MASTER360 P4-6: policy cancellazione strutturata, scadenza richieste,
@@ -1657,8 +1661,7 @@ async function handle(req, res, u) {
     }
     if (p === '/api/onboarding/validate' && req.method === 'POST') {
       if (rateLimited(req, 'onboarding-validate', 60)) { json(429, { error: 'Troppi controlli, riprova più tardi.' }); return true; }
-      const b = await readBody(req); const r = M14.validateRecord(b.kind, b.record || {});
-      json(r.ok ? 200 : 422, r); return true;
+      const b = await readBody(req); if(!b.record||b.record.privacyRead!==true){json(400,{error:'Devi dichiarare di aver letto l\'informativa privacy.'});return true;} const cr=saveConsent(b.record,'onboarding-validate',null); const r = M14.validateRecord(b.kind, b.record || {}); r.consentRecord=cr; save(); json(r.ok ? 200 : 422, r); return true;
     }
     if (p === '/api/onboarding/drafts' && req.method === 'GET') { const user=needAuth(); if(!user)return true; json(200,{drafts:(store.onboardingDrafts||[]).filter(x=>x.ownerId===user.id)}); return true; }
     if (p === '/api/onboarding/drafts' && req.method === 'POST') {
@@ -1667,11 +1670,11 @@ async function handle(req, res, u) {
       const b=await readBody(req); const role=['proprietario','agenzia','struttura','professionista','venditore'].includes(b.role)?b.role:'';
       if(!role){json(400,{error:'Ruolo onboarding non valido.'});return true;}
       const kind={proprietario:'estate',agenzia:'estate',struttura:'stay',professionista:'professional',venditore:'seller'}[role];
-      const validation=M14.validateRecord(kind,b.record||{});
+      if(!b.record||b.record.privacyRead!==true){json(400,{error:'Devi dichiarare di aver letto l\'informativa privacy.'});return true;} const cr=saveConsent(b.record,'onboarding-draft',user.id); const validation=M14.validateRecord(kind,b.record||{});
       const key=M14.dedupeKey(kind,validation);
       store.onboardingDrafts=store.onboardingDrafts||[];
       if(store.onboardingDrafts.some(x=>x.ownerId===user.id&&x.dedupeKey===key&&x.status!=='archiviata')){json(409,{error:'Bozza onboarding duplicata: modifica quella esistente.'});return true;}
-      const draft={id:id('onb'),ownerId:user.id,role,kind,record:validation.value,validation:{ok:validation.ok,errors:validation.errors,warnings:validation.warnings,completeness:validation.completeness},dedupeKey:key,status:'bozza',createdAt:now(),updatedAt:now(),submittedAt:null,reviewNote:''};
+      const draft={id:id('onb'),ownerId:user.id,role,kind,record:validation.value,validation:{ok:validation.ok,errors:validation.errors,warnings:validation.warnings,completeness:validation.completeness},dedupeKey:key,status:'bozza',createdAt:now(),updatedAt:now(),submittedAt:null,reviewNote:'',consentRecord:cr};
       store.onboardingDrafts.unshift(draft); save();
       json(201,{draft,note:'Bozza salvata sul server OM: non pubblica e non contatta nessuno.'}); return true;
     }
@@ -1712,7 +1715,7 @@ async function handle(req, res, u) {
         return true;
       }
       if (rateLimited(req, 'listing', 30)) { json(429, { error: 'Troppi annunci in poco tempo.' }); return true; }
-      const r = validateListing(body, user);
+      if(body.privacyRead!==true){json(400,{error:'Devi dichiarare di aver letto l\'informativa privacy.'});return true;} const cr=saveConsent(body,'pubblica-annuncio',user.id); const r = validateListing(body, user); if(!r.error)r.listing.consentRecord=cr;
       if (r.error) { json(400, r); return true; }
       store.listings.unshift(r.listing);
       const matches = runMatchesForListing(r.listing);

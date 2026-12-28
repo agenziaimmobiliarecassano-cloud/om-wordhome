@@ -14,7 +14,7 @@ ok('cookie sessione HttpOnly SameSite',/om_session=.*HttpOnly.*SameSite=Lax/i.te
 const s=r.session;
 r=await req(b,'POST','/api/me/roles',{role:'admin'},s);eq('auto-assegnazione admin rifiutata',r.status,400);
 for(const p of ['/api/admin/overview','/api/admin/backup','/api/admin/moderation','/api/admin/analytics','/api/admin/diagnostics']){eq('admin senza token '+p,(await req(b,'GET',p)).status,401);eq('admin token errato '+p,(await req(b,'GET',p,null,null,{'x-om-admin':'sbagliato'})).status,401)}
-r=await req(b,'POST','/api/listings',{operation:'vendita',type:'Appartamento',title:'Casa sicurezza prova OM',description:'Descrizione lunga abbastanza per annuncio locale di prova sicurezza.',price:200000,city:'Molfetta',country:'Italia',sqm:80,rooms:3,truthful:true,consent:true},s);
+r=await req(b,'POST','/api/listings',{operation:'vendita',type:'Appartamento',title:'Casa sicurezza prova OM',description:'Descrizione lunga abbastanza per annuncio locale di prova sicurezza.',price:200000,city:'Molfetta',country:'Italia',sqm:80,rooms:3,truthful:true,privacyRead:true,marketingConsent:false,consent:true},s);
 eq('pubblicazione autenticata con CSRF',r.status,201);const listingId=r.j.listing&&r.j.listing.id;
 r=await req(b,'POST','/api/me/roles',{role:'host'},s,{'x-om-csrf':'errato'});eq('CSRF errato rifiutato',r.status,403);
 r=await req(b,'POST','/api/me/roles',{role:'host'},s,{origin:'https://evil.example'});eq('Origin estranea rifiutata',r.status,403);

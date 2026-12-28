@@ -29,7 +29,7 @@ const listingBody = {
   operation: 'vendita', type: 'Appartamento', title: 'Trilocale prova Brevo OM',
   description: 'Descrizione di prova abbastanza lunga per la scheda annuncio OM locale.',
   price: 250000, currency: 'EUR', city: 'Milano', zone: 'Navigli', country: 'Italia',
-  sqm: 90, rooms: 3, bathrooms: 1, photos: [], truthful: true, consent: true,
+  sqm: 90, rooms: 3, bathrooms: 1, photos: [], truthful: true, privacyRead: true, marketingConsent: false, consent: true,
 };
 function assertBrevoMail(label, mail, toEmail) {
   ok(label + ': catturata', !!mail);

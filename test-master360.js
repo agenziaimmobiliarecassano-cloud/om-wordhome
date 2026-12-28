@@ -273,7 +273,7 @@ const validator = it => SRV.isStayListing(it, 'Milano', 'Italia');
   // ---------- tassonomia pubblicazione + CIN + match ricerca OM ----------
   const host = { id: 'u1', name: 'Host Prova', role: 'host', email: 'host@example.it' };
   const baseStay = { operation: 'soggiorno', title: 'Agriturismo prova tra gli ulivi', description: 'Struttura accogliente con camere luminose, colazione inclusa e giardino per gli ospiti.',
-    price: '80', city: 'Molfetta', country: 'Italia', maxGuests: 4, truthful: true, consent: true };
+    price: '80', city: 'Molfetta', country: 'Italia', maxGuests: 4, truthful: true, privacyRead: true, marketingConsent: false, consent: true };
   let v = APP.validateListing({ ...baseStay, stayType: 'agriturismo', cin: 'IT01234567890' }, host);
   eq('publish agriturismo ok', v.error || v.listing.stayType, 'agriturismo');
   eq('publish type label', v.listing.type, 'Agriturismo');
@@ -373,7 +373,7 @@ const validator = it => SRV.isStayListing(it, 'Milano', 'Italia');
   const baseSale = { operation: 'vendita', title: 'Trilocale con terrazzo a Milano', description: 'Descrizione completa e veritiera del trilocale con terrazzo, cucina abitabile e box.',
     price: 320000, city: 'Milano', zone: 'Navigli', country: 'Italia', sqm: 95, rooms: 3, bathrooms: 2, floor: '3',
     energyClass: 'c', condition: 'ristrutturato', furnished: true, publisherType: 'costruttore',
-    photos: Array.from({ length: 30 }, (_, i) => photo(i)), truthful: true, consent: true };
+    photos: Array.from({ length: 30 }, (_, i) => photo(i)), truthful: true, privacyRead: true, marketingConsent: false, consent: true };
   v = APP.validateListing(baseSale, seller);
   eq('30 foto ok', v.listing && v.listing.photos.length, 30);
   eq('publisherType costruttore', v.listing.publisherType, 'costruttore');
@@ -435,7 +435,7 @@ const validator = it => SRV.isStayListing(it, 'Milano', 'Italia');
   let r = await call('POST', '/api/auth/register', { name: 'Venditore Prova', email: 'vend2@example.it', password: 'password-prova-1', role: 'privato', consent: true });
   const tok = r.j.__cookie;
   ok('register per flusso P2-3', !!tok, r.j);
-  r = await call('POST', '/api/listings', { status: 'bozza', operation: 'vendita', title: 'Bozza casa prova' }, tok);
+  r = await call('POST', '/api/listings', { status: 'bozza', operation: 'vendita', title: 'Bozza casa prova', privacyRead:true, marketingConsent:false }, tok);
   eq('bozza server creata', [r.status, r.j.listing.status], [201, 'bozza']);
   const draftId = r.j.listing.id;
   r = await call('GET', '/api/listings?city=Milano');
@@ -555,7 +555,7 @@ const validator = it => SRV.isStayListing(it, 'Milano', 'Italia');
     price: 100, currency: 'EUR', city: 'Molfetta', zone: 'Centro storico', country: 'Italia', maxGuests: 4, beds: 2,
     cleaningFee: 20, touristTaxPerPersonNight: 0, minNights: 1, cancellationPolicy: 'rigida',
     blockedDates: [{ from: day(15), to: day(16) }],
-    seasonalPrices: [{ from: day(30), to: day(32), price: 150 }], truthful: true, consent: true };
+    seasonalPrices: [{ from: day(30), to: day(32), price: 150 }], truthful: true, privacyRead: true, marketingConsent: false, consent: true };
   r = await call('POST', '/api/listings', stayBody46, tokH);
   eq('soggiorno P4-6 creato', r.status, 201);
   const stay46 = r.j.listing.id;

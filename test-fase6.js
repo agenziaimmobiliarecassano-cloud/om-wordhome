@@ -149,7 +149,7 @@ const call = async (method, pth, body, token) => {
       price: 120, currency: 'EUR', city: 'Milano', zone: 'Navigli', country: 'Italia', sqm: 80, rooms: 3, bedrooms: 2, bathrooms: 1,
       features: ['balcone', 'wifi'], cin: 'IT01234567890', maxGuests: 4, beds: 2, cleaningFee: 30, touristTaxPerPersonNight: 2,
       tour360Url: 'https://example.com/tour360/milano', remoteVisit: true, visitExternalUrl: 'https://example.com/stanza-video-om',
-      contactEmail: 'owner6@example.it', truthful: true, consent: true };
+      contactEmail: 'owner6@example.it', truthful: true, privacyRead: true, marketingConsent: false, consent: true };
     const pub = await call('POST', '/api/listings', listingBody, ownerTok);
     eq('pubblica soggiorno 201', pub.status, 201);
     const L = pub.j.listing;
