@@ -436,10 +436,28 @@ html body header.topbar .omLogoName small{display:block!important;color:#dbe7f5!
 .hero .in{padding-top:42px!important;padding-bottom:36px!important}
 #primi-operatori-home,#destinazioni,#agenzie{display:none!important}
 @media(max-width:700px){.cookieBanner{left:10px!important;right:10px!important;width:auto!important;bottom:calc(66px + env(safe-area-inset-bottom))!important;max-height:30dvh!important}.hero{min-height:500px!important}.hero .in{padding-top:30px!important;padding-bottom:28px!important}}
+/* Mobile 390px 28-12-2026: auth nel Menu, hero breve, cookie compatto */
+html body header.topbar #mainNav>a.authMenuLink{display:none!important}
+@media(max-width:390px){
+ html body header.topbar #mainNav>a.authMenuLink{display:block!important}
+ html body header.topbar .authBtns{display:none!important}
+ html body header.topbar .pub{display:flex!important;width:100%!important;min-height:44px!important}
+ .hero{min-height:0!important}
+ .hero .in{padding:18px 14px 16px!important}
+ .heroEyebrow,.heroTrust{display:none!important}
+ .hero h1{font-size:34px!important;margin:0 0 8px!important}
+ .hero .sub{font-size:15px!important;line-height:1.35!important;margin:0 0 12px!important;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+ .hero .tabs{margin:0 0 10px!important}
+ .hero form.search{padding:12px!important;border-radius:18px!important;gap:8px!important}
+ .cookieBanner{left:8px!important;right:8px!important;bottom:8px!important;width:auto!important;max-height:none!important;padding:10px 12px!important;gap:6px!important;border-radius:14px!important}
+ .cookieBanner p{font-size:12.5px!important;line-height:1.3!important;margin:0 34px 8px 0!important}
+ .cookieBanner .acts{gap:6px!important}
+ .cookieBanner button,.cookieBanner a{min-height:38px!important;padding:7px 9px!important;font-size:12.5px!important}
+}
 </style></head><body><a class="skipLink" href="#main" data-i18n="skip">Salta al contenuto</a>
 <header class="topbar"><div class="bar">
 <a class="logo" href="#ricerca" aria-label="OMHOME.IT — Torna alla home"><span class="omLogoMark">O<b>M</b></span><span class="omLogoName">OMHOME<b>.IT</b><small>si pronuncia home</small></span></a><button class="menuBtn" id="menuBtn" type="button" aria-expanded="false" aria-controls="mainNav" aria-label="Apri menu di navigazione">☰ Menu</button>
-<nav id="mainNav" aria-label="Navigazione principale"><a href="#ricerca" data-mode="sale">Compra</a><a href="#ricerca" data-mode="rent">Affitta</a><a href="#ricerca" data-open-bnb data-om-action="show-bnb">Soggiorni</a><a href="/onboarding" role="button" data-open-sell data-om-action="open-sell">Pubblica</a><a href="/proprietari">Proprietari</a><a href="#servizi">Servizi</a><a href="#contatti">Contatti</a></nav>
+<nav id="mainNav" aria-label="Navigazione principale"><a href="#ricerca" data-mode="sale">Compra</a><a href="#ricerca" data-mode="rent">Affitta</a><a href="#ricerca" data-open-bnb data-om-action="show-bnb">Soggiorni</a><a href="/onboarding" role="button" data-open-sell data-om-action="open-sell">Pubblica</a><a href="/proprietari">Proprietari</a><a href="#servizi">Servizi</a><a href="#contatti">Contatti</a><a href="#ricerca" class="authMenuLink" data-om-action="open-auth" data-om-arg="register">Crea account</a><a href="#ricerca" class="authMenuLink" data-om-action="open-auth" data-om-arg="login">Accedi</a></nav>
 <div class="sp"></div><a class="soc" href="https://www.instagram.com/omhome.official/" target="_blank" rel="noopener">Instagram</a><a class="soc" href="https://www.facebook.com/profile.php?id=61597810350794" target="_blank" rel="noopener">Facebook</a><label class="langBox">🌐 <select id="langSel" aria-label="Lingua / Language"><option value="it" data-short="IT" data-full="IT Italiano">IT Italiano</option><option value="en" data-short="EN" data-full="EN English">EN English</option><option value="es" data-short="ES" data-full="ES Español">ES Español</option><option value="fr" data-short="FR" data-full="FR Français">FR Français</option><option value="de" data-short="DE" data-full="DE Deutsch">DE Deutsch</option><option value="ar" data-short="AR" data-full="AR العربية">AR العربية</option><option value="ja" data-short="JA" data-full="JA 日本語">JA 日本語</option><option value="zh" data-short="ZH" data-full="ZH 中文">ZH 中文</option><option value="pt" data-short="PT" data-full="PT Português">PT Português</option><option value="ru" data-short="RU" data-full="RU Русский">RU Русский</option></select></label><span id="langFallback" class="src" hidden></span><span class="authBtns"><button class="authBtn" id="btnCreaAccount" type="button" data-om-action="open-auth" data-om-arg="register">Crea account</button><button class="authBtn primary" id="btnAccedi" type="button" data-om-action="open-auth" data-om-arg="login">Accedi</button></span><a class="pub" href="#publishOverlay" role="button" data-open-publish data-om-action="open-publish" data-om-arg="vendita">Pubblica annuncio</a>
 </div></header>
 <div class="authOverlay" id="authOverlay" role="dialog" aria-modal="true" aria-labelledby="authTitle">
