@@ -20,7 +20,7 @@ jobs:
             codice=$(curl -s -o /dev/null -w '%{http_code}' --max-time 90 --retry 2 --retry-delay 20 "https://omhome.it$p" || true)
             [ "$codice" = "200" ] || errori="$errori- $p risponde $codice"$'\n'
           done
-          curl -s --max-time 90 https://omhome.it/api/health | jq -e '.ok == true' >/dev/null \
+          [ "$(curl -s --max-time 90 https://omhome.it/api/health)" = "ok" ] \
             || errori="$errori- /api/health non risulta ok"$'\n'
 
           titolo="OMHOME: problema sul sito"
