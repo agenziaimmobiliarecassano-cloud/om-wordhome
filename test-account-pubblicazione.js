@@ -27,6 +27,18 @@ async function waitHealth(base) {
   }
   throw new Error('server non partito: ' + base);
 }
+async function waitStored(file, predicate, timeoutMs = 5000) {
+  const deadline = Date.now() + timeoutMs;
+  let lastError;
+  while (Date.now() < deadline) {
+    try {
+      const stored = JSON.parse(fs.readFileSync(file, 'utf8'));
+      if (predicate(stored)) return stored;
+    } catch (e) { lastError = e; }
+    await new Promise(r => setTimeout(r, 25));
+  }
+  throw new Error('dati aggiornati non trovati in ' + file + (lastError ? ': ' + lastError.message : ''));
+}
 function startServer(port, extraEnv) {
   const dataFile = path.join(os.tmpdir(), 'om-test-' + port + '-' + Date.now() + '.json');
   const env = { ...process.env, PORT: String(port), OM_DATA_FILE: dataFile,
@@ -115,7 +127,7 @@ const listingBody = {
     r = await req(b1, 'GET', '/api/me', null, tok1);
     eq('sessione invalidata dopo logout', r.status, 401);
 
-    const stored = JSON.parse(fs.readFileSync(s1.dataFile, 'utf8'));
+    const stored = await waitStored(s1.dataFile, x => x.users?.[0]?.email === 'prova1@example.it' && x.listings?.some(L => L.id === annId && L.title === 'Trilocale modificato di prova OM') && x.sessions && Object.keys(x.sessions).length > 0);
     ok('password mai in chiaro nello store', !JSON.stringify(stored).includes('password-prova-1'));
     ok('password con hash scrypt + salt', stored.users[0].pwHash.length === 128 && stored.users[0].salt.length === 32);
     ok('token sessione solo hash nello store', Object.keys(stored.sessions).every(k => /^[0-9a-f]{64}$/.test(k)));
@@ -193,7 +205,7 @@ const listingBody = {
     r = await req(b2, 'POST', '/api/auth/reset-password', { token: resetToken, newPassword: 'altra-password-11' });
     eq('token reset monouso', r.status, 400);
 
-    const stored2 = JSON.parse(fs.readFileSync(s2.dataFile, 'utf8'));
+    const stored2 = await waitStored(s2.dataFile, x => x.users?.[0]?.email === 'prova2@example.it' && x.users[0].emailVerified === true && !x.users[0].resetTokenHash && x.listings?.some(L => L.id === ann2 && L.status === 'pausa'));
     ok('token verifica/reset mai in chiaro nello store', !JSON.stringify(stored2).includes(verifyToken) && !JSON.stringify(stored2).includes(resetToken));
   } finally { s2.child.kill(); mailServer.close(); try { fs.unlinkSync(s2.dataFile); } catch (e) {} }
 
