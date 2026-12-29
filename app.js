@@ -11,6 +11,7 @@ const tls = require('tls');
 const M14 = require('./macro14-core');
 const MASTER = require('./master-assoluto-core'); // Master Assoluto staging: filtri/geografia dichiarati
 const GEO = require('./geo'); // Geolocalizzazione B&B: Photon/OpenStreetMap, budget zero
+const { clientIp, rateLimitIp } = require('./client-ip');
 
 const norm = s => (s || '').toString().toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/\s+/g, ' ').trim();
 const str = (v, max) => (v == null ? '' : String(v)).trim().slice(0, max || 300);
@@ -545,15 +546,17 @@ async function sbSave(snapshot, version) {
   if (!r.ok) throw new Error('supabase save ' + r.status);
   baseVersion = version;
 }
-let saveWaiters = [];
+let saveWaiters = [], saveFirstAt = 0;
 function save() {
   store._v = (store._v || 0) + 1;
   // Debounce coalescente: raffiche di save() = una scrittura in coda con
   // lo snapshot più recente; la coda serializza comunque le scritture.
   return new Promise(resolve => {
     saveWaiters.push(resolve);
+    if (!saveFirstAt) saveFirstAt = Date.now();
     clearTimeout(saveTimer);
     saveTimer = setTimeout(() => {
+      saveFirstAt = 0;
       const waiters = saveWaiters; saveWaiters = [];
       savePending++;
       saveQueue = saveQueue.then(async () => {
@@ -572,7 +575,7 @@ function save() {
           logStructured('error', 'store-save-failed', { error: e.message });
         } finally { savePending--; waiters.forEach(w => w()); }
       });
-    }, 50);
+    }, Math.min(50, Math.max(0, 1000 - (Date.now() - saveFirstAt))));
   });
 }
 const flushSave = async () => { while (saveWaiters.length || savePending) await Promise.all([saveQueue, new Promise(r => setTimeout(r, 60))]); };
@@ -590,7 +593,7 @@ function recordAnalytics(req,b={}){
  const cutoff=new Date(Date.now()-180*86400000).toISOString().slice(0,10);
  for(const d of Object.keys(store.analytics.days))if(d<cutoff)delete store.analytics.days[d];
  const d=store.analytics.days[day]||(store.analytics.days[day]={views:0,visitors:{},pages:{},countries:{},cities:{},devices:{},browsers:{},referrers:{},languages:{}});
- const ip=String(req.headers['x-forwarded-for']||req.socket?.remoteAddress||'').split(',')[0].trim();
+ const ip=clientIp(req);
  const ua=String(req.headers['user-agent']||'').slice(0,300);
  const pepper=process.env.OM_ADMIN_TOKEN||'om-analytics-local';
  const visitor=crypto.createHmac('sha256',pepper).update(day+'|'+ip+'|'+ua).digest('hex').slice(0,24);
@@ -1268,7 +1271,7 @@ async function createStructureOptIn(b, req) {
   }
   const rawConfirm=crypto.randomBytes(32).toString('hex');
   const rawUnsubscribe=crypto.randomBytes(32).toString('hex');
-  const ip=String((req&&req.socket&&req.socket.remoteAddress)||'');
+  const ip=clientIp(req);
   const base={structureName,structureType,city,email,phone,status:'pending',source:str(b.source,60)||'landing-strutture',
     privacyVersion:PRIVACY_VERSION,privacyAckAt:now(),marketingConsent:true,marketingConsentAt:now(),
     marketingConsentVersion:STRUCTURE_CONSENT_VERSION,marketingConsentText:STRUCTURE_CONSENT_TEXT,
@@ -1317,10 +1320,13 @@ function unsubscribeStructureOptIn(token) {
 
 // ---------- HTTP ----------
 const hits = new Map();
+const loginFailures = new Map();
+let loginIpLogged = false;
 function rateLimited(req, key, max) {
-  const k = key + ':' + (req.socket.remoteAddress || '');
+  const k = key + ':' + rateLimitIp(req);
   const arr = (hits.get(k) || []).filter(t => Date.now() - t < 3600000);
   arr.push(Date.now()); hits.set(k, arr);
+  if (hits.size > 5000) for (const [hk, hv] of hits) if (!hv.some(t => Date.now() - t < 3600000)) hits.delete(hk);
   return arr.length > max;
 }
 function readBody(req) {
@@ -1586,8 +1592,20 @@ async function handle(req, res, u) {
       const r = await register(await readBody(req)); if (!r.error && r.token) { const sc = sessionCookies(req, r.token); const { token: _t, ...pub } = r; json(201, { ...pub, csrfToken: sc.csrf, sessionMode: 'httponly-cookie' }, { 'set-cookie': sc.headers }); } else json(r.error ? 400 : 201, r); return true;
     }
     if (p === '/api/auth/login' && req.method === 'POST') {
+      if (!loginIpLogged) { loginIpLogged = true; console.log('[OM rate-limit temporaneo] cf-connecting-ip=' + String(req.headers['cf-connecting-ip'] || '').slice(0, 100) + ' x-forwarded-for=' + String(req.headers['x-forwarded-for'] || '').slice(0, 200)); }
       if (rateLimited(req, 'login', 30)) { json(429, { error: 'Troppi tentativi, riprova più tardi.' }); return true; }
-      const r = login(await readBody(req)); if (!r.error && r.token) { const sc = sessionCookies(req, r.token); const { token: _t, ...pub } = r; json(200, { ...pub, csrfToken: sc.csrf, sessionMode: 'httponly-cookie' }, { 'set-cookie': sc.headers }); } else json(r.error ? 401 : 200, r); return true;
+      const body = await readBody(req);
+      const email = norm(body && body.email);
+      const emailKey = 'email:' + crypto.createHash('sha256').update(email).digest('hex');
+      const pairKey = emailKey + ':' + rateLimitIp(req);
+      const recentFailures = key => (loginFailures.get(key) || []).filter(t => Date.now() - t < 3600000);
+      if (recentFailures(pairKey).length >= 10 || recentFailures(emailKey).length >= 100) { json(429, { error: 'Troppi tentativi, riprova più tardi.' }); return true; }
+      const r = login(body || {});
+      if (r.error) {
+        for (const key of [pairKey, emailKey]) { const arr = recentFailures(key); arr.push(Date.now()); loginFailures.set(key, arr); }
+        if (loginFailures.size > 10000) for (const [k, v] of loginFailures) if (!v.some(t => Date.now() - t < 3600000)) loginFailures.delete(k);
+      } else loginFailures.delete(pairKey);
+      if (!r.error && r.token) { const sc = sessionCookies(req, r.token); const { token: _t, ...pub } = r; json(200, { ...pub, csrfToken: sc.csrf, sessionMode: 'httponly-cookie' }, { 'set-cookie': sc.headers }); } else json(r.error ? 401 : 200, r); return true;
     }
     if (p === '/api/auth/session-exchange' && req.method === 'POST') {
       const c = authContext(req); if (!c) { json(401, { error: 'Sessione non valida: accedi di nuovo.' }); return true; }
@@ -1642,6 +1660,8 @@ async function handle(req, res, u) {
       u.salt = crypto.randomBytes(16).toString('hex'); u.pwHash = hashPw(pw, u.salt);
       u.emailVerified = true; // chi apre il link dalla casella dimostra di controllarla
       delete u.resetTokenHash; delete u.resetTokenExp;
+      const emailKey = 'email:' + crypto.createHash('sha256').update(norm(u.email)).digest('hex');
+      for (const key of [...loginFailures.keys()]) if (key === emailKey || key.startsWith(emailKey + ':')) loginFailures.delete(key);
       Object.keys(store.sessions).forEach(t => { if (store.sessions[t].userId === u.id) delete store.sessions[t]; });
       save(); json(200, { ok: true, message: 'Password reimpostata: accedi con la nuova password.' }); return true;
     }

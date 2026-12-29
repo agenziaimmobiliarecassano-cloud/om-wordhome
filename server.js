@@ -3,7 +3,8 @@ const cspFor=nonce=>"default-src 'self'; base-uri 'self'; object-src 'none'; fra
 const SEC_HEADERS={'x-content-type-options':'nosniff','x-frame-options':'SAMEORIGIN','referrer-policy':'strict-origin-when-cross-origin','permissions-policy':'camera=(), microphone=(), geolocation=(self)','cross-origin-opener-policy':'same-origin','content-security-policy':cspFor('')};
 const secH=(req,nonce)=>({...SEC_HEADERS,'content-security-policy':cspFor(nonce||''),...(req&&req.headers['x-forwarded-proto']==='https'?{'strict-transport-security':'max-age=31536000; includeSubDomains'}:{})});
 const capMap=(m,max=300)=>{while(m.size>max)m.delete(m.keys().next().value)};
-const searchHits=new Map(); const searchRateLimited=req=>{const ip=String(req.headers['x-forwarded-for']||req.socket.remoteAddress||'').split(',')[0].trim();const now=Date.now();const a=(searchHits.get(ip)||[]).filter(t=>now-t<60000);a.push(now);searchHits.set(ip,a);capMap(searchHits,2000);return a.length>120};
+const {rateLimitIp}=require('./client-ip');
+const searchHits=new Map(); const searchRateLimited=req=>{const ip=rateLimitIp(req);const now=Date.now();const a=(searchHits.get(ip)||[]).filter(t=>now-t<60000);a.push(now);searchHits.set(ip,a);capMap(searchHits,2000);return a.length>120};
 const AI=require('./ai.js');
 const APP=require('./app.js');
 const LANDING=require('./landing-strutture');
@@ -1887,7 +1888,7 @@ const omRate=new Map();
 const server=http.createServer(async(req,res)=>{
  const u=new URL(req.url,'http://x');
  const json=(code,obj)=>{const body=JSON.stringify(obj);const gz=/gzip/.test(req.headers['accept-encoding']||'')&&body.length>1024;res.writeHead(code,{'content-type':'application/json','cache-control':(u.pathname==='/api/health'||u.pathname==='/api/stays'||u.pathname.startsWith('/api/admin/'))?'private,no-store':'public,max-age=300',...secH(req),...(gz?{'content-encoding':'gzip',vary:'accept-encoding'}:{})});res.end(gz?zlib.gzipSync(body):body)};
- const omIp=String(req.headers['x-forwarded-for']||req.socket.remoteAddress||'').split(',')[0].trim();const omNow=Date.now();const omSensitive=/^\/api\/(auth|contact|register|login)/.test(u.pathname);const omLimit=omSensitive?60:600;const omKey=omIp+':'+(omSensitive?'s':'g');let omBucket=omRate.get(omKey);if(!omBucket||omNow-omBucket.t>60000){omBucket={t:omNow,n:0};omRate.set(omKey,omBucket)}omBucket.n++;if(omRate.size>5000){for(const [k,v] of omRate)if(omNow-v.t>60000)omRate.delete(k)}if(omBucket.n>omLimit){res.writeHead(429,{'content-type':'text/plain; charset=utf-8','retry-after':'60','cache-control':'private,no-store',...secH(req)});res.end('too many requests');return}
+ const omIp=rateLimitIp(req);const omNow=Date.now();const omSensitive=/^\/api\/(auth|contact|register|login)/.test(u.pathname);const omLimit=omSensitive?60:600;const omKey=omIp+':'+(omSensitive?'s':'g');let omBucket=omRate.get(omKey);if(!omBucket||omNow-omBucket.t>60000){omBucket={t:omNow,n:0};omRate.set(omKey,omBucket)}omBucket.n++;if(omRate.size>5000){for(const [k,v] of omRate)if(omNow-v.t>60000)omRate.delete(k)}if(omBucket.n>omLimit){res.writeHead(429,{'content-type':'text/plain; charset=utf-8','retry-after':'60','cache-control':'private,no-store',...secH(req)});res.end('too many requests');return}
  if(!omReady){ // porta gia legata: Render vede l'istanza, health 503 finche store non e pronto
   if(u.pathname==='/api/health'){res.writeHead(503,{'content-type':'text/plain; charset=utf-8','cache-control':'private,no-store',...secH(req)});res.end('starting')}
   else json(503,{error:'OM in avvio, riprova tra pochi secondi.',starting:true});
