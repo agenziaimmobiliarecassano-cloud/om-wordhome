@@ -12,6 +12,7 @@ const M14 = require('./macro14-core');
 const MASTER = require('./master-assoluto-core'); // Master Assoluto staging: filtri/geografia dichiarati
 const GEO = require('./geo'); // Geolocalizzazione B&B: Photon/OpenStreetMap, budget zero
 const { clientIp, rateLimitIp } = require('./client-ip');
+const AVVISI = require('./avvisi-core'); // avvisi immobiliari: ricerche salvate, ribassi, coda notifiche
 
 const norm = s => (s || '').toString().toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/\s+/g, ' ').trim();
 const str = (v, max) => (v == null ? '' : String(v)).trim().slice(0, max || 300);
@@ -483,7 +484,7 @@ async function sendResetEmail(u) {
   return sendEmail(u.email, t.resetSubject, t.reset(u.name, publicBase() + '/?reset=' + raw));
 }
 
-function emptyStore() { return { _v: 0, users: [], sessions: {}, listings: [], profiles: [], notifications: [], bookings: [], serviceRequests: [], contacts: [], favorites: [], reviews: [], messages: [], myHomes: [], reportLog: [], visits: [], teamInvites: [], events: [], blockedUsers: [], hostTaskState: [], professionals: [], marketListings: [], marketOrders: [], quoteRequests: [], onboardingDrafts: [], bbExpenses: [], structureOptIns: [], analytics: { days: {} } }; }
+function emptyStore() { return { _v: 0, users: [], sessions: {}, listings: [], profiles: [], notifications: [], bookings: [], serviceRequests: [], contacts: [], favorites: [], reviews: [], messages: [], myHomes: [], reportLog: [], visits: [], teamInvites: [], events: [], blockedUsers: [], hostTaskState: [], professionals: [], marketListings: [], marketOrders: [], quoteRequests: [], onboardingDrafts: [], bbExpenses: [], structureOptIns: [], notificationQueue: [], alertEvents: [], analytics: { days: {} } }; }
 let store = emptyStore();
 const DATA_FILE = process.env.OM_DATA_FILE || '';
 if (DATA_FILE) { try { store = Object.assign(emptyStore(), JSON.parse(fs.readFileSync(DATA_FILE, 'utf8'))); } catch (e) { /* primo avvio */ } }
@@ -680,7 +681,7 @@ async function init() {
 
 // ---------- account ----------
 function hashPw(pw, salt) { return crypto.scryptSync(pw, salt, 64).toString('hex'); }
-function publicUser(u) { return { id: u.id, name: u.name, email: u.email, role: u.role, roles: Array.isArray(u.roles)&&u.roles.length?u.roles:[u.role], phone: u.phone || '', agencyName: u.agencyName || '', lang: pickLang(u.lang), createdAt: u.createdAt, consent: u.consent || null, emailVerified: u.emailVerified !== false, phoneVerified: u.phoneVerified === true, verified: u.emailVerified !== false && u.phoneVerified === true, emailConfigured: emailConfig().configured }; }
+function publicUser(u) { return { id: u.id, name: u.name, email: u.email, role: u.role, roles: Array.isArray(u.roles)&&u.roles.length?u.roles:[u.role], phone: u.phone || '', agencyName: u.agencyName || '', lang: pickLang(u.lang), createdAt: u.createdAt, consent: u.consent || null, emailVerified: u.emailVerified !== false, phoneVerified: u.phoneVerified === true, verified: u.emailVerified !== false && u.phoneVerified === true, emailConfigured: emailConfig().configured, notificationPrefs: AVVISI.sanitizePrefs(null, u.notificationPrefs) }; }
 const weakPassword=pw=>/^(password|12345678|qwerty123|omwordhome|letmein123)$/i.test(String(pw||''));
 async function register(b) {
   const name = str(b.name, 80), email = norm(b.email), pw = String(b.password || '');
@@ -946,99 +947,80 @@ function validateListing(b, user) {
   return { listing: L };
 }
 
-// ---------- scheda ricerca + match ----------
-function validateProfile(b, user) {
-  const P = {
-    id: id('ric'), userId: user.id,
-    operation: OPS.includes(b.operation) ? b.operation : 'vendita',
-    city: str(b.city, 80), zone: str(b.zone, 80), country: str(b.country, 60),
-    type: str(b.type, 40), budgetMax: moneyNum(b.budgetMax, 1, 1e10), budgetMin: moneyNum(b.budgetMin, 1, 1e10),
-    roomsMin: int(b.roomsMin, 1, 100), sqmMin: int(b.sqmMin, 5, 100000), bathroomsMin: int(b.bathroomsMin, 1, 100),
-    freeText: str(b.freeText, 500), frequency: ['subito', 'giornaliera', 'settimanale'].includes(b.frequency) ? b.frequency : 'subito',
-    features: Array.isArray(b.features) ? b.features.map(f => str(f, 40)).filter(Boolean).slice(0, 20) : [],
-    channel: ['app', 'email', 'whatsapp'].includes(b.channel) ? b.channel : 'app',
-    active: true, createdAt: now(), lastAlertAt: null, pendingAlerts: 0,
-  };
-  if (!P.city) return { error: 'Nella scheda ricerca indica almeno la città.' };
-  if (b.consent !== true) return { error: 'Serve il consenso per ricevere gli avvisi.' };
-  return { profile: P };
-}
-function matchReasons(P, L) {
-  if (P.operation !== L.operation) return null;
-  if (norm(P.city) !== norm(L.city)) return null;
-  const r = ['città ' + L.city];
-  if (P.zone) { if (!norm(L.zone).includes(norm(P.zone)) && !norm(L.address + ' ' + L.description).includes(norm(P.zone))) return null; r.push('zona ' + P.zone); }
-  if (P.type) {
-    const pStay = canonicalStayType(P.type), lStay = L.stayType || canonicalStayType(L.type);
-    if (L.operation === 'soggiorno' && pStay && lStay) { if (pStay !== lStay) return null; }
-    else if (norm(P.type) !== norm(L.type)) return null;
-  }
-  if (P.budgetMax && L.price > P.budgetMax) return null;
-  if (P.budgetMin && L.price < P.budgetMin) return null;
-  if (P.bathroomsMin && !(L.bathrooms >= P.bathroomsMin)) return null;
-  if (P.budgetMax) r.push('nel budget');
-  if (P.roomsMin && !(L.rooms >= P.roomsMin)) return null;
-  if (P.sqmMin && !(L.sqm >= P.sqmMin)) return null;
-  if (P.features.length) {
-    const hay = norm(L.title + ' ' + L.description + ' ' + L.features.join(' '));
-    const hit = P.features.filter(f => hay.includes(norm(f)));
-    if (!hit.length) return null;
-    r.push(hit.join(', '));
-  }
-  return r;
-}
+// ---------- scheda ricerca + match (avvisi-core) ----------
+function validateProfile(b, user) { return AVVISI.normalizeSavedSearch(b, user.id, id, now()); }
+function matchReasons(P, L) { return AVVISI.matchSavedSearch(P, L, canonicalStayType); }
 function alertDue(P, at) {
   if (!P || P.active === false) return false;
-  if (!P.lastAlertAt) return true;
-  const gap = (at || Date.now()) - Date.parse(P.lastAlertAt);
-  if (P.frequency === 'giornaliera') return gap >= 86400000;
-  if (P.frequency === 'settimanale') return gap >= 7 * 86400000;
-  return true;
+  return true; // in-app immediata sempre; frequenza/riepilogo regola solo l'email in coda
+}
+let alertQueueRunning = false;
+function processAlertQueue() {
+  if (alertQueueRunning) return Promise.resolve(null);
+  alertQueueRunning = true;
+  return AVVISI.processQueue(store, { nowMs: Date.now(), send: (to, subject, text) => sendEmail(to, subject, text) })
+    .then(r => { alertQueueRunning = false; save(); return r; })
+    .catch(() => { alertQueueRunning = false; return null; });
 }
 function notify(userId, kind, title, message, listingId, channel, extra) {
+  extra = extra || {};
   const u = store.users.find(x => x.id === userId);
+  if (!u) return null;
+  const prefs = AVVISI.sanitizePrefs(null, u.notificationPrefs);
+  const prefKey = AVVISI.KIND_PREF[kind];
+  const pref = prefKey ? prefs[prefKey] : null;
+  const evtId = extra.eventId || AVVISI.eventId([userId, kind, listingId || '', extra.profileId || '', extra.messageId || '', title]);
+  if (extra.eventId && !AVVISI.recordEvent(store, evtId, { userId, kind, listingId: listingId || '' }, now())) return null; // dedupe evento
+  const wantEmail = channel === 'email' || (pref && pref.email === true);
+  if (pref && pref.inApp === false && !extra.forceInApp && !wantEmail) return null; // preferenza utente: nessun avviso
+  const inApp = !(pref && pref.inApp === false && !extra.forceInApp);
   const n = {
     id: id('not'), userId, kind, title, message, listingId: listingId || '',
-    profileId: (extra && extra.profileId) || '', priceAtAlert: (extra && extra.priceAtAlert) || null,
+    profileId: extra.profileId || '', priceAtAlert: extra.priceAtAlert || null,
+    conversationId: extra.conversationId || '', messageId: extra.messageId || '',
+    link: extra.link || (listingId ? '/annuncio/' + listingId : '/#account'),
+    eventId: evtId,
     channel: channel || 'app', read: false, createdAt: now(),
     delivery: 'in-app',
-    mailLink: u ? 'mailto:' + u.email + '?subject=' + encodeURIComponent(title) + '&body=' + encodeURIComponent(message) : '',
-    waLink: u && u.phone ? 'https://wa.me/' + u.phone.replace(/[^0-9]/g, '') + '?text=' + encodeURIComponent(title + ' — ' + message) : '',
   };
-  if (channel === 'email') {
-    if (!emailConfig().configured) n.delivery = 'email non attiva: avviso solo in-app, nessuna email inviata';
-    else if (u) {
-      n.delivery = 'email in invio da ' + EMAIL_FROM;
-      sendEmail(u.email, title, message + '\n\nApri OM: ' + publicBase() + '/#account').then(r => {
-        n.delivery = r.sent ? 'email inviata da ' + EMAIL_FROM : 'email non riuscita: avviso in-app disponibile';
-        save();
-      }).catch(() => { n.delivery = 'email non riuscita: avviso in-app disponibile'; save(); });
-    }
-  } else if (channel === 'whatsapp') {
+  if (channel === 'whatsapp') {
     n.delivery = 'WhatsApp automatico non attivo: avviso solo in-app, nessun messaggio inviato';
+  } else if (wantEmail) {
+    const digestMs = AVVISI.freqMs(extra.frequency || prefs.digest);
+    const deliverAfterMs = extra.deliverAfterMs || (digestMs ? Date.now() + digestMs : Date.now());
+    const q = AVVISI.enqueueEmail(store, { eventId: evtId, userId, to: u.email, subject: title,
+      text: message + '\n\nApri OMHOME.IT: ' + publicBase() + n.link, kind, notificationId: n.id, deliverAfterMs }, Date.now());
+    n.delivery = q.created
+      ? (digestMs ? 'in-app subito; email nel riepilogo ' + (extra.frequency || prefs.digest) : 'in-app; email in coda da ' + EMAIL_FROM)
+      : 'in-app; email gia in coda (dedupe)';
+    n.queueJobId = q.job.id;
   }
-  store.notifications.unshift(n);
+  if (inApp) store.notifications.unshift(n);
+  if (wantEmail && channel !== 'whatsapp') processAlertQueue();
   return n;
 }
 function alertForProfile(P, L, reasons) {
-  // Dedupe per scheda+annuncio: stesso prezzo = nessun doppione;
-  // prezzo sceso rispetto all'ultimo avviso = nuovo avviso calo prezzo.
+  if (P.userId === L.ownerId) return 0; // anti-loop: mai avvisare l'inserzionista
   const prev = store.notifications.filter(n => n.userId === P.userId && n.profileId === P.id && n.listingId === L.id && /^match/.test(n.kind));
+  const drop = AVVISI.priceDropOf(L);
   const lastPrice = prev.length ? prev[0].priceAtAlert : null;
-  const priceDrop = prev.length && lastPrice && L.price < lastPrice;
-  if (prev.length && !priceDrop) return 0;
-  if (!alertDue(P)) { P.pendingAlerts = (P.pendingAlerts || 0) + 1; return 0; }
-  const pending = P.pendingAlerts || 0;
-  P.pendingAlerts = 0; P.lastAlertAt = now();
-  notify(P.userId, priceDrop ? 'match-price-drop' : 'match',
-    (priceDrop ? 'Prezzo sceso su OM: ' : 'Nuovo immobile per te su OM: ') + L.title,
-    L.city + (L.zone ? ' · ' + L.zone : '') + ' · ' + L.currency + ' ' + L.price.toLocaleString('it-IT') +
-    (priceDrop ? ' (prima ' + L.currency + ' ' + Number(lastPrice).toLocaleString('it-IT') + ')' : '') +
+  const isDrop = !!(prev.length && drop && L.price === drop.to && lastPrice && L.price < lastPrice);
+  const alerts = P.alerts || { newListings: true, priceDrops: true };
+  if (isDrop && alerts.priceDrops === false) return 0;
+  if (!isDrop && prev.length) return 0; // gia avvisato per questo annuncio (anche pre-patch)
+  if (!isDrop && alerts.newListings === false) return 0;
+  const evtId = isDrop
+    ? AVVISI.eventId([P.userId, 'match-price-drop', P.id, L.id, drop.from, drop.to])
+    : AVVISI.eventId([P.userId, 'match', P.id, L.id]);
+  P.lastAlertAt = now();
+  const n = notify(P.userId, isDrop ? 'match-price-drop' : 'match',
+    (isDrop ? 'Prezzo sceso su OMHOME.IT: ' : 'Nuovo immobile per te su OMHOME.IT: ') + L.title,
+    [L.zone, L.city, L.country].filter(Boolean).join(' · ') + ' · ' + L.currency + ' ' + Number(L.price).toLocaleString('it-IT') +
+    (isDrop ? ' (prima ' + L.currency + ' ' + Number(drop.from).toLocaleString('it-IT') + ')' : '') +
     (L.operation === 'soggiorno' ? '/notte' : '') + ' · Perché ti avvisiamo: ' + reasons.join(', ') +
-    (pending ? ' · Altri ' + pending + ' immobili compatibili in attesa dalla frequenza scelta.' : '') +
-    '. Apri OM, sezione Annunci OM.',
-    L.id, P.channel, { profileId: P.id, priceAtAlert: L.price });
-  return 1;
+    '. Apri la scheda annuncio su OMHOME.IT.',
+    L.id, P.channel, { profileId: P.id, priceAtAlert: L.price, eventId: evtId, frequency: P.frequency });
+  return n ? 1 : 0;
 }
 function runMatchesForListing(L) {
   if (!isLiveListing(L)) return 0;
@@ -1563,6 +1545,8 @@ function purgeRetention(at) {
   store.notifications = cutoff(store.notifications, RETENTION.notificationDays);
   store.reportLog = cutoff(store.reportLog, RETENTION.reportLogDays);
   store.events = cutoff(store.events, RETENTION.eventDays);
+  if (Array.isArray(store.alertEvents)) store.alertEvents = store.alertEvents.filter(e => t - Date.parse(e.at || '') < RETENTION.eventDays * 86400000);
+  if (Array.isArray(store.notificationQueue)) store.notificationQueue = store.notificationQueue.filter(j => j.status === 'queued' || j.status === 'retry' || t - Date.parse(j.createdAt || '') < 90 * 86400000);
   if (Array.isArray(store.structureOptIns)) {
     store.structureOptIns = store.structureOptIns.filter(x => {
       const created = Date.parse(x.createdAt || '');
@@ -1819,13 +1803,34 @@ async function handle(req, res, u) {
     }
     if (p === '/api/notifications' && req.method === 'GET') {
       const user = needAuth(); if (!user) return true;
+      processAlertQueue();
       const list = store.notifications.filter(n => n.userId === user.id);
-      json(200, { unread: list.filter(n => !n.read).length, notifications: list }); return true;
+      json(200, { unread: list.filter(n => !n.read).length,
+        notifications: list.slice(0, 200).map(n => AVVISI.publicNotification(n)),
+        prefs: AVVISI.sanitizePrefs(null, user.notificationPrefs) }); return true;
     }
     if (p === '/api/notifications/read' && req.method === 'POST') {
       const user = needAuth(); if (!user) return true;
       store.notifications.forEach(n => { if (n.userId === user.id) n.read = true; }); save();
-      json(200, { ok: true }); return true;
+      json(200, { ok: true, unread: 0 }); return true;
+    }
+    const notifOne = p.match(/^\/api\/notifications\/([\w-]+)(\/read)?$/);
+    if (notifOne && (req.method === 'DELETE' || (req.method === 'POST' && notifOne[2]))) {
+      const user = needAuth(); if (!user) return true;
+      const i = store.notifications.findIndex(n => n.id === notifOne[1] && n.userId === user.id);
+      if (i < 0) { json(404, { error: 'Notifica non trovata.' }); return true; }
+      if (req.method === 'DELETE') store.notifications.splice(i, 1);
+      else { store.notifications[i].read = true; store.notifications[i].readAt = now(); }
+      save();
+      json(200, { ok: true, unread: store.notifications.filter(n => n.userId === user.id && !n.read).length }); return true;
+    }
+    if (p === '/api/me/notification-prefs' && (req.method === 'GET' || req.method === 'PATCH')) {
+      const user = needAuth(); if (!user) return true;
+      if (req.method === 'PATCH') {
+        user.notificationPrefs = AVVISI.sanitizePrefs(await readBody(req), user.notificationPrefs);
+        save();
+      }
+      json(200, { prefs: AVVISI.sanitizePrefs(null, user.notificationPrefs) }); return true;
     }
     if (p === '/api/bookings' && req.method === 'POST') {
       if (rateLimited(req, 'booking', 30)) { json(429, { error: 'Troppe richieste in poco tempo.' }); return true; }
@@ -2006,6 +2011,8 @@ async function handle(req, res, u) {
       if (typeof b.active === 'boolean') store.profiles[i].active = b.active;
       if (['subito', 'giornaliera', 'settimanale'].includes(b.frequency)) store.profiles[i].frequency = b.frequency;
       if (['app', 'email', 'whatsapp'].includes(b.channel)) store.profiles[i].channel = b.channel;
+      if (typeof b.name === 'string') store.profiles[i].name = str(b.name, 80);
+      if (b.alerts && typeof b.alerts === 'object') store.profiles[i].alerts = { newListings: b.alerts.newListings !== false, priceDrops: b.alerts.priceDrops !== false };
       save(); json(200, { ok: true, profile: store.profiles[i] }); return true;
     }
     if (p === '/api/me/password' && req.method === 'POST') {
@@ -2025,6 +2032,8 @@ async function handle(req, res, u) {
       store.listings = store.listings.filter(x => x.ownerId !== user.id);
       store.profiles = store.profiles.filter(x => x.userId !== user.id);
       store.notifications = store.notifications.filter(x => x.userId !== user.id);
+      store.notificationQueue = (store.notificationQueue || []).filter(x => x.userId !== user.id);
+      store.alertEvents = (store.alertEvents || []).filter(x => x.userId !== user.id);
       store.favorites = (store.favorites || []).filter(x => x.userId !== user.id);
       store.reviews = (store.reviews || []).filter(x => x.guestId !== user.id);
       store.messages = (store.messages || []).filter(x => x.fromId !== user.id && x.toId !== user.id);
@@ -2178,7 +2187,7 @@ async function handle(req, res, u) {
       const m = { id: id('msg'), listingId: L.id, listingTitle: L.title, fromId: user.id, fromName: user.name, toId, replyToId: str(b.replyToId, 60), text, read: false, createdAt: now() };
       store.messages.unshift(m);
       logEvent('contatto', L, { messageId: m.id });
-      notify(toId, 'messaggio', 'Messaggio su OM per: ' + L.title, user.name + ': ' + text.slice(0, 200), L.id, 'email');
+      notify(toId, 'messaggio', 'Messaggio su OMHOME.IT per: ' + L.title, user.name + ': ' + text.slice(0, 200), L.id, 'app', { messageId: m.id, conversationId: L.id + '__' + user.id, link: '/#account', eventId: AVVISI.eventId([toId, 'messaggio', m.id]) });
       save(); json(201, { message: { id: m.id, listingId: m.listingId, createdAt: m.createdAt }, note: 'Messaggio inviato tramite OM: l’inserzionista lo vede nella sua area OM.' }); return true;
     }
     if (p === '/api/messages' && req.method === 'GET') {
@@ -2984,4 +2993,4 @@ async function handle(req, res, u) {
   return false;
 }
 
-module.exports = { GEO, M14, validDataMedia, stripImageMetadata, cleanImage, purgeRetention, PRIVACY_VERSION, TERMS_VERSION, RETENTION, authContext, csrfOk, isAdminReq, parseItalianAmount, PUBLISHER_TYPES, PUBLISHER_LABELS, LISTING_TTL_DAYS, MAX_PHOTOS, searchListings, similarListings, logEvent, isLiveListing, effectiveStatus, publishedAtOf, expiresAtOf, priceHistoryOf, floorNumberOf, energyClassOf, canonicalStayType, STAY_TYPES, STAY_TYPE_LABELS, publicListing, listingRating, teamAccess, publicVisit, publicInvite, TEAM_ROLES, parseIcsDates, parseCsv, parseXmlListings, QUICK_REPLIES, emailConfig, sendEmail, init, persistent: () => SB_ON && sbLoaded, persistenceError: () => sbError, handle, register, login, validateListing, validateProfile, matchReasons, runMatchesForListing, runMatchesForProfile, alertDue, createBooking, createServiceRequest, createContact, createStructureOptIn, confirmStructureOptIn, unsubscribeStructureOptIn, publicStructureOptIn, STRUCTURE_CONSENT_VERSION, EMAIL_TEMPLATES, pickLang, SERVICES, stayQuote, stayAvailable, CANCELLATION_POLICIES, REVIEW_CATEGORIES, REVIEW_CATEGORY_LABELS, BOOKING_PENDING_HOURS, cancellationPolicyOf, cancellationTerms, cancellationOutcome, stripeStatus, emailStatus, PROFESSIONAL_CATEGORIES: ['agenzia-immobiliare','agente-immobiliare','architetto','ingegnere','avvocato','commercialista','impresa-edile','artigiano','pulizie','fotografo','trasporti','consulente','altro'], MARKET_CATEGORIES: ['arredamento','elettrodomestici','materiali-edili','attrezzi','giardino','illuminazione','servizi-casa','altro'], storeDiagnostics, backupExport, recordAnalytics, recordAnalyticsEvent, ANALYTICS_EVENTS, analyticsReport, logStructured, flushSave, save, expirePendingBookings, bookingExpiresAt, isBlocked, publicReview, hostRevenue, hostTasks, dashboardSeries, funnelFrom, toCsv, _store: () => store, _reset: () => { store = emptyStore(); baseVersion = 0; saveConflict = null; lastSaveError = ''; }, _recentLogs: () => recentLogs };
+module.exports = { GEO, M14, validDataMedia, stripImageMetadata, cleanImage, purgeRetention, PRIVACY_VERSION, TERMS_VERSION, RETENTION, authContext, csrfOk, isAdminReq, parseItalianAmount, PUBLISHER_TYPES, PUBLISHER_LABELS, LISTING_TTL_DAYS, MAX_PHOTOS, searchListings, similarListings, logEvent, isLiveListing, effectiveStatus, publishedAtOf, expiresAtOf, priceHistoryOf, floorNumberOf, energyClassOf, canonicalStayType, STAY_TYPES, STAY_TYPE_LABELS, publicListing, listingRating, teamAccess, publicVisit, publicInvite, TEAM_ROLES, parseIcsDates, parseCsv, parseXmlListings, QUICK_REPLIES, emailConfig, sendEmail, init, persistent: () => SB_ON && sbLoaded, persistenceError: () => sbError, handle, register, login, validateListing, validateProfile, matchReasons, runMatchesForListing, runMatchesForProfile, alertDue, AVVISI, processAlertQueue, notify, createBooking, createServiceRequest, createContact, createStructureOptIn, confirmStructureOptIn, unsubscribeStructureOptIn, publicStructureOptIn, STRUCTURE_CONSENT_VERSION, EMAIL_TEMPLATES, pickLang, SERVICES, stayQuote, stayAvailable, CANCELLATION_POLICIES, REVIEW_CATEGORIES, REVIEW_CATEGORY_LABELS, BOOKING_PENDING_HOURS, cancellationPolicyOf, cancellationTerms, cancellationOutcome, stripeStatus, emailStatus, PROFESSIONAL_CATEGORIES: ['agenzia-immobiliare','agente-immobiliare','architetto','ingegnere','avvocato','commercialista','impresa-edile','artigiano','pulizie','fotografo','trasporti','consulente','altro'], MARKET_CATEGORIES: ['arredamento','elettrodomestici','materiali-edili','attrezzi','giardino','illuminazione','servizi-casa','altro'], storeDiagnostics, backupExport, recordAnalytics, recordAnalyticsEvent, ANALYTICS_EVENTS, analyticsReport, logStructured, flushSave, save, expirePendingBookings, bookingExpiresAt, isBlocked, publicReview, hostRevenue, hostTasks, dashboardSeries, funnelFrom, toCsv, _store: () => store, _reset: () => { store = emptyStore(); baseVersion = 0; saveConflict = null; lastSaveError = ''; }, _recentLogs: () => recentLogs };
