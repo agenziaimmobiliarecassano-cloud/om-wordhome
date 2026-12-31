@@ -738,24 +738,36 @@ section{scroll-margin-top:118px}@media(max-width:980px){section{scroll-margin-to
 <div id="omAccountBox"></div>
 <div id="omProfileBox" hidden>
 <h3>🔎 Scheda ricerca: cosa stai cercando?</h3>
-<p class="lead">Compilala una volta: i nuovi annunci OMHOME.IT corrispondenti vengono mostrati qui sotto; gli avvisi email automatici non sono ancora attivi.</p>
+<p class="lead">Compilala una volta: nuovi annunci e ribassi corrispondenti arrivano nel centro notifiche qui sotto. Email solo se la scegli: se il servizio email non è attivo, l’avviso resta in-app e te lo dichiariamo, nessun invio finto.</p>
 <form class="omform" id="omProfileForm">
 <div class="field"><label for="prOp">Cerco</label><select id="prOp"><option value="vendita">Comprare</option><option value="affitto">Affittare</option><option value="soggiorno">Soggiorno B&amp;B</option></select></div>
-<div class="field"><label for="prCity">Città</label><input id="prCity" list="cityList" placeholder="Milano" required></div>
+<div class="field"><label for="prName">Nome ricerca (facoltativo)</label><input id="prName" placeholder="Casa a Molfetta"></div><div class="field"><label for="prCity">Città</label><input id="prCity" list="cityList" placeholder="Milano"></div><div class="field"><label for="prCountry">Paese</label><input id="prCountry" placeholder="Italia"></div>
 <div class="field"><label for="prZone">Zona (facoltativa)</label><input id="prZone" placeholder="Navigli"></div>
 <div class="field"><label for="prType">Tipo</label><select id="prType"><option value="">Tutti</option><option>Appartamento</option><option>Villa</option><option>Attico</option><option>Commerciale</option><option>Industriale</option><option>Lusso</option></select></div>
 <div class="field"><label for="prBudgetMin">Budget min €</label><input id="prBudgetMin" inputmode="numeric" placeholder="100000"></div><div class="field"><label for="prBudget">Budget max €</label><input id="prBudget" inputmode="numeric" placeholder="300000"></div>
 <div class="field"><label for="prRooms">Vani min</label><input id="prRooms" inputmode="numeric" placeholder="3"></div>
-<div class="field"><label for="prSqm">Mq min</label><input id="prSqm" inputmode="numeric" placeholder="80"></div><div class="field"><label for="prBaths">Bagni min</label><input id="prBaths" inputmode="numeric" placeholder="2"></div><div class="field"><label for="prFreq">Frequenza desiderata (avvisi email non ancora attivi)</label><select id="prFreq"><option value="subito">Subito</option><option value="giornaliera">Giornaliera</option><option value="settimanale">Settimanale</option></select></div><div class="field full"><label for="prFree">Descrivi la casa ideale (AI OMHOME.IT la usa per gli avvisi)</label><input id="prFree" placeholder="Trilocale luminoso vicino al mare, terrazzo, ascensore…"></div>
+<div class="field"><label for="prSqm">Mq min</label><input id="prSqm" inputmode="numeric" placeholder="80"></div><div class="field"><label for="prSqmMax">Mq max</label><input id="prSqmMax" inputmode="numeric" placeholder="150"></div><div class="field"><label for="prRoomsMax">Vani max</label><input id="prRoomsMax" inputmode="numeric" placeholder="6"></div><div class="field"><label for="prBaths">Bagni min</label><input id="prBaths" inputmode="numeric" placeholder="2"></div><div class="field"><label for="prFreq">Frequenza desiderata (avvisi email non ancora attivi)</label><select id="prFreq"><option value="subito">Subito</option><option value="giornaliera">Giornaliera</option><option value="settimanale">Settimanale</option></select></div><div class="field full"><label for="prFree">Descrivi la casa ideale (AI OMHOME.IT la usa per gli avvisi)</label><input id="prFree" placeholder="Trilocale luminoso vicino al mare, terrazzo, ascensore…"></div>
 <div class="field"><label for="prChannel">Canale desiderato (avvisi email non ancora attivi)</label><select id="prChannel"><option value="app">Notifica su OMHOME.IT</option><option value="email">Email</option><option value="whatsapp">WhatsApp</option></select></div>
 <div class="field full"><label for="prFeatures">Caratteristiche (separate da virgola)</label><input id="prFeatures" placeholder="terrazzo, ascensore, vista mare"></div>
-<label class="check full"><input type="checkbox" id="prConsent" required> Acconsento a ricevere avvisi sugli immobili che corrispondono alla mia scheda quando il servizio avvisi sarà attivo.</label>
+<label class="check"><input type="checkbox" id="prAlertNew" checked> Avvisami per i nuovi annunci</label><label class="check"><input type="checkbox" id="prAlertDrop" checked> Avvisami per i ribassi di prezzo</label><label class="check full"><input type="checkbox" id="prConsent" required> Acconsento a ricevere avvisi sugli immobili che corrispondono alla mia ricerca salvata (notifiche in-app ed email solo se scelta).</label>
 <button class="go full" type="submit" style="padding:15px">Salva scheda</button>
 <div class="full" id="omProfileOut" aria-live="polite"></div>
 </form>
-<h3>🔔 Le tue notifiche <span class="badge" id="omNotifBadge"></span></h3>
+<h3 id="omNotifTitle">🔔 Centro notifiche <span class="badge" id="omNotifBadge"></span></h3>
 <div id="omNotifications"><p class="lead">Nessuna notifica per ora.</p></div>
 <button class="btn" id="omNotifRead" type="button" style="background:#111111">Segna tutte come lette</button>
+<h3>⚙️ Preferenze avvisi</h3>
+<form class="omform" id="omPrefsForm">
+<label class="check"><input type="checkbox" id="pfNewApp" checked> Nuovi annunci in-app</label>
+<label class="check"><input type="checkbox" id="pfNewEmail"> Nuovi annunci via email</label>
+<label class="check"><input type="checkbox" id="pfDropApp" checked> Ribassi prezzo in-app</label>
+<label class="check"><input type="checkbox" id="pfDropEmail"> Ribassi prezzo via email</label>
+<label class="check"><input type="checkbox" id="pfMsgApp" checked> Risposte messaggi in-app</label>
+<label class="check"><input type="checkbox" id="pfMsgEmail" checked> Risposte messaggi via email</label>
+<div class="field"><label for="pfDigest">Riepilogo email</label><select id="pfDigest"><option value="subito">Subito</option><option value="giornaliera">Giornaliero</option><option value="settimanale">Settimanale</option></select></div>
+<button class="go full" type="submit" style="padding:15px">Salva preferenze avvisi</button>
+<div class="full" id="omPrefsOut" aria-live="polite"></div>
+</form>
 <div id="omMyBox"></div>
 </div></section>
 
@@ -1218,7 +1230,7 @@ document.getElementById('invForm').addEventListener('submit',async e=>{e.prevent
  window.omSaveSearch=function(){var out=document.getElementById('omSaveSearchOut');var q=window.OMSEARCH||{};var token='';try{token=localStorage.getItem('omSession')==='1'?'cookie':''}catch(e){}
   if(!token){if(out)out.textContent='Accedi o crea account per salvare la ricerca e ricevere avvisi.';if(window.omOpenAuth)window.omOpenAuth('register');return}
   if(out)out.textContent='Salvo ricerca…';
-  fetch('/api/search-profiles',{method:'POST',credentials:'same-origin',headers:{'content-type':'application/json','x-om-csrf':((document.cookie.match(/(?:^|; )om_csrf=([^;]*)/)||[])[1]||sessionStorage.getItem('omCsrf')||'')},body:JSON.stringify({operation:q.mode==='rent'?'affitto':'vendita',city:q.city||window.OMCITY||'',zone:q.zone||'',country:q.country||'',type:q.type||'',budgetMax:q.budget||'',roomsMin:q.vani||'',sqmMin:q.mq||'',frequency:'subito',channel:'app',consent:true})})
+  fetch('/api/search-profiles',{method:'POST',credentials:'same-origin',headers:{'content-type':'application/json','x-om-csrf':((document.cookie.match(/(?:^|; )om_csrf=([^;]*)/)||[])[1]||sessionStorage.getItem('omCsrf')||'')},body:JSON.stringify({operation:q.mode==='rent'?'affitto':'vendita',city:q.city||window.OMCITY||'',zone:q.zone||'',country:q.country||'',type:q.type||'',budgetMax:(document.getElementById('omPriceMax')||{}).value||q.budget||'',budgetMin:(document.getElementById('omPriceMin')||{}).value||'',roomsMin:(document.getElementById('omRoomsMin')||{}).value||q.vani||'',roomsMax:(document.getElementById('omRoomsMax')||{}).value||'',sqmMin:(document.getElementById('omSqmMin')||{}).value||q.mq||'',sqmMax:(document.getElementById('omSqmMax')||{}).value||'',frequency:'subito',channel:'app',consent:true})})
    .then(function(r){return r.json().then(function(j){if(!r.ok)throw new Error(j.error||'Salvataggio non riuscito');return j})})
    .then(function(j){if(out)out.textContent='Ricerca salvata: la trovi in Area personale → Le mie ricerche. Avvisi immediati su OMHOME.'})
    .catch(function(e){if(out)out.textContent=e.message})};

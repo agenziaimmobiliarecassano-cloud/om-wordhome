@@ -478,12 +478,29 @@
     if (!token) return;
     try {
       const d = await api('/api/notifications');
-      $('omNotifBadge').textContent = d.unread ? d.unread + ' nuove' : '';
+      $('omNotifBadge').textContent = d.unread ? d.unread + ' non lette' : '';
+      let bell = document.getElementById('omBellBadge');
+      if (!bell) {
+        const host = document.querySelector('.authBtns');
+        if (host) { bell = document.createElement('a'); bell.id = 'omBellBadge'; bell.href = '#account'; bell.className = 'authBtn'; bell.setAttribute('aria-label', 'Notifiche'); host.appendChild(bell); }
+      }
+      if (bell) bell.textContent = '🔔' + (d.unread ? ' ' + d.unread : '');
       $('omNotifications').innerHTML = d.notifications.length ? d.notifications.map(n =>
-        '<div class="notif' + (n.read ? ' read' : '') + '"><b>' + esc(n.title) + '</b><br>' + esc(n.message) +
-        '<br><small>' + new Date(n.createdAt).toLocaleString('it-IT') + ' · ' + esc(n.delivery) + '</small> ' +
-        '<a href="#annunci-om"><b>Vedi annuncio</b></a></div>').join('')
-        : '<p class="lead">Nessuna notifica per ora: compila la scheda ricerca e OM ti avvisa a ogni nuovo immobile adatto.</p>';
+        '<div class="notif' + (n.read ? ' read' : '') + '"><b>' + esc(n.title) + '</b>' + (n.read ? '' : ' <span class="badge">nuova</span>') + '<br>' + esc(n.message) +
+        '<br><small>' + new Date(n.createdAt).toLocaleString('it-IT') + ' · ' + esc(n.delivery || 'in-app') + '</small><br>' +
+        '<a href="' + esc(n.link || '#account') + '"><b>' + (n.conversationId ? 'Apri conversazione' : 'Vedi scheda') + '</b></a> ' +
+        (n.read ? '' : '<button class="btn" type="button" data-notif-read="' + esc(n.id) + '">Segna letta</button> ') +
+        '<button class="btn" type="button" data-notif-del="' + esc(n.id) + '">Elimina</button></div>').join('')
+        : '<p class="lead">Nessuna notifica per ora: salva una ricerca e OMHOME.IT ti avvisa a ogni nuovo immobile o ribasso adatto.</p>';
+      document.querySelectorAll('[data-notif-read]').forEach(b => b.onclick = async () => { await api('/api/notifications/' + b.dataset.notifRead + '/read', { method: 'POST' }); loadNotifications(); });
+      document.querySelectorAll('[data-notif-del]').forEach(b => b.onclick = async () => { await api('/api/notifications/' + b.dataset.notifDel, { method: 'DELETE' }); loadNotifications(); });
+      if (d.prefs) {
+        const set = (id2, v) => { const e = $(id2); if (e) e.checked = !!v; };
+        set('pfNewApp', d.prefs.newListings.inApp); set('pfNewEmail', d.prefs.newListings.email);
+        set('pfDropApp', d.prefs.priceDrops.inApp); set('pfDropEmail', d.prefs.priceDrops.email);
+        set('pfMsgApp', d.prefs.messageReplies.inApp); set('pfMsgEmail', d.prefs.messageReplies.email);
+        if ($('pfDigest')) $('pfDigest').value = d.prefs.digest || 'subito';
+      }
     } catch (e) { if (/Accedi/.test(e.message)) setAuth('', null); }
   }
   // MASTER360 P4-6 UI: serie 30gg, funnel, thread chat, calendario host.
@@ -931,9 +948,9 @@
     const out = $('omProfileOut'); out.textContent = 'Salvo la scheda e cerco subito gli immobili adatti…';
     try {
       const r = await api('/api/search-profiles', { method: 'POST', body: {
-        operation: $('prOp').value, city: $('prCity').value, zone: $('prZone').value, type: $('prType').value,
+        operation: $('prOp').value, name: $('prName') ? $('prName').value : '', city: $('prCity').value, country: $('prCountry') ? $('prCountry').value : '', zone: $('prZone').value, type: $('prType').value,
         budgetMax: $('prBudget').value, budgetMin: $('prBudgetMin') ? $('prBudgetMin').value : '', roomsMin: $('prRooms').value, sqmMin: $('prSqm').value,
-        bathroomsMin: $('prBaths') ? $('prBaths').value : '', freeText: $('prFree') ? $('prFree').value : '', frequency: $('prFreq') ? $('prFreq').value : 'subito',
+        bathroomsMin: $('prBaths') ? $('prBaths').value : '', sqmMax: $('prSqmMax') ? $('prSqmMax').value : '', roomsMax: $('prRoomsMax') ? $('prRoomsMax').value : '', alerts: { newListings: !$('prAlertNew') || $('prAlertNew').checked, priceDrops: !$('prAlertDrop') || $('prAlertDrop').checked }, freeText: $('prFree') ? $('prFree').value : '', frequency: $('prFreq') ? $('prFreq').value : 'subito',
         features: $('prFeatures').value.split(',').map(s => s.trim()).filter(Boolean),
         channel: $('prChannel').value, consent: $('prConsent').checked } });
       out.innerHTML = '<b>Scheda attiva.</b> Immobili già su OM adatti a te: <b>' + r.matchesFound + '</b> (vedi notifiche). ' +
@@ -942,6 +959,18 @@
           $('prChannel').value === 'whatsapp' ? '; WhatsApp automatico non attivo: avviso in-app, nessun messaggio fingendo l’invio.' : '.');
       loadNotifications(); loadMy();
     } catch (err) { out.textContent = err.message; }
+  };
+  const prefsForm = $('omPrefsForm');
+  if (prefsForm) prefsForm.onsubmit = async e => {
+    e.preventDefault();
+    try {
+      await api('/api/me/notification-prefs', { method: 'PATCH', body: {
+        newListings: { inApp: $('pfNewApp').checked, email: $('pfNewEmail').checked },
+        priceDrops: { inApp: $('pfDropApp').checked, email: $('pfDropEmail').checked },
+        messageReplies: { inApp: $('pfMsgApp').checked, email: $('pfMsgEmail').checked },
+        digest: $('pfDigest').value } });
+      $('omPrefsOut').innerHTML = '<b>Preferenze avvisi salvate.</b>';
+    } catch (err) { $('omPrefsOut').textContent = err.message; }
   };
   const nr = $('omNotifRead');
   if (nr) nr.onclick = async () => { await api('/api/notifications/read', { method: 'POST' }); loadNotifications(); };
