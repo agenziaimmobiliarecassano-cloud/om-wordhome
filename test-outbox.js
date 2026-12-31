@@ -1,0 +1,34 @@
+'use strict';
+/* Test offline outbox-core: nessun invio, nessuna rete, segreto finto locale. */
+const O = require('./outbox-core');
+let n = 0;
+const ok = (name, cond) => { n++; if (!cond) { console.error('FAIL', name); process.exit(1); } console.log('PASS', name); };
+const now = 1798761600000; // 2027-01-01T00:00:00Z
+const secret = 'test-only-not-a-real-secret';
+const sig = O.sign(secret, now, 'GET', '/api/internal/outbox', '');
+ok('HMAC verify ok', O.verify(secret, now, 'GET', '/api/internal/outbox', '', sig, now + 1000));
+ok('HMAC firma errata rifiutata', !O.verify(secret, now, 'GET', '/api/internal/outbox', '', '0'.repeat(64), now));
+ok('HMAC replay vecchio rifiutato', !O.verify(secret, now, 'GET', '/api/internal/outbox', '', sig, now + O.MAX_AGE_MS + 1));
+ok('HMAC path diverso rifiutato', !O.verify(secret, now, 'GET', '/api/internal/altro', '', sig, now));
+ok('HMAC senza segreto rifiutato', !O.verify('', now, 'GET', '/api/internal/outbox', '', sig, now));
+const ev = { eventId: 'evt-0001', type: 'ribasso', email: 'User@Example.it', consent: true, listingId: 'ann_1', title: 'Ribasso', url: 'https://omhome.it/annuncio/ann_1', createdAt: now, body: 'NON deve passare', phone: '123' };
+let r = O.enqueue([], ev, now);
+ok('enqueue valido + whitelist (no body/phone)', r.added && !('body' in r.event) && !('phone' in r.event) && r.event.email === 'user@example.it');
+r = O.enqueue(r.list, ev, now);
+ok('dedupe eventId', !r.added && r.reason === 'duplicate' && r.list.length === 1);
+ok('ribasso senza consenso rifiutato', !O.enqueue([], Object.assign({}, ev, { eventId: 'evt-0002', consent: false }), now).added);
+ok('risposta transazionale senza consenso marketing ok', O.enqueue([], { eventId: 'evt-0003', type: 'risposta', email: 'a@b.it', conversationId: 'c1', createdAt: now }, now).added);
+ok('anti-loop info@omhome.it', !O.enqueue([], Object.assign({}, ev, { eventId: 'evt-0004', email: 'info@omhome.it' }), now).added);
+ok('tipo promo rifiutato', !O.enqueue([], Object.assign({}, ev, { eventId: 'evt-0005', type: 'promo' }), now).added);
+ok('url esterno sostituito', O.sanitizeEvent(Object.assign({}, ev, { url: 'https://evil.example/x' }), now).url === 'https://omhome.it/#account');
+let list = r.list;
+ok('poll pending', O.poll(list, 20, now).length === 1);
+const a1 = O.ack(list, ['evt-0001']); list = a1.list;
+const a2 = O.ack(list, ['evt-0001']);
+ok('ack idempotente', a1.changed === 1 && a2.changed === 0 && O.poll(list, 20, now).length === 0);
+let l2 = O.enqueue([], Object.assign({}, ev, { eventId: 'evt-0006' }), now).list;
+for (let i = 0; i < O.MAX_ATTEMPTS; i++) l2 = O.fail(l2, 'evt-0006');
+ok('retry tetto -> dead', l2[0].status === 'dead' && O.poll(l2, 20, now).length === 0);
+ok('prune rimuove acked/dead/scaduti', O.prune(list.concat(l2), now).length === 0);
+ok('evento scaduto rifiutato', !O.enqueue([], Object.assign({}, ev, { eventId: 'evt-0007', createdAt: now - O.EVENT_TTL_MS - 1 }), now).added);
+console.log('TUTTI I TEST PASS (' + n + ')');
