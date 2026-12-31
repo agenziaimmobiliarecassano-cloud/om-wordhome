@@ -41,8 +41,8 @@
   // ---------- account ----------
   function renderHeaderAuth() {
     const b1 = $('btnCreaAccount'), b2 = $('btnAccedi'); if (!b1 || !b2) return;
-    if (user && token) { b1.textContent = '👤 ' + String(user.name || 'Account').split(' ')[0]; b1.onclick = () => { location.hash = '#account'; }; b2.textContent = 'Esci'; b2.onclick = async () => { try { await api('/api/auth/logout', { method: 'POST' }); } catch (e) {} setAuth('', null); }; }
-    else { b1.textContent = 'Crea account'; b1.onclick = () => openAuth('register'); b2.textContent = 'Accedi'; b2.onclick = () => openAuth('login'); }
+    if (user && token) { b1.removeAttribute('data-om-action'); b1.removeAttribute('data-om-arg'); b2.removeAttribute('data-om-action'); b2.removeAttribute('data-om-arg'); b1.textContent = '👤 ' + String(user.name || 'Account').split(' ')[0]; b1.setAttribute('aria-label', 'Vai alla tua area personale OMHOME.IT'); b1.onclick = () => { location.hash = '#account'; }; b2.textContent = 'Esci'; b2.setAttribute('aria-label', 'Esci dal tuo account OMHOME.IT'); b2.onclick = async () => { try { await api('/api/auth/logout', { method: 'POST' }); } catch (e) {} setAuth('', null); }; }
+    else { b1.dataset.omAction = 'open-auth'; b1.dataset.omArg = 'register'; b2.dataset.omAction = 'open-auth'; b2.dataset.omArg = 'login'; b1.textContent = 'Crea account'; b1.removeAttribute('aria-label'); b1.onclick = () => openAuth('register'); b2.textContent = 'Accedi'; b2.removeAttribute('aria-label'); b2.onclick = () => openAuth('login'); }
     const logged = !!(user && token);
     document.querySelectorAll('[data-modal-auth]').forEach(b => {
       b.textContent = logged ? 'Logout' : 'Accedi';
