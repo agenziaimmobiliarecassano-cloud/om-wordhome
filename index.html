@@ -142,6 +142,8 @@ html,body{max-width:100%;overflow-x:clip}
 .pwToggle:focus-visible,.modalNav button:focus-visible,.authTabs button:focus-visible,.tabs button:focus-visible{outline:3px solid #D90429;outline-offset:-3px}
 .modalNav button{display:flex;align-items:center;justify-content:center;gap:6px;overflow-wrap:anywhere}
 .modalNavIcon{width:18px;height:18px;flex:0 0 18px}
+/* Account dialog/pill responsive fix 2027-01-01 */
+.authOverlay{padding:12px;box-sizing:border-box}.authCard{width:min(520px,100%);max-height:calc(100dvh - 24px);overflow-y:auto;overflow-x:hidden;overscroll-behavior:contain;box-sizing:border-box}.modalNav{grid-template-columns:repeat(auto-fit,minmax(132px,1fr))}.modalNav button{min-width:0;white-space:normal;overflow:visible;text-overflow:clip;line-height:1.2}.modalNav button span{min-width:0;overflow:visible;text-overflow:clip;overflow-wrap:normal;word-break:normal}@media(max-width:700px){.authOverlay{padding:8px;align-items:flex-start}.authCard{max-height:calc(100dvh - 16px);border-radius:20px}.modalNav{grid-template-columns:repeat(auto-fit,minmax(132px,1fr))}}
 .langBox{min-width:0}.langBox select{min-width:132px;max-width:150px;text-overflow:clip}
 #omAssistant{right:max(10px,env(safe-area-inset-right));bottom:max(10px,env(safe-area-inset-bottom));left:auto;max-width:calc(100vw - 20px);box-sizing:border-box}
 #omAssistant #asstBtn{max-width:calc(100vw - 20px);white-space:normal;overflow-wrap:anywhere}
