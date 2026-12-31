@@ -43,11 +43,31 @@
     const b1 = $('btnCreaAccount'), b2 = $('btnAccedi'); if (!b1 || !b2) return;
     if (user && token) { b1.textContent = '👤 ' + String(user.name || 'Account').split(' ')[0]; b1.onclick = () => { location.hash = '#account'; }; b2.textContent = 'Esci'; b2.onclick = async () => { try { await api('/api/auth/logout', { method: 'POST' }); } catch (e) {} setAuth('', null); }; }
     else { b1.textContent = 'Crea account'; b1.onclick = () => openAuth('register'); b2.textContent = 'Accedi'; b2.onclick = () => openAuth('login'); }
+    const logged = !!(user && token);
     document.querySelectorAll('[data-modal-auth]').forEach(b => {
-      const logged = !!(user && token);
       b.textContent = logged ? 'Logout' : 'Accedi';
       b.setAttribute('aria-label', logged ? 'Esci dal tuo account OM (logout)' : 'Accedi a OM');
     });
+    document.querySelectorAll('.authMenuLink').forEach(a => {
+      if (!a.dataset.omAuthRole) a.dataset.omAuthRole = a.dataset.omArg === 'register' ? 'register' : 'login';
+      const isRegister = a.dataset.omAuthRole === 'register';
+      a.textContent = logged ? (isRegister ? '👤 ' + String(user.name || 'Account').split(' ')[0] : 'Esci') : (isRegister ? 'Crea account' : 'Accedi');
+      a.href = logged && isRegister ? '#account' : '#ricerca';
+      if (logged) { a.removeAttribute('data-om-action'); a.removeAttribute('data-om-arg'); }
+      else { a.dataset.omAction = 'open-auth'; a.dataset.omArg = isRegister ? 'register' : 'login'; }
+      a.onclick = logged ? async e => {
+        if (isRegister) return;
+        e.preventDefault();
+        try { await api('/api/auth/logout', { method: 'POST' }); } catch (err) {}
+        setAuth('', null);
+      } : null;
+    });
+    const contactAuth = $('omContactAuthLink');
+    if (contactAuth) contactAuth.textContent = logged ? '🔔 La tua area OMHOME.IT' : '🔔 Crea account / Accedi';
+    const myHomeLead = $('omMyHomeLead');
+    if (myHomeLead) myHomeLead.textContent = logged
+      ? 'Sei collegato al tuo account OMHOME.IT: da qui gestisci scheda “Cosa cerco”, ricerche salvate, preferiti, annunci pubblicati e richieste. Per il valore nel tempo usa la Valutazione OMHOME.IT e conserva il risultato nella tua area personale.'
+      : 'Accedi o crea un account OMHOME.IT per salvare la scheda “Cosa cerco”, salvare ricerche e preferiti e gestire annunci pubblicati, preferiti e richieste. Per il valore nel tempo usa la Valutazione OMHOME.IT e conserva il risultato nella tua area personale.';
   }
   // Flusso Vendi persistente: ricarica/chiusura scheda non deve perdere
   // né l'intento (registrazione prima, scheda dopo) né i dati compilati.
@@ -413,7 +433,7 @@
     const section = $('account');
     if (user && token) {
       if (section) section.hidden = false;
-      box.innerHTML = '<div class="notif"><b>Ciao ' + esc(user.name) + '</b> · ' + esc(user.email) + ' · ' + esc(user.role) +
+      box.innerHTML = '<div class="notif"><b>Ciao ' + esc(user.name) + '</b> · <span class="omAccountEmail">' + esc(user.email) + '</span> · ' + esc(user.role) +
         (user.agencyName ? ' · ' + esc(user.agencyName) : '') +
         (user.emailVerified ? ' · <span class="badge">✅ Email verificata</span>' : ' · <span class="badge">✉️ Email da verificare</span>') +
         ' <button class="btn" id="omLogout" type="button" style="background:#101826">Esci</button> ' +
@@ -478,7 +498,10 @@
     if (!token) return;
     try {
       const d = await api('/api/notifications');
-      $('omNotifBadge').textContent = d.unread ? d.unread + ' non lette' : '';
+      const notifBadge = $('omNotifBadge');
+      if (notifBadge) { notifBadge.textContent = d.unread ? d.unread + ' non lette' : ''; notifBadge.hidden = !d.unread; }
+      const notifReadAll = $('omNotifRead');
+      if (notifReadAll) notifReadAll.hidden = !d.unread;
       let bell = document.getElementById('omBellBadge');
       if (!bell) {
         const host = document.querySelector('.authBtns');
