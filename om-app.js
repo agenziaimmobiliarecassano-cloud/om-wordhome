@@ -39,6 +39,37 @@
   }
 
   // ---------- account ----------
+  // Stato unico del dialogo account: da autenticati mai moduli Accedi/Crea
+  // account (tab compresi), solo pannello account; da non autenticati i
+  // moduli tornano. Forgot/reset da link email restano accessibili.
+  function renderAuthDialog(mode) {
+    const logged = !!(user && token);
+    const accountMode = logged && mode !== 'forgot' && mode !== 'reset';
+    const wasAccountMode = !!($('authAccountPanel') && !$('authAccountPanel').hidden);
+    if ($('authTabs')) $('authTabs').hidden = logged;
+    if ($('authAccountPanel')) $('authAccountPanel').hidden = !accountMode;
+    if (accountMode) {
+      ['modalRegisterForm','modalLoginForm','modalForgotForm','modalResetForm'].forEach(id => { if ($(id)) $(id).hidden = true; });
+      ['mRgPw','mLiPw','mRsPw'].forEach(id => { if ($(id)) $(id).value = ''; });
+      if ($('authTitle')) $('authTitle').textContent = 'Il tuo account OMHOME.IT';
+      if ($('authSub')) $('authSub').textContent = 'Sei già collegato: usa la tua area personale, Mia casa e il centro notifiche.';
+      if ($('authAccountInfo')) $('authAccountInfo').textContent = '👤 ' + (user.name || 'Account') + (user.email ? ' · ' + user.email : '');
+    } else if (!logged) {
+      if (wasAccountMode && !mode) mode = 'login'; // logout: moduli ripristinati subito
+      if ($('authAccountInfo')) $('authAccountInfo').textContent = '';
+      if (mode) {
+        const reg = mode !== 'login', forgot = mode === 'forgot', reset = mode === 'reset';
+        if ($('modalRegisterForm')) $('modalRegisterForm').hidden = !reg || forgot || reset;
+        if ($('modalLoginForm')) $('modalLoginForm').hidden = reg || forgot || reset;
+        if ($('modalForgotForm')) $('modalForgotForm').hidden = !forgot;
+        if ($('modalResetForm')) $('modalResetForm').hidden = !reset;
+        if ($('tabCrea')) $('tabCrea').setAttribute('aria-selected', String(reg && !forgot && !reset));
+        if ($('tabAccedi')) $('tabAccedi').setAttribute('aria-selected', String(!reg && !forgot && !reset));
+        if ($('authTitle')) $('authTitle').textContent = reset ? 'Nuova password OM' : forgot ? 'Password dimenticata' : reg ? 'Crea il tuo account OM' : 'Accedi a OM';
+      }
+    }
+    return accountMode;
+  }
   function renderHeaderAuth() {
     const b1 = $('btnCreaAccount'), b2 = $('btnAccedi'); if (!b1 || !b2) return;
     if (user && token) { b1.removeAttribute('data-om-action'); b1.removeAttribute('data-om-arg'); b2.removeAttribute('data-om-action'); b2.removeAttribute('data-om-arg'); b1.textContent = '👤 ' + String(user.name || 'Account').split(' ')[0]; b1.setAttribute('aria-label', 'Vai alla tua area personale OMHOME.IT'); b1.onclick = () => { location.hash = '#account'; }; b2.textContent = 'Esci'; b2.setAttribute('aria-label', 'Esci dal tuo account OMHOME.IT'); b2.onclick = async () => { try { await api('/api/auth/logout', { method: 'POST' }); } catch (e) {} setAuth('', null); }; }
@@ -68,6 +99,7 @@
     if (myHomeLead) myHomeLead.textContent = logged
       ? 'Sei collegato al tuo account OMHOME.IT: da qui gestisci scheda “Cosa cerco”, ricerche salvate, preferiti, annunci pubblicati e richieste. Per il valore nel tempo usa la Valutazione OMHOME.IT e conserva il risultato nella tua area personale.'
       : 'Accedi o crea un account OMHOME.IT per salvare la scheda “Cosa cerco”, salvare ricerche e preferiti e gestire annunci pubblicati, preferiti e richieste. Per il valore nel tempo usa la Valutazione OMHOME.IT e conserva il risultato nella tua area personale.';
+    renderAuthDialog();
   }
   // Flusso Vendi persistente: ricarica/chiusura scheda non deve perdere
   // né l'intento (registrazione prima, scheda dopo) né i dati compilati.
@@ -176,7 +208,7 @@
     if (user && token) {
       saveSellDraft(); saveAuthDraft();
       try { await api('/api/auth/logout', { method: 'POST' }); } catch (e) {}
-      setAuth('', null); renderHeaderAuth();
+      setAuth('', null); renderHeaderAuth(); renderAuthDialog('login');
       if ($('publishOverlay') && $('publishOverlay').classList.contains('open')) closePublishHome();
       else closeAuthHome();
     } else {
@@ -214,7 +246,8 @@
     $('tabCrea').setAttribute('aria-selected', String(reg && !forgot && !reset)); $('tabAccedi').setAttribute('aria-selected', String(!reg && !forgot && !reset));
     $('authTitle').textContent = reset ? 'Nuova password OM' : forgot ? 'Password dimenticata' : reg ? 'Crea il tuo account OM' : 'Accedi a OM';
     ov.classList.add('open'); document.body.style.overflow = 'hidden'; pushModalHistory('auth'); renderHeaderAuth();
-    setTimeout(() => { const f = $(reset ? 'mRsPw' : forgot ? 'mFgEmail' : reg ? 'mRgName' : 'mLiEmail'); if (f) f.focus({preventScroll:true}); }, 50);
+    const accountMode = renderAuthDialog(mode);
+    setTimeout(() => { const f = $(accountMode ? 'authPanelAccount' : reset ? 'mRsPw' : forgot ? 'mFgEmail' : reg ? 'mRgName' : 'mLiEmail'); if (f) f.focus({preventScroll:true}); }, 50);
   }
   function closeAuth(abandon, fromPop, skipRestore) {
     const ov = $('authOverlay'); const wasOpen = !!(ov && ov.classList.contains('open'));
@@ -232,6 +265,9 @@
     $('authClose').onclick = function(){closeAuth()};
     if ($('authHome')) $('authHome').onclick = closeAuthHome;
     initModalNav('auth'); renderHeaderAuth();
+    if ($('authPanelAccount')) $('authPanelAccount').onclick = modalAccount;
+    if ($('authPanelMyHome')) $('authPanelMyHome').onclick = () => { closeAuth(false); try { history.replaceState(null, '', location.pathname + '#mia-casa'); } catch (e) { location.hash = '#mia-casa'; } const m = $('mia-casa'); if (m && m.scrollIntoView) m.scrollIntoView(); };
+    if ($('authPanelLogout')) $('authPanelLogout').onclick = async () => { try { await api('/api/auth/logout', { method: 'POST' }); } catch (e) {} setAuth('', null); renderHeaderAuth(); renderAuthDialog('login'); if ($('authSub')) $('authSub').textContent = 'Sei uscito dal tuo account OMHOME.IT: puoi accedere di nuovo o creare un account.'; const f = $('mLiEmail'); if (f) f.focus({preventScroll:true}); };
     $('authOverlay').addEventListener('click', e => { if (e.target === $('authOverlay')) closeAuth(); });
     document.addEventListener('keydown', e => { if (e.key === 'Escape' && $('authOverlay').classList.contains('open') && !($('publishOverlay') && $('publishOverlay').classList.contains('open'))) closeAuth(); });
     $('tabCrea').onclick = () => openAuth('register', { forSell: pendingSell });
@@ -268,7 +304,7 @@
       try {
         const r = await api('/api/auth/reset-password', { method: 'POST', body: { token: window.__omResetToken || '', newPassword: $('mRsPw').value } });
         window.__omResetToken = ''; $('mRsPw').value = '';
-        openAuth('login'); if ($('mLiOut')) $('mLiOut').textContent = r.message;
+        openAuth('login'); if ($('authAccountPanel') && !$('authAccountPanel').hidden && $('authSub')) $('authSub').textContent = r.message; else if ($('mLiOut')) $('mLiOut').textContent = r.message;
       } catch (err) { $('mRsOut').textContent = err.message; }
     };
     renderHeaderAuth();
@@ -282,7 +318,7 @@
       history.replaceState(null, '', location.pathname + location.hash);
       if (reset) { window.__omResetToken = reset; openAuth('reset'); return; }
       api('/api/auth/verify-email', { method: 'POST', body: { token: verify } })
-        .then(r => { openAuth(token ? 'login' : 'login'); if ($('mLiOut')) $('mLiOut').textContent = r.message + (token ? ' Sei già dentro: chiudi e usa la tua area OM.' : ''); if (token) api('/api/me').then(m => { user = m.user; localStorage.setItem('omUser', JSON.stringify(user)); renderAccount(); }).catch(() => {}); })
+        .then(r => { openAuth('login'); if (token && $('authSub')) $('authSub').textContent = r.message + ' Sei già dentro: usa la tua area personale OMHOME.IT.'; else if ($('mLiOut')) $('mLiOut').textContent = r.message; if (token) api('/api/me').then(m => { user = m.user; localStorage.setItem('omUser', JSON.stringify(user)); renderAccount(); }).catch(() => {}); })
         .catch(err => { openAuth('login'); if ($('mLiOut')) $('mLiOut').textContent = err.message; });
     } catch (e) {}
   })();

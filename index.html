@@ -467,7 +467,11 @@ html body header.topbar #mainNav>a.authMenuLink{display:none!important}
 <div class="modalTop"><button class="modalHome" id="authHome" type="button" aria-label="Chiudi e torna alla home OMHOME.IT"><span class="logo" aria-hidden="true">O<b>M</b></span><span>← Torna alla home</span></button><button class="authClose" id="authClose" type="button" aria-label="Chiudi e torna alla home">×</button><nav class="modalNav" aria-label="Navigazione OMHOME.IT"><button type="button" id="authBack" aria-label="Torna indietro, bozza conservata">← Indietro</button><button type="button" id="authHomeBtn" aria-label="Torna alla home OMHOME.IT">🏠 Home</button><button type="button" id="authAccount" aria-label="Vai alla tua area personale OMHOME.IT"><svg class="modalNavIcon" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><circle cx="12" cy="8" r="4" fill="none" stroke="currentColor" stroke-width="2"/><path d="M4 21c1.4-4 4.3-6 8-6s6.6 2 8 6" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg><span>Area personale</span></button><button type="button" id="authAuth" data-modal-auth aria-label="Accedi a OMHOME.IT">Accedi</button></nav></div>
 <h2 id="authTitle">Benvenuto su OMHOME.IT</h2>
 <p class="sub2" id="authSub">Crea il tuo account gratis o accedi: pubblichi annunci, salvi la scheda di ricerca e salvi le ricerche sugli immobili adatti a te.</p>
-<div class="authTabs" role="tablist"><button type="button" id="tabCrea" aria-selected="true">Crea account</button><button type="button" id="tabAccedi" aria-selected="false">Accedi</button></div>
+<div class="authTabs" id="authTabs" role="tablist"><button type="button" id="tabCrea" aria-selected="true">Crea account</button><button type="button" id="tabAccedi" aria-selected="false">Accedi</button></div>
+<div id="authAccountPanel" hidden>
+<p class="lead" id="authAccountInfo"></p>
+<p class="acts"><button type="button" class="btn" id="authPanelAccount">👤 Area personale</button><button type="button" class="btn" id="authPanelMyHome">🏠 Mia casa</button><button type="button" class="btn" id="authPanelLogout">Esci</button></p>
+</div>
 <form class="authForm" id="modalRegisterForm">
 <div class="field"><label for="mRgName">Nome e cognome</label><input id="mRgName" autocomplete="name" required></div>
 <div class="field"><label for="mRgEmail">Email</label><input id="mRgEmail" type="email" autocomplete="email" required></div>
