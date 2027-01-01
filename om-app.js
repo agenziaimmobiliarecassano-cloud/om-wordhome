@@ -247,7 +247,10 @@
     $('authTitle').textContent = reset ? 'Nuova password OM' : forgot ? 'Password dimenticata' : reg ? 'Crea il tuo account OM' : 'Accedi a OM';
     ov.classList.add('open'); document.body.style.overflow = 'hidden'; pushModalHistory('auth'); renderHeaderAuth();
     const accountMode = renderAuthDialog(mode);
-    setTimeout(() => { const f = $(accountMode ? 'authPanelAccount' : reset ? 'mRsPw' : forgot ? 'mFgEmail' : reg ? 'mRgName' : 'mLiEmail'); if (f) f.focus({preventScroll:true}); }, 50);
+    // PR93: riapplica lo stato dopo eventuali handler secondari/fallback
+    // (Menu -> Accedi, delega macro13) che possono riaprire il modulo.
+    setTimeout(() => { renderAuthDialog(mode); const f = $(accountMode ? 'authPanelAccount' : reset ? 'mRsPw' : forgot ? 'mFgEmail' : reg ? 'mRgName' : 'mLiEmail'); if (f) f.focus({preventScroll:true}); }, 50);
+    setTimeout(() => renderAuthDialog(mode), 300);
   }
   function closeAuth(abandon, fromPop, skipRestore) {
     const ov = $('authOverlay'); const wasOpen = !!(ov && ov.classList.contains('open'));
