@@ -582,6 +582,10 @@ function save() {
 const flushSave = async () => { while (saveWaiters.length || savePending) await Promise.all([saveQueue, new Promise(r => setTimeout(r, 60))]); };
 
 // Analytics privato aggregato: nessun IP in chiaro, nessun cookie analytics.
+// Pepper dedicato (mai il token admin, mai un fallback noto): se OM_ANALYTICS_PEPPER
+// non e' impostato su Render, pepper casuale per processo (conteggi visitatori
+// si azzerano a ogni riavvio, nessuna reversibilita' degli hash).
+const ANALYTICS_PEPPER=process.env.OM_ANALYTICS_PEPPER||crypto.randomBytes(32).toString('hex');
 function analyticsClean(v,max=80){return String(v||'').replace(/[<>"'\\]/g,'').trim().slice(0,max)||'Sconosciuto'}
 function analyticsDevice(ua,width){ua=String(ua||'');if(/ipad|tablet/i.test(ua)||(width>=768&&width<1024&&/android/i.test(ua)))return'Tablet';if(/mobi|iphone|android/i.test(ua)||width<768)return'Mobile';return'Desktop'}
 function analyticsBrowser(ua){ua=String(ua||'');if(/edg\//i.test(ua))return'Edge';if(/opr\/|opera/i.test(ua))return'Opera';if(/firefox\//i.test(ua))return'Firefox';if(/chrome\/|crios\//i.test(ua))return'Chrome';if(/safari\//i.test(ua))return'Safari';return'Altro'}
@@ -596,7 +600,7 @@ function recordAnalytics(req,b={}){
  const d=store.analytics.days[day]||(store.analytics.days[day]={views:0,visitors:{},pages:{},countries:{},cities:{},devices:{},browsers:{},referrers:{},languages:{}});
  const ip=clientIp(req);
  const ua=String(req.headers['user-agent']||'').slice(0,300);
- const pepper=process.env.OM_ADMIN_TOKEN||'om-analytics-local';
+ const pepper=ANALYTICS_PEPPER;
  const visitor=crypto.createHmac('sha256',pepper).update(day+'|'+ip+'|'+ua).digest('hex').slice(0,24);
  d.views++;d.visitors[visitor]=1;
  let page=analyticsClean(b.page,120);if(!page.startsWith('/'))page='/'+page;page=page.split('?')[0];
@@ -722,13 +726,15 @@ function login(b) {
 const parseCookies = req => Object.fromEntries(String(req.headers.cookie || '').split(';').map(x => x.trim()).filter(Boolean).map(x => { const i = x.indexOf('='); return i < 0 ? [x, ''] : [x.slice(0, i), (()=>{try{return decodeURIComponent(x.slice(i + 1))}catch(e){return x.slice(i + 1)}})()]; }));
 const timingEq = (a, b) => { const x = Buffer.from(String(a || '')), y = Buffer.from(String(b || '')); return x.length === y.length && x.length > 0 && crypto.timingSafeEqual(x, y); };
 const isAdminReq = req => !!process.env.OM_ADMIN_TOKEN && timingEq(req.headers['x-om-admin'], process.env.OM_ADMIN_TOKEN);
+// Secure sempre fuori da localhost (produzione anche se NODE_ENV non e' impostato su Render).
+const cookieSecure = req => req.headers['x-forwarded-proto'] === 'https' || process.env.NODE_ENV === 'production' || !/^(localhost|127\.0\.0\.1|\[::1\])(:\d+)?$/i.test(String(req.headers.host || ''));
 function sessionCookies(req, token) {
-  const secure = req.headers['x-forwarded-proto'] === 'https' || process.env.NODE_ENV === 'production';
+  const secure = cookieSecure(req);
   const csrf = crypto.randomBytes(32).toString('hex');
   const base = '; Path=/; SameSite=Lax; Max-Age=' + (30 * 24 * 3600) + (secure ? '; Secure' : '');
   return { csrf, headers: ['om_session=' + encodeURIComponent(token) + '; HttpOnly' + base, 'om_csrf=' + csrf + base] };
 }
-const clearSessionCookies = req => { const secure = req.headers['x-forwarded-proto'] === 'https' || process.env.NODE_ENV === 'production'; const base = '; Path=/; SameSite=Lax; Max-Age=0' + (secure ? '; Secure' : ''); return ['om_session=; HttpOnly' + base, 'om_csrf=' + base]; };
+const clearSessionCookies = req => { const secure = cookieSecure(req); const base = '; Path=/; SameSite=Lax; Max-Age=0' + (secure ? '; Secure' : ''); return ['om_session=; HttpOnly' + base, 'om_csrf=' + base]; };
 function authContext(req) {
   // Bearer legacy rimosso: sessione solo cookie HttpOnly (anti furto via XSS/JSON).
   const t = parseCookies(req).om_session || '';
@@ -990,7 +996,9 @@ function notify(userId, kind, title, message, listingId, channel, extra) {
     const deliverAfterMs = extra.deliverAfterMs || (digestMs ? Date.now() + digestMs : Date.now());
     const q = AVVISI.enqueueEmail(store, { eventId: evtId, userId, to: u.email, subject: title,
       text: message + '\n\nApri OMHOME.IT: ' + publicBase() + n.link, kind, notificationId: n.id, deliverAfterMs }, Date.now());
-    n.delivery = q.created
+    n.delivery = !emailConfig().configured
+      ? 'in-app subito; servizio email non attivo: nessuna email inviata'
+      : q.created
       ? (digestMs ? 'in-app subito; email nel riepilogo ' + (extra.frequency || prefs.digest) : 'in-app; email in coda da ' + EMAIL_FROM)
       : 'in-app; email gia in coda (dedupe)';
     n.queueJobId = q.job.id;
@@ -1303,7 +1311,6 @@ function unsubscribeStructureOptIn(token) {
 // ---------- HTTP ----------
 const hits = new Map();
 const loginFailures = new Map();
-let loginIpLogged = false;
 function rateLimited(req, key, max) {
   const k = key + ':' + rateLimitIp(req);
   const arr = (hits.get(k) || []).filter(t => Date.now() - t < 3600000);
@@ -1580,7 +1587,6 @@ async function handle(req, res, u) {
       const r = await register(await readBody(req)); if (!r.error && r.token) { const sc = sessionCookies(req, r.token); const { token: _t, ...pub } = r; json(201, { ...pub, csrfToken: sc.csrf, sessionMode: 'httponly-cookie' }, { 'set-cookie': sc.headers }); } else json(r.error ? 400 : 201, r); return true;
     }
     if (p === '/api/auth/login' && req.method === 'POST') {
-      if (!loginIpLogged) { loginIpLogged = true; console.log('[OM rate-limit temporaneo] cf-connecting-ip=' + String(req.headers['cf-connecting-ip'] || '').slice(0, 100) + ' x-forwarded-for=' + String(req.headers['x-forwarded-for'] || '').slice(0, 200)); }
       if (rateLimited(req, 'login', 30)) { json(429, { error: 'Troppi tentativi, riprova più tardi.' }); return true; }
       const body = await readBody(req);
       const email = norm(body && body.email);
@@ -3009,4 +3015,4 @@ async function handle(req, res, u) {
   return false;
 }
 
-module.exports = { GEO, M14, validDataMedia, stripImageMetadata, cleanImage, purgeRetention, PRIVACY_VERSION, TERMS_VERSION, RETENTION, authContext, csrfOk, isAdminReq, parseItalianAmount, PUBLISHER_TYPES, PUBLISHER_LABELS, LISTING_TTL_DAYS, MAX_PHOTOS, searchListings, similarListings, logEvent, isLiveListing, effectiveStatus, publishedAtOf, expiresAtOf, priceHistoryOf, floorNumberOf, energyClassOf, canonicalStayType, STAY_TYPES, STAY_TYPE_LABELS, publicListing, listingRating, teamAccess, publicVisit, publicInvite, TEAM_ROLES, parseIcsDates, parseCsv, parseXmlListings, QUICK_REPLIES, emailConfig, sendEmail, init, persistent: () => SB_ON && sbLoaded, persistenceError: () => sbError, handle, register, login, validateListing, validateProfile, matchReasons, runMatchesForListing, runMatchesForProfile, alertDue, AVVISI, processAlertQueue, notify, createBooking, createServiceRequest, createContact, createStructureOptIn, confirmStructureOptIn, unsubscribeStructureOptIn, publicStructureOptIn, STRUCTURE_CONSENT_VERSION, EMAIL_TEMPLATES, pickLang, SERVICES, stayQuote, stayAvailable, CANCELLATION_POLICIES, REVIEW_CATEGORIES, REVIEW_CATEGORY_LABELS, BOOKING_PENDING_HOURS, cancellationPolicyOf, cancellationTerms, cancellationOutcome, stripeStatus, emailStatus, PROFESSIONAL_CATEGORIES: ['agenzia-immobiliare','agente-immobiliare','architetto','ingegnere','avvocato','commercialista','impresa-edile','artigiano','pulizie','fotografo','trasporti','consulente','altro'], MARKET_CATEGORIES: ['arredamento','elettrodomestici','materiali-edili','attrezzi','giardino','illuminazione','servizi-casa','altro'], storeDiagnostics, backupExport, recordAnalytics, recordAnalyticsEvent, ANALYTICS_EVENTS, analyticsReport, logStructured, flushSave, save, expirePendingBookings, bookingExpiresAt, isBlocked, publicReview, hostRevenue, hostTasks, dashboardSeries, funnelFrom, toCsv, _store: () => store, _reset: () => { store = emptyStore(); baseVersion = 0; saveConflict = null; lastSaveError = ''; }, _recentLogs: () => recentLogs };
+module.exports = { GEO, M14, validDataMedia, stripImageMetadata, cleanImage, purgeRetention, PRIVACY_VERSION, TERMS_VERSION, RETENTION, authContext, csrfOk, cookieSecure, isAdminReq, parseItalianAmount, PUBLISHER_TYPES, PUBLISHER_LABELS, LISTING_TTL_DAYS, MAX_PHOTOS, searchListings, similarListings, logEvent, isLiveListing, effectiveStatus, publishedAtOf, expiresAtOf, priceHistoryOf, floorNumberOf, energyClassOf, canonicalStayType, STAY_TYPES, STAY_TYPE_LABELS, publicListing, listingRating, teamAccess, publicVisit, publicInvite, TEAM_ROLES, parseIcsDates, parseCsv, parseXmlListings, QUICK_REPLIES, emailConfig, sendEmail, init, persistent: () => SB_ON && sbLoaded, persistenceError: () => sbError, handle, register, login, validateListing, validateProfile, matchReasons, runMatchesForListing, runMatchesForProfile, alertDue, AVVISI, processAlertQueue, notify, createBooking, createServiceRequest, createContact, createStructureOptIn, confirmStructureOptIn, unsubscribeStructureOptIn, publicStructureOptIn, STRUCTURE_CONSENT_VERSION, EMAIL_TEMPLATES, pickLang, SERVICES, stayQuote, stayAvailable, CANCELLATION_POLICIES, REVIEW_CATEGORIES, REVIEW_CATEGORY_LABELS, BOOKING_PENDING_HOURS, cancellationPolicyOf, cancellationTerms, cancellationOutcome, stripeStatus, emailStatus, PROFESSIONAL_CATEGORIES: ['agenzia-immobiliare','agente-immobiliare','architetto','ingegnere','avvocato','commercialista','impresa-edile','artigiano','pulizie','fotografo','trasporti','consulente','altro'], MARKET_CATEGORIES: ['arredamento','elettrodomestici','materiali-edili','attrezzi','giardino','illuminazione','servizi-casa','altro'], storeDiagnostics, backupExport, recordAnalytics, recordAnalyticsEvent, ANALYTICS_EVENTS, analyticsReport, logStructured, flushSave, save, expirePendingBookings, bookingExpiresAt, isBlocked, publicReview, hostRevenue, hostTasks, dashboardSeries, funnelFrom, toCsv, _store: () => store, _reset: () => { store = emptyStore(); baseVersion = 0; saveConflict = null; lastSaveError = ''; }, _recentLogs: () => recentLogs };

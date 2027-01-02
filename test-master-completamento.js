@@ -28,7 +28,7 @@ ok('dashboard azioni pro/market/preventivi',om.includes('data-proact')&&om.inclu
   for(let i=0;i<50;i++){try{if((await fetch(base+'/api/health')).ok)break}catch(e){}await new Promise(r=>setTimeout(r,200))}
   let r=await call('GET','/api/master/readiness');ok('master readiness blocchi/pagamenti off',r.status===200&&r.j.paymentsEnabled===false&&r.j.productionChanged===false&&r.j.blockers.length>=8,r.j);
   for(const d of ['stay','estate','professional','market','onboarding']){const x=await fetch(base+'/'+d);const t=await x.text();ok('landing SEO /'+d,x.status===200&&t.includes('canonical')&&t.includes('application/ld+json'))}
-  const sm=await (await fetch(base+'/sitemap.xml')).text();ok('sitemap divisioni',sm.includes('/professional')&&sm.includes('/market')&&sm.includes('/onboarding'));
+  const sm=await (await fetch(base+'/sitemap.xml')).text();ok('sitemap divisioni (onboarding noindex fuori sitemap)',sm.includes('/professional')&&sm.includes('/market')&&sm.includes('/estate')&&sm.includes('/stay')&&!sm.includes('/onboarding'));
   r=await call('POST','/api/auth/register',{name:'Master Sintetico',email:'master@example.it',password:'password-sintetica-master',role:'professionista',consent:true});
   const setCookie=r.headers.get('set-cookie')||'';ok('register cookie HttpOnly+SameSite',r.status===201&&/om_session=.*HttpOnly/.test(setCookie)&&/SameSite=Lax/.test(setCookie),setCookie);
   ok('register csrf token',!!r.j.csrfToken&&r.j.sessionMode==='httponly-cookie');

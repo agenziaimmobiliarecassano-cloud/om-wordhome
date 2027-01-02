@@ -45,7 +45,7 @@ if(savedTrust===undefined)delete process.env.OM_TRUST_RENDER_PROXY;else process.
   assert.equal(await post('/api/auth/login',{email:'v6@example.it',password:'sbagliata'},'2001:db8:abcd:13::1'),401,'altro /64 non bloccato');
   const cases=[['/api/auth/register',20,{name:'x',email:'bad',password:'x',consent:true}],['/api/auth/forgot-password',10,{email:'x@example.it'}],['/api/auth/reset-password',20,{token:'x',newPassword:'password-ok'}],['/api/contact',20,{name:'x',email:'x@example.it',message:'x',consent:true}]];
   let n=20;for(const [p,max,body] of cases){let last;for(let i=0;i<=max;i++)last=await post(p,body,`203.0.113.${n}`);assert.equal(last,429,p+' limite IP cf');n++}
-  assert.equal((logs.match(/OM rate-limit temporaneo/g)||[]).length,1,'log temporaneo solo primo login');
+  assert.equal((logs.match(/OM rate-limit temporaneo|cf-connecting-ip=/g)||[]).length,0,'nessun log IP login (A7)');
   console.log('rate limits OK');
  }finally{child.kill('SIGTERM');fs.rmSync(dir,{recursive:true,force:true})}
 })().catch(e=>{console.error(e);process.exit(1)});

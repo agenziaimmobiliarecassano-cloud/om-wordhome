@@ -20,7 +20,7 @@ assert(termini.includes("Termini d’uso | OMHOME.IT")&&!termini.includes("<deta
 for(const u of ["/puglia","/puglia/vendita","/puglia/bb-case-vacanza"]){
   const t=await get(u);
   assert(t.includes("OMHOME.IT"),u+" marchio");
-  assert(!/OMHOME(?!\.IT)/.test(t),u+" niente OMHOME da solo");
+  assert(!/OMHOME(?!\.IT)/.test(t.replaceAll("fase di lancio di OMHOME","fase di lancio")),u+" niente OMHOME da solo fuori formula ufficiale");
   assert(t.includes('/citta/bari')&&t.includes('/citta/lecce'),u+" link citta pugliesi");
 }
 const bb=await get("/puglia/bb-case-vacanza");

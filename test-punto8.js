@@ -11,11 +11,11 @@ ok('cookie piccolo e home breve',r.tx.includes('width:min(420px')&&r.tx.includes
 const nav=r.tx.match(/<nav id="mainNav"[\s\S]*?<\/nav>/)[0];
 ok('menu unico senza doppioni divisioni',nav.includes('>Proprietari<')&&!nav.includes('OM STAY')&&!nav.includes('Prenota'));
 ok('menu telefono handler unico aria-expanded',!r.tx.includes('menuBtn.onclick')&&(r.tx.match(/b\.addEventListener\('click',function\(\)\{set\(!n\.classList\.contains\('open'\)\)\}\)/g)||[]).length===1);
-ok('offerta pubblica gratis coerente',r.tx.includes('6 MESI GRATUITI')&&r.tx.includes('SENZA ESCLUSIVA')&&!r.tx.includes('Inventario diretto attuale 0'));
-r=await get('/proprietari');ok('proprietari brochure form consenso invito',r.status===200&&r.tx.includes('Vendi o affitta casa da privato, gratis')&&r.tx.includes('/brochure-strutture.pdf')&&r.tx.includes('id="ownersForm"')&&r.tx.includes('id="owConsent"')&&r.tx.includes('shareInvite')&&r.tx.includes('hreflang="en"'));
-r=await get('/en/owners');ok('en owners completo',r.status===200&&r.tx.includes('Sell or rent your home privately, free')&&r.tx.includes('no obligation to renew')&&r.tx.includes('hreflang="it"'));
+ok('offerta pubblica gratis coerente',r.tx.includes('Pubblicazione gratuita durante la fase di lancio di OMHOME')&&!r.tx.includes('6 MESI GRATUITI')&&!r.tx.includes('SENZA ESCLUSIVA')&&!r.tx.includes('Inventario diretto attuale 0'));
+r=await get('/proprietari');ok('proprietari brochure form consenso invito',r.status===200&&r.tx.includes('Vendi o affitta casa da privato')&&r.tx.includes('Pubblicazione gratuita durante la fase di lancio di OMHOME')&&r.tx.includes('/brochure-strutture.pdf')&&r.tx.includes('id="ownersForm"')&&r.tx.includes('id="owConsent"')&&r.tx.includes('shareInvite')&&r.tx.includes('hreflang="en"'));
+r=await get('/en/owners');ok('en owners completo',r.status===200&&r.tx.includes('Sell or rent your home privately')&&r.tx.includes('Free publication during the OMHOME launch phase')&&r.tx.includes('hreflang="it"'));
 r=await get('/pubblica-gratis');ok('pubblica-gratis verso proprietari',r.status===301&&r.headers.get('location')==='/proprietari');
-r=await get('/en');ok('en principale owners e offerta',r.status===200&&r.tx.includes('/en/owners')&&r.tx.includes('6 months free')&&r.tx.includes('unlimited listings'));
+r=await get('/en');ok('en principale owners e offerta',r.status===200&&r.tx.includes('/en/owners')&&r.tx.includes('Free publication during the OMHOME launch phase')&&!r.tx.includes('6 months free')&&!r.tx.includes('unlimited listings'));
 r=await get('/citta/milano');ok('citta vuota noindex',r.status===200&&r.tx.includes('name="robots" content="noindex,follow'));
 r=await get('/sitemap.xml');ok('sitemap proprietari senza citta vuote',r.tx.includes('https://omhome.it/proprietari')&&r.tx.includes('https://omhome.it/en/owners')&&!r.tx.includes('/citta/'));
 console.log('Punto 8: '+pass+' passati');}finally{child.kill()}})().catch(e=>{console.error(e);process.exit(1)});
