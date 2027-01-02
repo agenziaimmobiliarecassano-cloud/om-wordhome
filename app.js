@@ -1491,13 +1491,17 @@ function searchListings(q) {
   else scored.sort((a, b) => b.score - a.score || sortBy('date', -1)(a, b));
   const total = scored.length;
   const page = scored.slice(offset, offset + limit);
+  const listings = page.map(x => publicListing(x.L));
+  // count = totale (come /api/search), returned = pagina: semantica
+  // allineata parte B 2027-01-02, cambio dichiarato in nota rilascio.
   return {
-    count: page.length, total, limit, offset,
+    count: total, total, returned: page.length, limit, offset,
     hasMore: offset + page.length < total,
+    omCount: total, externalCount: 0,
     sort: SORTS[F.sort] ? F.sort : 'relevance',
     filters: { ...F, excludedUnknown, excludedKnown,
       unknownNote: excludedUnknown ? excludedUnknown + ' annunci OM esclusi perché un dato filtrato non è dichiarato (prezzo/mq/vani/bagni/piano/classe/stato/arredato/data): OM non li presenta come compatibili.' : '' },
-    listings: page.map(x => publicListing(x.L)),
+    listings, results: listings,
   };
 }
 // Annunci simili OM: stessa città/operazione prima, vicinanza prezzo/mq/vani.
@@ -2067,7 +2071,7 @@ async function handle(req, res, u) {
         if (!byAgency[k].country && country) byAgency[k].country = country;
         return byAgency[k];
       };
-      for (const u of store.users.filter(x => x.role === 'agenzia' && x.agencyName)) ensure(u.agencyName, '', '');
+      for (const u of store.users.filter(x => x.agencyName && (x.role === 'agenzia' || (Array.isArray(x.roles) && x.roles.includes('agenzia'))))) ensure(u.agencyName, '', '');
       for (const L of store.listings.filter(x => isLiveListing(x) && x.agencyName)) {
         const g = ensure(L.agencyName, L.city, L.country); if (!g) continue;
         g.listings++;
@@ -2075,7 +2079,19 @@ async function handle(req, res, u) {
         g.listingItems.push({ id: L.id, title: L.title, city: L.city, zone: L.zone || '', operation: L.operation, price: L.price, currency: L.currency, url: '/annuncio/' + L.id });
       }
       const agencies = Object.values(byAgency).sort((a, b) => b.listings - a.listings || a.agencyName.localeCompare(b.agencyName));
-      json(200, { agencies, note: agencies.length ? 'Agenzie da account OM e annunci pubblicati su OM.' : 'Ancora nessuna agenzia registrata su OM.' }); return true;
+      // Profilo incompleto dichiarato, mai sede dedotta: city/country qui
+      // sono del primo annuncio, non la sede dell'agenzia.
+      for (const g of agencies) {
+        g.missing = [!g.city && 'city', !g.country && 'country', !g.listings && 'listings'].filter(Boolean);
+        g.profileComplete = g.missing.length === 0;
+      }
+      const note = !agencies.length ? 'Ancora nessuna agenzia registrata su OM.'
+        : agencies.every(g => !g.profileComplete && !g.listings)
+          ? 'Agenzie registrate su OM con profilo in completamento: nessun annuncio pubblicato ancora.'
+          : agencies.every(g => !g.profileComplete)
+            ? 'Agenzie registrate su OM con profilo in completamento.'
+            : 'Agenzie da account OM e annunci pubblicati su OM.';
+      json(200, { agencies, note }); return true;
     }
     if (p === '/api/reviews' && req.method === 'GET') {
       const lid = u.searchParams.get('listingId') || '';

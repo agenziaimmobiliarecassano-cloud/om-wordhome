@@ -265,6 +265,19 @@ function roomsInfo(s){
  const wordNum={uno:1,una:1,due:2,tre:3,quattro:4,cinque:5,sei:6,sette:7,otto:8,nove:9,dieci:10};
  const expl=[];const ere=/\b(\d{1,2}|uno|una|due|tre|quattro|cinque|sei|sette|otto|nove|dieci)\s?(locali|camere|bedrooms?|beds?|stanze|habitaciones|quartos|zimmer|pieces|pièces)\b|\b(locali|camere|bedrooms?|stanze)\s*[:=]\s*(\d{1,2})\b/g;
  while((m=ere.exec(s))){const n=m[4]?parseInt(m[4],10):(wordNum[m[1]]||parseInt(m[1],10));if(n>=1&&n<=20)expl.push({n,index:m.index})}
+ // Priorita titolo (parte B 2027-01-02): segnali locali in zona titolo
+ // (index<90, "all" mette il titolo per primo) vincono su conflitti in
+ // descrizione. Due espliciti distinti in titolo = ignoto; tipologia
+ // nominata vs esplicito in titolo = primo segnale (il secondo e di
+ // solito un campo concatenato, es. "Trilocale ... 1 locali" -> 3,
+ // "7 locali ... dependance monolocale" -> 7: suite test-prezzi).
+ const tExpl=expl.filter(x=>x.index<90),tNamed=named.filter(x=>x.index<90);
+ const tExplVals=[...new Set(tExpl.map(x=>x.n))],tNamedVals=[...new Set(tNamed.map(x=>x.n))];
+ if(tExplVals.length>1)return{n:0,label:''};
+ if(tExpl.length&&tNamed.length){const first=[...tExpl,...tNamed].sort((a,b)=>a.index-b.index)[0];return{n:first.n,label:first.n+' locali'}}
+ if(tExplVals.length===1)return{n:tExplVals[0],label:tExplVals[0]+' locali'};
+ if(tNamedVals.length===1)return{n:tNamedVals[0],label:tNamedVals[0]+' locali'};
+ if(tNamedVals.length>1)return{n:0,label:''};
  const distinct=a=>[...new Set(a.map(x=>x.n))];
  const namedVals=distinct(named),explVals=distinct(expl);
  // Accordo tra tipologia ed esplicito: dato certo.
@@ -780,9 +793,28 @@ function cityMismatch(x,city){
  }
  return false;
 }
+// "Via Molfetta 59, San Severo" non e un annuncio a Molfetta: il nome
+// citta dentro un nome via (IT prefisso, EN suffisso, slug URL con
+// separatori -_/) va tolto prima di cercare la citta cercata.
+function stripStreetCity(text,city){
+ const c=escRe(norm(city));if(!c)return norm(text);
+ return norm(text).replace(/[-_\/]+/g,' ')
+  .replace(new RegExp('\\b(via|corso|viale|piazza|strada|lungomare|contrada|vico|traversa|salita|largo)\\s+(per\\s+|di\\s+)?'+c+'\\b','g'),' ')
+  .replace(new RegExp('\\b'+c+'\\s+(road|street|avenue|square|lane|drive|place|hill|grove|crescent|terrace|close|court|walk|row|gardens|broadway|embankment)\\b','g'),' ');
+}
+// Dominio registrabile canonico per dedupe/fonti: app-production.gabetti.it
+// -> gabetti.it, ma www.rightmove.co.uk -> rightmove.co.uk (suffissi a
+// due livelli mai tagliati con un ingenuo last-2-labels).
+const TWO_LEVEL_SUFFIXES=new Set(['co.uk','org.uk','com.au','co.nz','com.br','co.za','com.mx','co.jp']);
+function registrableDomain(host){
+ const parts=String(host||'').toLowerCase().replace(/^https?:\/\//,'').split(/[/?#]/)[0].replace(/^www\./,'').replace(/\.$/,'').split('.').filter(Boolean);
+ if(parts.length<=2)return parts.join('.');
+ const last2=parts.slice(-2).join('.');
+ return TWO_LEVEL_SUFFIXES.has(last2)?parts.slice(-3).join('.'):last2;
+}
 function cityMatchState(x,city){
- const hay=norm((x.title||'')+' '+(x.description||''));
- return wordIn(hay,norm(city||''))||(ALIAS[norm(city||'')]&&wordIn(hay,ALIAS[norm(city||'')]))?'confermata':'non dichiarata';
+ const hay=(x.title||'')+' '+(x.description||''),c=norm(city||''),alt=ALIAS[c]||'';
+ return wordIn(stripStreetCity(hay,c),c)||(alt&&wordIn(stripStreetCity(hay,alt),alt))?'confermata':'non dichiarata';
 }
 // Dedupe aggregati/duplicati: stesso titolo normalizzato + stesso prezzo,
 // o URL canonico simile (host+path senza query/trailing). Tiene la scheda
@@ -806,21 +838,21 @@ function dedupeSearchResults(results){
   if(price&&loc&&r.roomsNum&&r.sqmNum)keys.push('loc2:'+loc.replace(/[^a-z0-9]/g,'')+'|'+price+'|'+r.roomsNum);
   const cu=canonUrl(r.url);if(cu)keys.push('url:'+cu);
   let hit=null;for(const k of keys)if(best.has(k)){hit=best.get(k);break}
-  const src=r.sourceDomain||r.source||'',orig=r.originalUrl||r.url||'';
+  const src=registrableDomain(r.sourceDomain||r.source||''),orig=r.originalUrl||r.url||'';
   if(!hit){const entry={r,keys,sources:src?[src]:[],originalUrls:orig?[orig]:[]};for(const k of keys)best.set(k,entry);order.push(entry);continue}
   if(src&&!hit.sources.includes(src))hit.sources.push(src);
   if(orig&&!hit.originalUrls.includes(orig))hit.originalUrls.push(orig);
   if(score(r)>score(hit.r)){hit.r=r;for(const k of keys)best.set(k,hit)}
  }
- return order.map(e=>({...e.r,alsoSources:e.sources.filter(x=>x!==((e.r.sourceDomain||e.r.source)||'')),originalUrls:e.originalUrls,duplicateSources:e.sources.length}));
+ return order.map(e=>({...e.r,sourceDomain:registrableDomain(e.r.sourceDomain||e.r.source||''),alsoSources:e.sources.filter(x=>x!==registrableDomain(e.r.sourceDomain||e.r.source||'')),originalUrls:e.originalUrls,duplicateSources:e.sources.length}));
 }
 function isListing(x,city,country,opts){
  const hay=norm(x.title+' '+x.url+' '+(x.description||'')),c=norm(city),alt=ALIAS[c]||'';
  const titleUrl=norm(x.title+' '+x.url);
  // La città deve comparire come parola intera in titolo/URL, oppure in descrizione se anche la nazione è citata.
- const inTitle=wordIn(titleUrl,c)||(alt&&wordIn(titleUrl,alt));
+ const inTitle=wordIn(stripStreetCity(titleUrl,c),c)||(alt&&wordIn(stripStreetCity(titleUrl,alt),alt));
  const countryEn=COUNTRY_EN[norm(country)]||country||'';
- const inDesc=(wordIn(hay,c)||(alt&&wordIn(hay,alt)))&&(countryEn&&wordIn(hay,countryEn)||wordIn(hay,country));
+ const inDesc=(wordIn(stripStreetCity(hay,c),c)||(alt&&wordIn(stripStreetCity(hay,alt),alt)))&&(countryEn&&wordIn(hay,countryEn)||wordIn(hay,country));
  if(!inTitle&&!inDesc)return false;
  if(BAD.test(norm(x.url+' '+x.title)))return false;
  if(isCategoryPage(x,city))return false;
@@ -1027,7 +1059,12 @@ function applySearchFilters(out,f){
   if(min!=null&&v<min)return 'known';
   if(max!=null&&v>max)return 'known';
   return 'ok';};
- const all=(out.results||[]).map(r=>MASTER.enrich({...r,city:r.city||out.city||'',country:r.country||out.country||'',zone:r.zone||out.zone||''}));
+ // Esterni: mai forzare city/country/zone cercate come dichiarate dalla
+ // fonte (San Severo diventava Molfetta/Puglia inventate). La citta
+ // cercata resta in searchedCity/searchedZone, etichettata come tale.
+ // Annunci OM (omListingId) invariati: city/country sono i loro dati.
+ const all=(out.results||[]).map(r=>MASTER.enrich(r.omListingId?{...r}
+  :{...r,city:r.city||'',country:r.country||'',zone:r.zone||'',searchedCity:out.city||'',searchedZone:out.zone||''}));
  let excludedUnknown=0,excludedKnown=0;
  const kept=[];
  for(const r of all){
@@ -1239,13 +1276,15 @@ async function search(q){
   let pps=(pn&&sn)?Math.round(pn/sn):0;
   const PPS={EUR:[300,30000],USD:[300,60000],GBP:[300,60000],CHF:[300,60000],AED:[1000,200000],JPY:[50000,10000000],RUB:[10000,3000000],COP:[500000,50000000]};
   if(!rent&&PPS[cur]&&(pps<=PPS[cur][0]||pps>=PPS[cur][1]))pps=0;
-  results.push({title:cleanTitle,url:it.url,description:desc,image,kind,kindLabel:kind==='commerciale'?'Commerciale':'',cityMatch:cityMatchState({title:cleanTitle,description:desc},city),tour360Url:'',remoteVisit:null,contactAvailable:false,price:pn?priceFmt(pn,cur):'',priceNum:pn,currency:cur,sqm:sn?sn+' mq':'',sqmNum:sn,rooms:ri.label,roomsNum:rn,eurMq:(cur==='EUR')?pps:0,pricePerSqm:pps,bathsNum:bathsNum(all)||null,floorNum:floorNum(all),energyClass:energyClassOfText(all),condition:conditionOfText(all),furnished:furnishedOfText(all),publishedAt:null,updatedAt:null,photos:image?[image]:[],lat:geo.lat,lng:geo.lng,zoneMatched:zone?wordIn(all,zone):false,source:new URL(it.url).hostname.replace(/^www\./,''),sourceDomain:PORTAL_REGISTRY.domainOf(new URL(it.url).hostname),sourceBrand:(PORTAL_REGISTRY.portalForHost(new URL(it.url).hostname)||{}).brand||new URL(it.url).hostname.replace(/^www\./,''),originalUrl:it.url,attribution:'Fonte esterna: '+((PORTAL_REGISTRY.portalForHost(new URL(it.url).hostname)||{}).brand||new URL(it.url).hostname.replace(/^www\./,''))+' · link originale'});
+  results.push({title:cleanTitle,url:it.url,description:desc,image,kind,kindLabel:kind==='commerciale'?'Commerciale':'',cityMatch:cityMatchState({title:cleanTitle,description:desc},city),tour360Url:'',remoteVisit:null,contactAvailable:false,price:pn?priceFmt(pn,cur):'',priceNum:pn,currency:cur,sqm:sn?sn+' mq':'',sqmNum:sn,rooms:ri.label,roomsNum:rn,eurMq:(cur==='EUR')?pps:0,pricePerSqm:pps,bathsNum:bathsNum(all)||null,floorNum:floorNum(all),energyClass:energyClassOfText(all),condition:conditionOfText(all),furnished:furnishedOfText(all),publishedAt:null,updatedAt:null,photos:image?[image]:[],lat:geo.lat,lng:geo.lng,zoneMatched:zone?wordIn(all,zone):false,source:new URL(it.url).hostname.replace(/^www\./,''),sourceDomain:registrableDomain(new URL(it.url).hostname),sourceBrand:(PORTAL_REGISTRY.portalForHost(new URL(it.url).hostname)||{}).brand||new URL(it.url).hostname.replace(/^www\./,''),originalUrl:it.url,attribution:'Fonte esterna: '+((PORTAL_REGISTRY.portalForHost(new URL(it.url).hostname)||{}).brand||new URL(it.url).hostname.replace(/^www\./,''))+' · link originale'});
  }}
  await Promise.all(Array.from({length:12},worker));
  // Se la zona è scelta e ci sono abbastanza annunci di quella zona, mostra solo quelli; altrimenti tutti, con quelli di zona prima.
  let final=results;
  if(zone){const zm=results.filter(r=>r.zoneMatched);if(zm.length>=5)final=zm;}
+ const preDedupeCount=final.length;
  final=dedupeSearchResults(final);
+ const dedupeMerges=preDedupeCount-final.length;
  final=rankSearchResults(final,type);
  const med=a=>!a.length?0:(a.length%2?a[(a.length-1)/2]:(a[a.length/2-1]+a[a.length/2])/2);
  // Mediana solo nella valuta dominante: mai sommare euro, dollari e pesos.
@@ -1253,7 +1292,7 @@ async function search(q){
  const domCur=Object.keys(byCur).sort((a,b)=>byCur[b].length-byCur[a].length)[0]||'';
  const prices=(byCur[domCur]||[]).sort((a,b)=>a-b);
  const emq=final.map(r=>r.eurMq).filter(x=>x>300&&x<30000).sort((a,b)=>a-b);
- const diagnostics={rawCount,keptCount:final.length,filterStats:{duplicates:dupCount,notUsableListing:filteredCount,usableRaw:rawCount-dupCount-filteredCount},sources:diag?diag.sources:{},budget:diag?diag.budget||null:null,portalPlan:{...portalPlan,fallbackUsed},cache:'miss'};
+ const diagnostics={rawCount,keptCount:final.length,filterStats:{duplicates:dupCount+dedupeMerges,dedupeMerges,notUsableListing:filteredCount,usableRaw:rawCount-dupCount-filteredCount},sources:diag?diag.sources:{},budget:diag?diag.budget||null:null,portalPlan:{...portalPlan,fallbackUsed},cache:'miss'};
  const out={city,zone,country,count:final.length,sources:[...new Set(final.map(r=>r.source))],currency:domCur,medianPrice:med(prices),medianEurMq:med(emq),results:final,priceStats:priceStats(final,{currency:domCur}),omi:{integrated:false,note:'Questa stima non utilizza ancora i dati ufficiali OMI dell’Agenzia delle Entrate: base solo annunci comparabili raccolti da OM.'},externalSource:externalSourceState(diag),portalPlan:diagnostics.portalPlan,diagnostics,rawCount,keptCount:final.length,filterStats:diagnostics.filterStats,cache:'miss',note:final.length?'':externalNote(diag),updated:new Date().toISOString()};
  // Cache lunga solo con almeno un annuncio valido; zero = negativa 5 min.
  const srcStates=diag&&diag.sources?Object.values(diag.sources).map(x=>x.state):[];
@@ -1752,7 +1791,7 @@ async function searchStays(q,deps){
       :(nights?'Totale non calcolabile: prezzo a notte non indicato nella fonte, verifica sul sito originale.':'Scegli le date per stimare il totale dal prezzo a notte della fonte.'),
     maxGuests:stayGuestsOf(all),rating:stayRatingInfo(all).rating,ratingScale:stayRatingInfo(all).ratingScale,rating10:stayRatingInfo(all).rating10,distanceKm:dist,
     distanceNote:dist!=null?'Distanza dichiarata nella fonte.':'Distanza dal centro non indicata nella fonte.',
-    source:new URL(it.url).hostname.replace(/^www\./,''),sourceDomain:PORTAL_REGISTRY.domainOf(new URL(it.url).hostname),sourceBrand:(PORTAL_REGISTRY.portalForHost(new URL(it.url).hostname)||{}).brand||new URL(it.url).hostname.replace(/^www\./,''),originalUrl:it.url,attribution:'Fonte esterna: '+((PORTAL_REGISTRY.portalForHost(new URL(it.url).hostname)||{}).brand||new URL(it.url).hostname.replace(/^www\./,''))+' · link originale'});
+    source:new URL(it.url).hostname.replace(/^www\./,''),sourceDomain:registrableDomain(new URL(it.url).hostname),sourceBrand:(PORTAL_REGISTRY.portalForHost(new URL(it.url).hostname)||{}).brand||new URL(it.url).hostname.replace(/^www\./,''),originalUrl:it.url,attribution:'Fonte esterna: '+((PORTAL_REGISTRY.portalForHost(new URL(it.url).hostname)||{}).brand||new URL(it.url).hostname.replace(/^www\./,''))+' · link originale'});
   }}
   await Promise.all(Array.from({length:10},worker));
   // Filtri esterni: dato noto contrario = fuori; dato ignoto = resta,
@@ -1888,6 +1927,15 @@ const OM_BOOT_T0=Date.now();let omReady=false;
 const omRate=new Map();
 const server=http.createServer(async(req,res)=>{
  const u=new URL(req.url,'http://x');
+ // HEAD su pagine/statici = GET senza body (niente piu 404 su HEAD /,
+ // /sponsor...). /api e /api/* esclusi: nessun credito esterno o
+ // side-effect da una HEAD. req.omHead impedisce conteggi vista.
+ if(req.method==='HEAD'&&u.pathname!=='/api'&&!u.pathname.startsWith('/api/')){
+  req.method='GET';req.omHead=true;
+  const origEnd=res.end.bind(res);
+  res.write=(c,e,cb)=>{if(typeof e==='function')e();if(cb)cb();return true};
+  res.end=(c,e,cb)=>origEnd(typeof c==='function'?c:typeof e==='function'?e:cb);
+ }
  const json=(code,obj)=>{const body=JSON.stringify(obj);const gz=/gzip/.test(req.headers['accept-encoding']||'')&&body.length>1024;res.writeHead(code,{'content-type':'application/json','cache-control':(u.pathname==='/api/health'||u.pathname==='/api/stays'||u.pathname.startsWith('/api/admin/'))?'private,no-store':'public,max-age=300',...secH(req),...(gz?{'content-encoding':'gzip',vary:'accept-encoding'}:{})});res.end(gz?zlib.gzipSync(body):body)};
  const omIp=rateLimitIp(req);const omNow=Date.now();const omSensitive=/^\/api\/(auth|contact|register|login)/.test(u.pathname);const omLimit=omSensitive?60:600;const omKey=omIp+':'+(omSensitive?'s':'g');let omBucket=omRate.get(omKey);if(!omBucket||omNow-omBucket.t>60000){omBucket={t:omNow,n:0};omRate.set(omKey,omBucket)}omBucket.n++;if(omRate.size>5000){for(const [k,v] of omRate)if(omNow-v.t>60000)omRate.delete(k)}if(omBucket.n>omLimit){res.writeHead(429,{'content-type':'text/plain; charset=utf-8','retry-after':'60','cache-control':'private,no-store',...secH(req)});res.end('too many requests');return}
  if(!omReady){ // porta gia legata: Render vede l'istanza, health 503 finche store non e pronto
@@ -2103,7 +2151,7 @@ $('b').onclick=load;if($('t').value)load();
   if(L&&lid!==listingSlug(L)){res.writeHead(301,{location:listingPath(L),'cache-control':'public,max-age=3600'});res.end();return}
   const hesc=v=>String(v==null?'':v).replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;');
   if(!L){res.writeHead(404,{'content-type':'text/html; charset=utf-8'});res.end('<!doctype html><html lang="it"><title>Annuncio non trovato — OM</title><body style="font-family:sans-serif;padding:24px"><h1>Annuncio non trovato</h1><p>Potrebbe essere stato rimosso o messo in pausa.</p><p><a href="/">Torna a OMHOME.IT</a></p></body></html>');return}
-  L.views=(L.views||0)+1; APP.logEvent('view',L,{});
+  if(!req.omHead){L.views=(L.views||0)+1; APP.logEvent('view',L,{});}
   const pub=APP.publicListing(L);
   const desc=hesc((L.description||'').slice(0,160));
   const img=L.photos&&L.photos[0]&&!String(L.photos[0]).startsWith('data:')?hesc(L.photos[0]):'';
@@ -2265,4 +2313,4 @@ const omInit=APP.init();
 setImmediate(()=>{try{const st=PORTAL_REGISTRY.warmup();console.log('OM catalogo pronto total',st.total,'enabled',st.enabled,'loadMs',st.loadMs)}catch(e){console.error('OM catalogo errore',e.message)}});
 omInit.then(r=>{console.log('OM store',JSON.stringify(r));if(r.failClosed){console.error('OM fail-closed: database configurato ma non caricato');process.exit(1)}omReady=true;console.log('OM ready bootMs',Date.now()-OM_BOOT_T0)}).catch(e=>{console.error('OM init errore',e&&e.message);process.exit(1)});
 }
-module.exports={AI,APP,MASTER,PORTAL_REGISTRY,cspFor,slugify,listingSlug,listingPath,cityInventory,sitemapXml,isTestListing,isRealLiveListing,healthDiagnostics,breadcrumbLd,fetchExternalItems,fetchErrorState,externalDiagnostics,externalSourceState,externalNote,parseItalianAmount,isSingleStayUrl,isGenericZone,canonicalStayType,externalStayType,stayDistanceKm,STAY_TYPES,STAY_TYPE_LABELS,_stayCache:stayCache,_searchCache:cache,NEGATIVE_CACHE_MS,NEGATIVE_CACHE_SHORT_MS,SEARCH_CACHE_MS,getTavilyStatus:()=>tavilyStatus,getBraveStatus:()=>braveStatus,getExaStatus:()=>exaStatus,parseBraveResults,parseExaResults,norm,wordIn,priceNum,priceInfo,priceCandidates,currencyOf,sqmNum,roomsNum,roomsInfo,isListing,isCategoryPage,search,applySearchFilters,searchFiltersFromQuery,omSearchResults,energyClassOfText,conditionOfText,furnishedOfText,zonesFor,CITY_COUNTRY,ALIAS,PORTALS_BY_COUNTRY,searchStays,hasAmenities,amenityState,stayRatingInfo,isStayListing,nightlyPrice,stayGuestsOf,stayRatingOf,stayQueries,stayPortalPlan,portalSearchLinks,withStayParams,cleanListingTitle,cleanListingText,truncateClean,cityMismatch,cityMatchState,dedupeSearchResults,dedupeStayResults,stayCoreTitle,pickImageUrl,extractPageImage,listingKind,rankSearchResults,priceFmt,currencySymbol,groupNum,priceStats,bathsNum,floorNum,filterSearchResults,haversineKm,listingsInArea,extractGeo};
+module.exports={AI,APP,MASTER,PORTAL_REGISTRY,cspFor,slugify,listingSlug,listingPath,cityInventory,sitemapXml,isTestListing,isRealLiveListing,healthDiagnostics,breadcrumbLd,fetchExternalItems,fetchErrorState,externalDiagnostics,externalSourceState,externalNote,parseItalianAmount,isSingleStayUrl,isGenericZone,canonicalStayType,externalStayType,stayDistanceKm,STAY_TYPES,STAY_TYPE_LABELS,_stayCache:stayCache,_searchCache:cache,NEGATIVE_CACHE_MS,NEGATIVE_CACHE_SHORT_MS,SEARCH_CACHE_MS,getTavilyStatus:()=>tavilyStatus,getBraveStatus:()=>braveStatus,getExaStatus:()=>exaStatus,parseBraveResults,parseExaResults,norm,wordIn,priceNum,priceInfo,priceCandidates,currencyOf,sqmNum,roomsNum,roomsInfo,isListing,isCategoryPage,search,applySearchFilters,searchFiltersFromQuery,omSearchResults,energyClassOfText,conditionOfText,furnishedOfText,zonesFor,CITY_COUNTRY,ALIAS,PORTALS_BY_COUNTRY,searchStays,hasAmenities,amenityState,stayRatingInfo,isStayListing,nightlyPrice,stayGuestsOf,stayRatingOf,stayQueries,stayPortalPlan,portalSearchLinks,withStayParams,cleanListingTitle,cleanListingText,truncateClean,cityMismatch,cityMatchState,stripStreetCity,registrableDomain,dedupeSearchResults,dedupeStayResults,stayCoreTitle,pickImageUrl,extractPageImage,listingKind,rankSearchResults,priceFmt,currencySymbol,groupNum,priceStats,bathsNum,floorNum,filterSearchResults,haversineKm,listingsInArea,extractGeo};
