@@ -44,8 +44,9 @@ ok(server.includes('FAQPage') && server.includes('BreadcrumbList'), 'schema FAQ+
 ok(server.includes('noindex,follow'), '404 noindex');
 const { sitemapXml } = require('./server.js');
 const sm = sitemapXml();
-for (const u of ['/', '/estate', '/stay', '/professional', '/market', '/onboarding', '/primi-operatori', '/proprietari', '/en/owners'])
+for (const u of ['/', '/estate', '/stay', '/professional', '/market', '/primi-operatori', '/proprietari', '/en/owners'])
   ok(sm.includes('<loc>https://omhome.it' + u + '</loc>'), 'sitemap dinamica ' + u);
+ok(!sm.includes('<loc>https://omhome.it/onboarding</loc>'), 'sitemap senza onboarding noindex');
 ok((sm.match(/<url>/g) || []).length >= 14, 'sitemap >=14 url');
 
 // Analytics conversioni: whitelist, privacy

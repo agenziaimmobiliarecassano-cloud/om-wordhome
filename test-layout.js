@@ -61,7 +61,7 @@ ok('etichette lunghe vanno a capo', html.includes('.field label{overflow-wrap:an
 ok('focus non tagliato nei controlli mobile', html.includes('.pwToggle:focus-visible,.modalNav button:focus-visible,.authTabs button:focus-visible,.tabs button:focus-visible{outline:3px solid #D90429;outline-offset:-3px}'));
 ok('campi account bordo/focus coerenti', html.includes('.authForm .field,.omform .field{border:1.5px solid #d9e0ea;border-radius:13px;background:#fff}') && html.includes('box-shadow:inset 0 0 0 2px rgba(217,4,41,.16)'));
 ok('Mostra password dentro campo, non sotto', html.includes('.authForm .field:has(.pwToggle){padding-right:112px}') && html.includes('.pwToggle{position:absolute;right:8px;top:50%'));
-ok('icona Area personale SVG in entrambe le modali', (html.match(/class="modalNavIcon"/g) || []).length === 2 && !html.includes('👤 Area personale'));
+ok('icona Area personale SVG in entrambe le modali', (html.match(/class="modalNavIcon"/g) || []).length === 3 && !html.includes('👤 Area personale'));
 ok('lingua mobile codice breve, desktop nome intero', html.includes('data-short="IT" data-full="IT Italiano"') && html.includes("window.matchMedia('(max-width:700px)')") && html.includes('o.textContent=short?o.dataset.short:o.dataset.full'));
 ok('nessuno scroll orizzontale pagina', html.includes('html,body{max-width:100%;overflow-x:clip}'));
 

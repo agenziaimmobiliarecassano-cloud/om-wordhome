@@ -996,7 +996,9 @@ function notify(userId, kind, title, message, listingId, channel, extra) {
     const deliverAfterMs = extra.deliverAfterMs || (digestMs ? Date.now() + digestMs : Date.now());
     const q = AVVISI.enqueueEmail(store, { eventId: evtId, userId, to: u.email, subject: title,
       text: message + '\n\nApri OMHOME.IT: ' + publicBase() + n.link, kind, notificationId: n.id, deliverAfterMs }, Date.now());
-    n.delivery = q.created
+    n.delivery = !emailConfig().configured
+      ? 'in-app subito; servizio email non attivo: nessuna email inviata'
+      : q.created
       ? (digestMs ? 'in-app subito; email nel riepilogo ' + (extra.frequency || prefs.digest) : 'in-app; email in coda da ' + EMAIL_FROM)
       : 'in-app; email gia in coda (dedupe)';
     n.queueJobId = q.job.id;

@@ -74,7 +74,7 @@ has('disattiva avvisi UI', omapp, 'Disattiva avvisi');
 
 // --- Alert: frequenza/dedupe/calo prezzo/email onesta ---
 eq('alert subito sempre dovuto', app.alertDue({ active: true, frequency: 'subito', lastAlertAt: new Date().toISOString() }), true);
-eq('alert giornaliera non dovuto dopo 1h', app.alertDue({ active: true, frequency: 'giornaliera', lastAlertAt: new Date(Date.now() - 3600000).toISOString() }), false);
+eq('alert giornaliera in-app immediato (frequenza regola solo email)', app.alertDue({ active: true, frequency: 'giornaliera', lastAlertAt: new Date(Date.now() - 3600000).toISOString() }), true);
 eq('alert settimanale dovuto dopo 8 giorni', app.alertDue({ active: true, frequency: 'settimanale', lastAlertAt: new Date(Date.now() - 8 * 86400000).toISOString() }), true);
 eq('alert disattivato mai', app.alertDue({ active: false, frequency: 'subito', lastAlertAt: null }), false);
 
@@ -120,9 +120,9 @@ const listing = (title, price) => ({
     const l2 = await req(base, 'POST', '/api/listings', listing('Trilocale Navigli Fase1 due', 240000), seller.session);
     eq('annuncio 2 pubblicato locale', l2.status, 201);
     notifs = (await req(base, 'GET', '/api/notifications', null, buyer.session)).j.notifications;
-    eq('frequenza giornaliera: secondo alert in attesa, no doppione immediato', notifs.filter(n => /^match/.test(n.kind)).length, 1);
+    eq('frequenza giornaliera: secondo alert in-app immediato, email in digest', notifs.filter(n => /^match/.test(n.kind)).length, 2);
     let profiles = (await req(base, 'GET', '/api/search-profiles', null, buyer.session)).j.profiles;
-    eq('pendingAlerts conteggiato', profiles[0].pendingAlerts, 1);
+    eq('pendingAlerts zero: in-app consegnati subito', profiles[0].pendingAlerts, 0);
 
     const patch = await req(base, 'PATCH', '/api/search-profiles/' + profId, { frequency: 'subito', channel: 'app' }, buyer.session);
     eq('PATCH frequenza/canale', [patch.j.profile.frequency, patch.j.profile.channel], ['subito', 'app']);
