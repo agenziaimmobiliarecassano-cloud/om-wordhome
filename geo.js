@@ -12,9 +12,9 @@ const PROVIDER = (process.env.OM_GEO_PROVIDER_URL || 'https://photon.komoot.io')
 const ATTRIBUTION = 'Dati geografici © OpenStreetMap contributors (ODbL), ricerca Photon';
 const CACHE_TTL_MS = 24 * 3600 * 1000, CACHE_MAX = 600;
 const MIN_INTERVAL_MS = Number(process.env.OM_GEO_MIN_INTERVAL_MS || 350);
-const TIMEOUT_MS = Number(process.env.OM_GEO_TIMEOUT_MS || 12000);
+const TIMEOUT_MS = Number(process.env.OM_GEO_TIMEOUT_MS || 6000); // timeout per tentativo (parte B)
 const cache = new Map();
-let queue = Promise.resolve(), lastCall = 0, fetchImpl = null;
+let queue = Promise.resolve(), lastCall = 0, fetchImpl = null, lastProviderFailAt = 0;
 const norm = s => (s || '').toString().toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/\s+/g, ' ').trim();
 const str = (v, max) => (v == null ? '' : String(v)).trim().slice(0, max || 120);
 // Photon supporta default/de/en/fr: it/es usano i nomi locali (default).
@@ -25,6 +25,56 @@ function localZones(city, q) {
   const nq = norm(q);
   return list.filter(z => !nq || norm(z).includes(nq)).map(name => ({ id: 'om-local:' + norm(city) + ':' + norm(name), name, city: str(city, 80), source: 'catalogo OM', manual: false }));
 }
+// Fallback citta dal catalogo OM quando Photon e giu o risponde vuoto:
+// una voce per gruppo alias (londra/london...), nome display nella lingua
+// della query (mai chiave grezza minuscola), nessuna coordinata/paese
+// inventati: dati da completare manualmente.
+const CITY_GROUPS = [
+  { keys: ['londra', 'london'], it: 'Londra', en: 'London' },
+  { keys: ['parigi', 'paris'], it: 'Parigi', en: 'Paris' },
+  { keys: ['berlino', 'berlin'], it: 'Berlino', en: 'Berlin' },
+  { keys: ['mosca', 'moscow'], it: 'Mosca', en: 'Moscow' },
+  { keys: ['barcellona', 'barcelona'], it: 'Barcellona', en: 'Barcelona' },
+  { keys: ['citta del capo', 'cape town'], it: 'Città del Capo', en: 'Cape Town' },
+  { keys: ['san paolo', 'sao paulo'], it: 'San Paolo', en: 'São Paulo' },
+  { keys: ['citta del messico', 'mexico city'], it: 'Città del Messico', en: 'Mexico City' },
+  { keys: ['seul', 'seoul'], it: 'Seul', en: 'Seoul' },
+  { keys: ['tokio', 'tokyo'], it: 'Tokio', en: 'Tokyo' },
+  { keys: ['giakarta', 'jakarta'], it: 'Giakarta', en: 'Jakarta' },
+  { keys: ['pechino'], it: 'Pechino', en: 'Beijing' },
+  { keys: ['il cairo'], it: 'Il Cairo', en: 'Cairo' },
+];
+const DISPLAY_SPECIAL = { citta: 'Città', de: 'de', del: 'del', di: 'di', il: 'Il' };
+function displayCity(key) {
+  return key.split(' ').map((w, i) => (i > 0 && DISPLAY_SPECIAL[w]) || (w.charAt(0).toUpperCase() + w.slice(1))).join(' ');
+}
+function localCityFallback(q, lang) {
+  const nq = norm(q); if (nq.length < 2) return [];
+  const grouped = new Map();
+  for (const g of CITY_GROUPS) for (const k of g.keys) grouped.set(k, g);
+  const groups = [...CITY_GROUPS];
+  for (const k of Object.keys(LOCAL_ZONES)) {
+    if (!grouped.has(k)) groups.push({ keys: [k], it: displayCity(k), en: displayCity(k) });
+  }
+  const en = String(lang || '').slice(0, 2).toLowerCase() === 'en';
+  const scored = [];
+  for (const g of groups) {
+    let best = -1;
+    for (const k of g.keys) {
+      if (k === nq) best = Math.max(best, 3);
+      else if (k.startsWith(nq)) best = Math.max(best, 2);
+      else if (k.includes(nq)) best = Math.max(best, 1);
+    }
+    if (best < 0) continue;
+    const name = en ? g.en : g.it;
+    scored.push({ score: best, r: {
+      id: 'om-local:' + g.keys[0], name, city: name, country: '', countryCode: '',
+      region: '', province: '', postalCode: '', lat: null, lng: null, extent: null,
+      source: 'catalogo OM', manual: true, fallback: true } });
+  }
+  return scored.sort((a, b) => b.score - a.score).slice(0, 8).map(x => x.r);
+}
+const FALLBACK_ERROR = 'Ricerca geografica temporaneamente non disponibile: città dal catalogo OM, completa i dati manualmente.';
 function normalizeFeature(f, kind) {
   const p = (f && f.properties) || {}, c = (f && f.geometry && f.geometry.coordinates) || [];
   const name = str(p.name, 120); if (!name) return null;
@@ -53,35 +103,56 @@ async function providerGet(path) {
     if (wait) await new Promise(r => setTimeout(r, wait));
     lastCall = Date.now();
     const doFetch = fetchImpl || globalThis.fetch;
-    const ctrl = typeof AbortController !== 'undefined' ? new AbortController() : null;
-    const timer = ctrl ? setTimeout(() => ctrl.abort(), TIMEOUT_MS) : null;
-    try {
-      let r;
-      for (let attempt = 0; attempt < 2; attempt++) {
-        try { r = await doFetch(PROVIDER + path, { headers: { accept: 'application/json', 'user-agent': 'OMHOME/1.0 (omhome.it)' }, signal: ctrl ? ctrl.signal : undefined }); break; }
-        catch (e) { if (attempt === 1) throw e; await new Promise(res => setTimeout(res, 600)); }
-      }
-      if (!r || !r.ok) throw new Error('provider HTTP ' + (r && r.status));
-      const v = await r.json();
-      if (cache.size >= CACHE_MAX) cache.delete(cache.keys().next().value);
-      cache.set(path, { t: Date.now(), v });
-      return v;
-    } finally { if (timer) clearTimeout(timer); }
+    // Controller/timer nuovi per tentativo; retry 1 volta solo su errore
+    // rete o HTTP 5xx, mai dopo abort/timeout, mai su 4xx.
+    let lastErr;
+    for (let attempt = 0; attempt < 2; attempt++) {
+      const ctrl = typeof AbortController !== 'undefined' ? new AbortController() : null;
+      const timer = ctrl ? setTimeout(() => ctrl.abort(), TIMEOUT_MS) : null;
+      try {
+        const r = await doFetch(PROVIDER + path, { headers: { accept: 'application/json', 'user-agent': 'OMHOME/1.0 (omhome.it)' }, signal: ctrl ? ctrl.signal : undefined });
+        if (r && r.status >= 500 && attempt === 0) {
+          lastErr = new Error('provider HTTP ' + r.status);
+          await new Promise(res => setTimeout(res, 600));
+          continue;
+        }
+        if (!r || !r.ok) { const e = new Error('provider HTTP ' + (r && r.status)); e.noRetry = true; throw e; }
+        const v = await r.json();
+        if (cache.size >= CACHE_MAX) cache.delete(cache.keys().next().value);
+        cache.set(path, { t: Date.now(), v });
+        return v;
+      } catch (e) {
+        lastErr = e;
+        if (e && (e.name === 'AbortError' || e.noRetry)) { lastProviderFailAt = Date.now(); throw e; }
+        if (attempt === 1) { lastProviderFailAt = Date.now(); throw e; }
+        await new Promise(res => setTimeout(res, 600));
+      } finally { if (timer) clearTimeout(timer); }
+    }
+    lastProviderFailAt = Date.now();
+    throw lastErr;
   };
   queue = queue.then(run, run);
   return queue;
 }
 const CITY_ALIAS = { londra: 'London', parigi: 'Paris', berlino: 'Berlin', 'nuova york': 'New York', monaco: 'Munich', vienna: 'Wien', praga: 'Praha', lisbona: 'Lisboa', atene: 'Athina', varsavia: 'Warszawa', copenaghen: 'Copenhagen', stoccolma: 'Stockholm', ginevra: 'Geneva', zurigo: 'Zurich', bruxelles: 'Brussels', siviglia: 'Sevilla', barcellona: 'Barcelona', marsiglia: 'Marseille', amburgo: 'Hamburg', colonia: 'Köln', francoforte: 'Frankfurt', edimburgo: 'Edinburgh', dublino: 'Dublin', mosca: 'Moscow', pechino: 'Beijing', tokio: 'Tokyo', seul: 'Seoul' };
 async function searchCities(q, lang, limit) {
-  q = CITY_ALIAS[norm(q)] || str(q, 80); if (q.length < 2) return { results: [], provider: 'photon', attribution: ATTRIBUTION };
+  const rawQ = str(q, 80);
+  q = CITY_ALIAS[norm(q)] || rawQ; if (q.length < 2) return { results: [], provider: 'photon', attribution: ATTRIBUTION };
+  const fallback = localCityFallback(rawQ, lang);
+  const fallbackResponse = () => ({ results: fallback, provider: 'photon+om-local', error: FALLBACK_ERROR, attribution: ATTRIBUTION });
+  // Negative-cache 60s: provider appena fallito + match locale = risposta
+  // immediata dal catalogo, senza aspettare il timeout a ogni tasto.
+  if (fallback.length && Date.now() - lastProviderFailAt < 60000) return fallbackResponse();
   const l = photonLang(lang);
   const path = '/api/?q=' + encodeURIComponent(q) + '&limit=' + Math.min(12, Math.max(1, limit || 8)) + '&layer=city' + (l ? '&lang=' + l : '');
   try {
     const d = await providerGet(path);
     const seen = new Set(), results = [];
     for (const f of (d.features || [])) { const r = normalizeFeature(f, 'city'); if (r && !seen.has(r.id)) { seen.add(r.id); results.push(r); } }
+    if (!results.length && fallback.length) return fallbackResponse();
     return { results, provider: 'photon', attribution: ATTRIBUTION };
   } catch (e) {
+    if (fallback.length) return fallbackResponse();
     return { results: [], provider: 'photon', error: 'Ricerca geografica temporaneamente non disponibile: puoi inserire i dati manualmente.', attribution: ATTRIBUTION };
   }
 }
@@ -135,4 +206,4 @@ function sanitizeGeoInput(b) {
     extent, selectedAt: str(g.selectedAt, 30),
   };
 }
-module.exports = { searchCities, searchZones, reverse, sanitizeGeoInput, localZones, normalizeFeature, ATTRIBUTION, PROVIDER, _setFetch: f => { fetchImpl = f; cache.clear(); }, _cacheSize: () => cache.size };
+module.exports = { searchCities, searchZones, reverse, sanitizeGeoInput, localZones, localCityFallback, normalizeFeature, ATTRIBUTION, PROVIDER, _setFetch: f => { fetchImpl = f; cache.clear(); lastProviderFailAt = 0; }, _cacheSize: () => cache.size };

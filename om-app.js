@@ -1135,14 +1135,16 @@
           if (seq !== citySeq) return;
           showSug($('pbCitySug'), (r.results || []).map(c => ({
             label: c.name,
-            sub: [c.region, c.province, c.country, c.postalCode, c.id].filter(Boolean).join(' · '),
+            sub: [c.region, c.province, c.country, c.postalCode, c.fallback ? ((c.source || 'catalogo OM') + ' · dati da completare') : c.id].filter(Boolean).join(' · '),
             data: c,
           })), c => {
             cityIn.value = c.name;
-            if ($('pbCountry')) $('pbCountry').value = c.country || '';
-            if ($('pbCountryCode')) $('pbCountryCode').value = c.countryCode || '';
-            if ($('pbRegion')) $('pbRegion').value = c.region || '';
-            if ($('pbProvince')) $('pbProvince').value = c.province || '';
+            // Fallback catalogo OM senza paese/regione: non azzerare i
+            // campi gia presenti, restano da completare manualmente.
+            if (c.country && $('pbCountry')) $('pbCountry').value = c.country;
+            if (c.countryCode && $('pbCountryCode')) $('pbCountryCode').value = c.countryCode;
+            if (c.region && $('pbRegion')) $('pbRegion').value = c.region;
+            if (c.province && $('pbProvince')) $('pbProvince').value = c.province;
             if ($('pbPostal') && c.postalCode) $('pbPostal').value = c.postalCode;
             if ($('pbLat') && c.lat != null) $('pbLat').value = c.lat;
             if ($('pbLng') && c.lng != null) $('pbLng').value = c.lng;
@@ -1693,7 +1695,7 @@
       const d = await api('/api/agencies');
       box.innerHTML = d.agencies.length ? d.agencies.map(g =>
         '<div class="notif"><b>🤝 ' + esc(g.agencyName) + '</b>' + ([g.city, g.country].filter(Boolean).length ? ' · ' + esc([g.city, g.country].filter(Boolean).join(', ')) : '') +
-        ' · ' + g.listings + (g.listings === 1 ? ' annuncio' : ' annunci') + ' su OM' + (g.operations.length ? ' (' + g.operations.map(esc).join(', ') + ')' : ' · account agenzia registrato, nessun annuncio pubblicato ancora') +
+        ' · ' + g.listings + (g.listings === 1 ? ' annuncio' : ' annunci') + ' su OM' + (g.operations.length ? ' (' + g.operations.map(esc).join(', ') + ')' : ' · account agenzia registrato, nessun annuncio pubblicato ancora') + (g.profileComplete === false ? ' · profilo in completamento' : '') +
         ((g.listingItems || []).length ? '<br>' + g.listingItems.slice(0, 6).map(L => '<a href="' + esc(L.url) + '"><b>' + esc(L.title) + '</b></a> · ' + esc(L.city) + ' · ' + money(L.price, L.currency)).join('<br>') : '') +
         '<br><a href="#richiesta-servizio" data-service="agenzia-partner"><b>Contatta tramite OM</b></a></div>').join('')
         : '<p class="lead emptyState">Ancora nessuna agenzia registrata su OM: la prima può essere la tua. Iscriviti con il modulo qui sotto o pubblica come agenzia.</p>';

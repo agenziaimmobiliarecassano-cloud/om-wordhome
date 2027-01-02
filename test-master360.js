@@ -413,7 +413,7 @@ const validator = it => SRV.isStayListing(it, 'Milano', 'Italia');
   om = APP.searchListings({ city: 'Milano', energyClass: 'C' });
   eq('OM classe ignota esclusa contata', om.filters.excludedUnknown, 1);
   om = APP.searchListings({ city: 'Milano', sort: 'price-asc', limit: 1, offset: 1 });
-  eq('OM paginazione', [om.total, om.count, om.listings[0].id, om.hasMore], [2, 1, L1.id, false]);
+  eq('OM paginazione count=totale returned=pagina', [om.total, om.count, om.returned, om.listings[0].id, om.hasMore], [2, 2, 1, L1.id, false]);
   om = APP.searchListings({ city: 'Milano', publisherType: 'costruttore' });
   eq('OM publisherType filtro', om.listings.map(x => x.id), [L1.id]);
   eq('simili OM stessa città', APP.similarListings(L1, 4).map(x => x.id), [L2.id]);
